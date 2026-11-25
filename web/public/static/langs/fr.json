@@ -415,7 +415,7 @@
     "email_verify_error_description": "Ce lien de vérification est invalide ou a expiré. Vous pouvez en demander un nouveau depuis les paramètres de votre compte.",
     "email_verify_button_account": "Aller au compte",
     "version_update_available_title": "Nouvelle version disponible",
-    "version_update_available_description": "Le serveur ntfy a été lis à jour. Veuillez rafraichir la page.",
+    "version_update_available_description": "Le serveur ntfy a été mis à jour. Veuillez rafraîchir la page.",
     "signup_form_email": "Email (optionnel, pour la récupération du compte)",
     "login_link_forgot_password": "Mot de passe oublié",
     "reset_password_request_title": "Réinitialiser le mot de passe",
@@ -459,5 +459,17 @@
     "account_basics_tier_provisioned": "Provisionné",
     "account_usage_emails_none": "Aucune notification par mail ne peut être envoyée avec ce compte",
     "prefs_users_dialog_base_url_invalid": "Format d'URL invalide. Doit commencer par http:// ou https://",
-    "prefs_users_dialog_base_url_exists": "Un utilisateur pour cette URL existe déjà"
+    "prefs_users_dialog_base_url_exists": "Un utilisateur pour cette URL existe déjà",
+    "login_form_username_label": "Nom d'utilisateur ou email",
+    "account_usage_limits_reset_at": "Les limites d'utilisation quotidienne se réinitialisent toutes les 24 heures, la prochaine fois à {{time}",
+    "account_usage_limits_reset_rolling": "Les limites d'utilisation quotidienne réinitialisent toutes les 24 heures",
+    "account_usage_approximate": "Les chiffres d'utilisation sont mis à jour toutes les quelques secondes et peuvent être légèrement en retard.",
+    "prefs_appearance_date_format_title": "Format de date",
+    "prefs_appearance_date_format_iso8601": "ISO 8601",
+    "prefs_appearance_date_format_dmy": "Jour/Mois/Année",
+    "prefs_appearance_date_format_dmy_dot": "Jour. Mois. Année",
+    "prefs_appearance_date_format_mdy": "Mois/Jour/Année",
+    "prefs_appearance_time_format_title": "Format de l'heure",
+    "prefs_appearance_time_format_12h": "12 heures",
+    "prefs_appearance_time_format_24h": "24 heures"
 }

@@ -29,7 +29,7 @@
     "react-i18next": "^17.0.16",
     "react-infinite-scroll-component": "^7.2.1",
     "react-remark": "^2.1.0",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.7",
     "stylis": "^4.3.0",
     "stylis-plugin-rtl": "^2.1.1"
   },

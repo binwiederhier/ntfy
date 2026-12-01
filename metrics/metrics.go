@@ -34,6 +34,9 @@ var (
 	FirebasePublishedFailure = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_firebase_published_failure",
 	})
+	FirebaseLimited = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "ntfy_firebase_limited_total", // Not sent to Firebase by the per-visitor or per-topic limit
+	})
 	EmailsPublishedSuccess = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_emails_sent_success",
 	})
@@ -91,9 +94,9 @@ var (
 	ClusterBatchesSent = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_cluster_batches_sent_total",
 	})
-	ClusterSendErrors = prometheus.NewCounter(prometheus.CounterOpts{
-		Name: "ntfy_cluster_send_errors_total",
-	})
+	ClusterSendErrors = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "ntfy_cluster_send_errors_total", // Per peer API path (cluster.MessagePath, ...)
+	}, []string{"path"})
 	ClusterQueueDropped = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_cluster_queue_dropped_total",
 	})
@@ -135,6 +138,7 @@ func init() {
 		MessagePublishDurationMillis,
 		FirebasePublishedSuccess,
 		FirebasePublishedFailure,
+		FirebaseLimited,
 		EmailsPublishedSuccess,
 		EmailsPublishedFailure,
 		EmailsReceivedSuccess,

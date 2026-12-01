@@ -85,7 +85,7 @@ func TestServer_PublishWithFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		response := request(t, s, "PUT", "/mytopic", "my first message", nil)
 		msg1 := toMessage(t, response.Body.String())
@@ -104,7 +104,7 @@ func TestServer_PublishWithoutFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		response := request(t, s, "PUT", "/mytopic", "my first message", map[string]string{
 			"firebase": "no",
@@ -2370,7 +2370,7 @@ func TestServer_PublishAsJSON_WithoutFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		body := `{"topic":"mytopic","message": "my first message","firebase":"no"}`
 		response := request(t, s, "PUT", "/", body, nil)
@@ -5199,7 +5199,7 @@ func TestServer_DeleteMessage_WithFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		// Publish a message
 		response := request(t, s, "PUT", "/mytopic/firebase-seq", "test message", nil)
@@ -5224,7 +5224,7 @@ func TestServer_ClearMessage_WithFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		// Publish a message
 		response := request(t, s, "PUT", "/mytopic/firebase-clear-seq", "test message", nil)
@@ -6099,7 +6099,7 @@ func TestServer_Publish_InvalidUTF8WithFirebase(t *testing.T) {
 	// receives clean UTF-8 strings rather than invalid byte sequences
 	sender := newTestFirebaseSender(10)
 	s := newTestServer(t, newTestConfig(t, ""))
-	s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+	s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 	response := request(t, s, "PUT", "/mytopic", "", map[string]string{
 		"X-Message": "notificaci\xf3n: alerta",
@@ -6543,4 +6543,13 @@ func TestServer_AnonymousEmailDailyCapShared(t *testing.T) {
 		require.Equal(t, 429, response.Code)
 		require.Equal(t, 42902, toHTTPError(t, response.Body.String()).Code)
 	})
+}
+
+func TestServer_SingleNodeDoesNotTrackBucketDeltas(t *testing.T) {
+	// Without a cluster nothing drains the deltas, so the limiter does not keep them
+	s := newTestServer(t, newTestConfig(t, ""))
+	for i := 0; i < 5; i++ {
+		require.Equal(t, 200, request(t, s, "GET", "/mytopic/json?poll=1", "", nil).Code)
+	}
+	require.Empty(t, s.limiter.BucketDeltas())
 }

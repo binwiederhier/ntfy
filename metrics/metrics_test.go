@@ -42,6 +42,7 @@ var expectedMetricNames = []string{
 	"ntfy_emails_received_success",
 	"ntfy_emails_sent_failure",
 	"ntfy_emails_sent_success",
+	"ntfy_firebase_limited_total",
 	"ntfy_firebase_published_failure",
 	"ntfy_firebase_published_success",
 	"ntfy_http_requests_total",
@@ -65,6 +66,7 @@ var expectedMetricNames = []string{
 func TestRegisteredMetricNames(t *testing.T) {
 	HTTPRequests.WithLabelValues("200", "20000", "GET").Inc() // Vectors are only gathered once they have a series
 	ClusterPeerBatchesSent.WithLabelValues("node-b", "ok").Inc()
+	ClusterSendErrors.WithLabelValues("/v1/cluster/message")
 	ClusterPeerBatchesReceived.WithLabelValues("node-b").Inc()
 	ClusterPeerLastSendSuccess.WithLabelValues("node-b").Set(1)
 	SetDBPoolsFunc(func() []*DBPool {

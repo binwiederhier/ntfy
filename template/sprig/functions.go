@@ -1,19 +1,47 @@
 package sprig
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
+
+	"heckel.io/ntfy/v2/template"
 )
 
 const (
-	loopExecutionLimit = 10_000  // Limit the number of loop executions to prevent execution from taking too long
-	stringLengthLimit  = 100_000 // Limit the length of strings to prevent memory issues
-	sliceSizeLimit     = 10_000  // Limit the size of slices to prevent memory issues
-	indentSpacesLimit  = 100     // Limit indentation width to prevent memory issues; indent allocates spaces*lines bytes
+	loopExecutionLimit = 10_000    // Limit the number of loop executions to prevent execution from taking too long
+	stringLengthLimit  = 100_000   // Limit the length of strings to prevent memory issues
+	sliceSizeLimit     = 10_000    // Limit the size of slices to prevent memory issues
+	indentSpacesLimit  = 100       // Limit indentation width to prevent memory issues; indent allocates spaces*lines bytes
+	comparisonLimit    = 1_000_000 // Limit element comparisons in list functions (uniq, without), which are O(n*m) in one call
 )
+
+// checkResultLength panics if n, the byte size of a string a function is about to build in a single
+// allocation, exceeds stringLengthLimit. Functions that grow a string from their inputs (replace,
+// regexReplaceAll, join) measure the result first and call this, so an oversized render fails with a
+// recoverable error instead of allocating gigabytes and crashing the whole process with an
+// unrecoverable out-of-memory fatal error. Small inputs can amplify a lot (replace "a" with two
+// 10k strings builds 100 MB; nesting reaches terabytes), and a publisher controls the template, so
+// this is a denial-of-service guard. The template executor recovers the panic into a render error.
+func checkResultLength(n int) {
+	if n > stringLengthLimit {
+		panic(fmt.Sprintf("result length %d exceeds limit of %d", n, stringLengthLimit))
+	}
+}
+
+// checkPrintable panics if the values reference themselves or expand to too large a size when
+// printed or JSON-encoded. Functions like set mutate maps in place, so a template can build a
+// value that contains itself (fmt recurses forever and crashes the process) or that references
+// one value many times (fmt and encoding/json expand it exponentially). The template executor
+// recovers the panic into a render error.
+func checkPrintable(values ...any) {
+	if err := template.CheckPrintable(values...); err != nil {
+		panic(err)
+	}
+}
 
 // TxtFuncMap produces the function map.
 //
@@ -211,5 +239,10 @@ func TxtFuncMap() map[string]any {
 		// URLs
 		"urlParse": urlParse,
 		"urlJoin":  urlJoin,
+
+		// Template builtins, guarded (see builtins.go)
+		"print":   templatePrint,
+		"println": templatePrintln,
+		"printf":  templatePrintf,
 	}
 }

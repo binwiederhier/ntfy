@@ -2,7 +2,7 @@ import * as React from "react";
 import { Suspense, useContext, useEffect, useState, useMemo } from "react";
 import { Box, Toolbar, CssBaseline, Backdrop, CircularProgress, useMediaQuery, ThemeProvider, createTheme } from "@mui/material";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AllSubscriptions, SingleSubscription } from "./Notifications";
 import { darkTheme, lightTheme } from "./theme";
@@ -116,9 +116,11 @@ const AuthLayout = () => {
 
 const Layout = () => {
   const params = useParams();
+  const location = useLocation();
   const { account, setAccount } = useContext(AccountContext);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [sendDialogOpenMode, setSendDialogOpenMode] = useState("");
+  const [notificationSearch, setNotificationSearch] = useState("");
   const users = useLiveQuery(() => userManager.all());
   const subscriptions = useLiveQuery(() => subscriptionManager.all());
   // Preloaded here so the All view (and single topics, via filter) have data on mount -- no empty
@@ -128,6 +130,16 @@ const Layout = () => {
   const subscriptionsWithoutInternal = subscriptions?.filter((s) => !s.internal);
   const newNotificationsCount = subscriptionsWithoutInternal?.reduce((prev, cur) => prev + cur.new, 0) || 0;
   const selected = findSubscriptionForRoute(subscriptionsWithoutInternal || [], params, config.base_url);
+  const isNotificationView = location.pathname === routes.app || (!!params.topic && !!selected);
+  const showNotificationSearch =
+    isNotificationView && !!allNotifications?.some((notification) => !selected || notification.subscriptionId === selected.id);
+
+  useEffect(() => setNotificationSearch(""), [location.pathname, showNotificationSearch]);
+
+  const updateNotificationSearch = (query) => {
+    setNotificationSearch(query);
+    document.getElementById("main")?.scrollTo(0, 0);
+  };
 
   useConnectionListeners(account, subscriptions, users, webPushTopics);
   useAccountListener(setAccount);
@@ -144,7 +156,13 @@ const Layout = () => {
   return (
     <PrefCacheProvider>
       <Box sx={{ display: "flex" }}>
-        <ActionBar selected={selected} onMobileDrawerToggle={() => setMobileDrawerOpen(!mobileDrawerOpen)} />
+        <ActionBar
+          selected={selected}
+          onMobileDrawerToggle={() => setMobileDrawerOpen(!mobileDrawerOpen)}
+          showNotificationSearch={showNotificationSearch}
+          notificationSearch={notificationSearch}
+          onNotificationSearchChange={updateNotificationSearch}
+        />
         <Navigation
           subscriptions={subscriptionsWithoutInternal}
           selectedSubscription={selected}
@@ -153,12 +171,13 @@ const Layout = () => {
           onPublishMessageClick={() => setSendDialogOpenMode(PublishDialog.OPEN_MODE_DEFAULT)}
         />
         <Main>
-          <Toolbar />
+          <Toolbar sx={showNotificationSearch ? { minHeight: { xs: 112, sm: 64 } } : undefined} />
           <Outlet
             context={{
               subscriptions: subscriptionsWithoutInternal,
               selected,
               allNotifications,
+              notificationSearch,
             }}
           />
         </Main>

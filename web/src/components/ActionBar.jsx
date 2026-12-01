@@ -1,7 +1,22 @@
-import { AppBar, Toolbar, IconButton, Typography, Box, MenuItem, Button, Divider, ListItemIcon, useTheme } from "@mui/material";
+import {
+  AppBar,
+  Toolbar,
+  IconButton,
+  Typography,
+  Box,
+  MenuItem,
+  Button,
+  Divider,
+  ListItemIcon,
+  TextField,
+  InputAdornment,
+  useTheme,
+} from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import * as React from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import SearchIcon from "@mui/icons-material/Search";
+import CloseIcon from "@mui/icons-material/Close";
 import { useLocation, useNavigate } from "react-router-dom";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import NotificationsIcon from "@mui/icons-material/Notifications";
@@ -62,12 +77,12 @@ const ActionBar = (props) => {
         width: "100%",
         zIndex: { sm: 1250 }, // > Navigation (1200), but < Dialog (1300)
         ml: { sm: `${Navigation.width}px` },
+        background: getActionBarBackground(),
       }}
     >
       <Toolbar
         sx={{
           pr: "24px",
-          background: getActionBarBackground(),
         }}
       >
         <IconButton
@@ -89,14 +104,78 @@ const ActionBar = (props) => {
             height: "28px",
           }}
         />
-        <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
+        <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1, minWidth: 0 }}>
           {title}
         </Typography>
+        {props.showNotificationSearch && (
+          <Box sx={{ display: { xs: "none", sm: "block" }, flex: { sm: "0 1 240px", md: "0 1 360px" }, minWidth: 0, mx: 2 }}>
+            <NotificationSearch value={props.notificationSearch} onChange={props.onNotificationSearchChange} />
+          </Box>
+        )}
         {isLaunchedPWA && <ReloadIcon />}
         {props.selected && <SettingsIcons subscription={props.selected} onUnsubscribe={props.onUnsubscribe} />}
         <ProfileIcon />
       </Toolbar>
+      {props.showNotificationSearch && (
+        <Toolbar sx={{ display: { xs: "flex", sm: "none" }, minHeight: 56, pb: 1 }}>
+          <NotificationSearch value={props.notificationSearch} onChange={props.onNotificationSearchChange} />
+        </Toolbar>
+      )}
     </AppBar>
+  );
+};
+
+const NotificationSearch = ({ value, onChange }) => {
+  const { t } = useTranslation();
+  const inputRef = useRef();
+  const clearSearch = () => {
+    onChange("");
+    inputRef.current?.focus();
+  };
+
+  return (
+    <TextField
+      fullWidth
+      size="small"
+      type="search"
+      placeholder={t("notifications_search")}
+      inputRef={inputRef}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          clearSearch();
+        }
+      }}
+      sx={{
+        "& .MuiOutlinedInput-root": {
+          color: "inherit",
+          backgroundColor: "rgba(0, 0, 0, 0.38)",
+          "& fieldset": { borderColor: "rgba(255, 255, 255, 0.4)" },
+          "&:hover fieldset": { borderColor: "rgba(255, 255, 255, 0.8)" },
+          "&.Mui-focused fieldset": { borderColor: "common.white" },
+        },
+        "& input::placeholder": { opacity: 1 },
+        "& input::-webkit-search-cancel-button": { display: "none" },
+      }}
+      slotProps={{
+        htmlInput: { "aria-label": t("notifications_search") },
+        input: {
+          startAdornment: (
+            <InputAdornment position="start" sx={{ color: "inherit" }}>
+              <SearchIcon />
+            </InputAdornment>
+          ),
+          endAdornment: value && (
+            <InputAdornment position="end" sx={{ color: "inherit" }}>
+              <IconButton color="inherit" size="small" onClick={clearSearch} aria-label={t("notifications_search_clear")}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </InputAdornment>
+          ),
+        },
+      }}
+    />
   );
 };
 

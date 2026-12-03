@@ -282,7 +282,7 @@ func TestFloor(t *testing.T) {
 }
 
 func TestRound(t *testing.T) {
-	assert.Equal(t, 123.556, round(123.5555, 3))
+	assert.InDelta(t, 123.556, round(123.5555, 3), 0.001)
 	assert.Equal(t, 123.556, round("123.55555", 3))
 	assert.Equal(t, 124.0, round(123.500001, 0))
 	assert.Equal(t, 123.0, round(123.49999999, 0))

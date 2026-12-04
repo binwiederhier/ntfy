@@ -18,7 +18,7 @@
     "@emotion/react": "^11.11.0",
     "@emotion/styled": "^11.11.0",
     "@mui/icons-material": "^9.1.1",
-    "@mui/material": "^9.1.2",
+    "@mui/material": "^9.6.0",
     "dexie": "^4.4.4",
     "dexie-react-hooks": "^4.4.0",
     "i18next": "^27.2.2",

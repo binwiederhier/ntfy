@@ -20,6 +20,10 @@ To run the ntfy server, then just run `ntfy serve` (or `systemctl start ntfy` wh
 To send messages, use `ntfy publish`. To subscribe to topics, use `ntfy subscribe` (see [subscribing via CLI](subscribe/cli.md)
 for details). 
 
+!!! warning
+    Without a `client.yml`, `ntfy publish` and `ntfy subscribe` use the public [ntfy.sh](https://ntfy.sh) server for
+    short topic names. If you self-host, set `default-host` in the client config, see [subscribing via CLI](subscribe/cli.md#install-configure).
+
 If you like tutorials, check out :simple-youtube: [Kris Occhipinti's ntfy install guide](https://www.youtube.com/watch?v=bZzqrX05mNU) on YouTube, or
 [Alex's Docker-based setup guide](https://blog.alexsguardian.net/posts/2023/09/12/selfhosting-ntfy/). Both are great
 resources to get started. _I am not affiliated with Kris or Alex, I just liked their video/post._

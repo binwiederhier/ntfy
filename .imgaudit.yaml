@@ -1,0 +1,6 @@
+# Advisory: report findings without failing the build.
+fail-on: none
+
+# The project publishes and tags this image itself, so do not audit it here.
+ignore-images:
+  - binwiederhier/ntfy*

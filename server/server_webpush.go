@@ -18,6 +18,7 @@ import (
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
+	"heckel.io/ntfy/v2/util"
 	vis "heckel.io/ntfy/v2/visitor" // Aliased: the server has its own visitor type
 	wpush "heckel.io/ntfy/v2/webpush"
 )
@@ -148,11 +149,48 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
 		return
 	}
+	authorized := s.webPushAuthorizations(v, m, subscriptions)
 	for _, subscription := range subscriptions {
+		if authorized != nil && !authorized[subscription.UserID] {
+			log.Tag(tagWebPush).With(v, m, subscription).Debug("Not authorized to read topic, skipping web push subscription")
+			continue
+		}
 		if err := s.sendWebPushNotification(subscription, payload, v, m); err != nil {
 			log.Tag(tagWebPush).Err(err).With(v, m, subscription).Warn("Unable to publish web push message")
 		}
 	}
+}
+
+// webPushAuthorizations re-checks read access at send time, since access may have been revoked (ACL reset,
+// reservation, user deleted) after the subscription was registered. It returns read access by user ID ("" is
+// anonymous), looking up all users in one query, or nil if auth is disabled. Denied subscriptions are skipped,
+// not deleted, so they recover by themselves if access is granted again.
+func (s *Server) webPushAuthorizations(v *visitor, m *model.Message, subscriptions []*wpush.Subscription) map[string]bool {
+	if s.userManager == nil {
+		return nil
+	}
+
+	// Look up all users in one query
+	userIDs := make([]string, 0)
+	for _, subscription := range subscriptions {
+		if subscription.UserID != "" {
+			userIDs = append(userIDs, subscription.UserID)
+		}
+	}
+	users, err := s.userManager.UsersByIDs(util.Dedup(userIDs))
+	if err != nil {
+		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to look up web push subscription users, skipping their subscriptions")
+		users = make(map[string]*user.User)
+	}
+
+	// Check read access once per user; unknown or deleted users (or a failed lookup) are never treated as anonymous
+	authorized := map[string]bool{
+		"": s.userManager.Authorize(nil, m.Topic, user.PermissionRead) == nil,
+	}
+	for userID, u := range users {
+		authorized[userID] = !u.Deleted && s.userManager.Authorize(u, m.Topic, user.PermissionRead) == nil
+	}
+	return authorized
 }
 
 func (s *Server) pruneAndNotifyWebPushSubscriptions() {

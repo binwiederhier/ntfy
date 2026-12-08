@@ -503,6 +503,31 @@ func (a *Manager) UserByStripeCustomer(customerID string) (*User, error) {
 	return a.readUser(rows)
 }
 
+// UsersByIDs returns the users with the given IDs in a single query, keyed by user ID. Unknown IDs
+// are left out. Like UserByID, it reads from the primary, so a just-deleted or demoted user is seen.
+func (a *Manager) UsersByIDs(ids []string) (map[string]*User, error) {
+	usersByID := make(map[string]*User)
+	if len(ids) == 0 {
+		return usersByID, nil
+	}
+	idsJSON, err := json.Marshal(ids) // One fixed query for any number of IDs, see the query
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.db.Query(a.queries.selectUsersByIDs, string(idsJSON))
+	if err != nil {
+		return nil, err
+	}
+	users, err := a.readUsers(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		usersByID[u.ID] = u
+	}
+	return usersByID, nil
+}
+
 // Users returns a list of users. It loads all users in a single query
 // rather than one query per user to avoid N+1 performance issues.
 func (a *Manager) Users() ([]*User, error) {
@@ -551,6 +576,9 @@ func (a *Manager) readUsers(rows *sql.Rows) ([]*User, error) {
 			return nil, err
 		}
 		users = append(users, user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return users, nil
 }

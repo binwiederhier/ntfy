@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -461,6 +463,121 @@ func TestServer_WebPush_Publish_RemoveOnError(t *testing.T) {
 	})
 }
 
+func TestServer_WebPush_Publish_SkipsAfterReservation(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/anon"), "", "secret-topic")
+		addSubscriptionForUser(t, s, push.URL("/phil"), testUserID(t, s, "phil"), "secret-topic")
+		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "secret-topic")
+		addSubscriptionForUser(t, s, push.URL("/admin"), testUserID(t, s, "admin"), "secret-topic")
+
+		// Everyone receives while the topic is public
+		publishWebPushTestMessage(s, "secret-topic")
+		require.Equal(t, map[string]int{"/anon": 1, "/phil": 1, "/ben": 1, "/admin": 1}, push.Counts())
+
+		// The owner reserves it as deny-all: only the owner and the admin keep receiving
+		require.Nil(t, s.userManager.AddReservation("phil", "secret-topic", user.PermissionDenyAll, 0))
+		publishWebPushTestMessage(s, "secret-topic")
+		require.Equal(t, map[string]int{"/anon": 1, "/phil": 2, "/ben": 1, "/admin": 2}, push.Counts())
+
+		// Skipped, not deleted
+		requireSubscriptionCount(t, s, "secret-topic", 4)
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsRevokedAccessAndResumes(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionDenyAll)
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AllowAccess("ben", "alerts", user.PermissionRead))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "alerts")
+
+		// Delivered while ben has access
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/ben"))
+
+		// Admin revokes access: no longer delivered, but the subscription stays
+		response := request(t, s, "DELETE", "/v1/users/access", `{"username":"ben","topic":"alerts"}`, map[string]string{
+			"Authorization": util.BasicAuth("admin", "admin"),
+		})
+		require.Equal(t, 200, response.Code)
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/ben"))
+		requireSubscriptionCount(t, s, "alerts", 1)
+
+		// Access granted again: delivered again without re-subscribing
+		require.Nil(t, s.userManager.AllowAccess("ben", "alerts", user.PermissionRead))
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 2, push.Count("/ben"))
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsAnonymousAfterAccessChange(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionDenyAll)
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "alerts", user.PermissionRead))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/anon"), "", "alerts")
+
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/anon"))
+
+		require.Nil(t, s.userManager.ResetAccess(user.Everyone, "alerts"))
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/anon"))
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		admin, err := s.userManager.User("admin")
+		require.Nil(t, err)
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/ben"), ben.ID, "public-topic", ben.SyncTopic)
+		addSubscriptionForUser(t, s, push.URL("/admin"), admin.ID, "public-topic")
+
+		publishWebPushTestMessage(s, "public-topic")
+		publishWebPushTestMessage(s, ben.SyncTopic)
+		require.Equal(t, map[string]int{"/ben": 2, "/admin": 1}, push.Counts())
+
+		// Marked for deletion, rows not cleaned up: nothing is delivered, not even on a public or the sync topic
+		require.Nil(t, s.userManager.MarkUserRemoved(ben))
+		require.Nil(t, s.userManager.MarkUserRemoved(admin))
+		publishWebPushTestMessage(s, "public-topic")
+		publishWebPushTestMessage(s, ben.SyncTopic)
+		require.Equal(t, map[string]int{"/ben": 2, "/admin": 1}, push.Counts())
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsUnknownUser(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		oldID := testUserID(t, s, "ben")
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/old-ben"), oldID, "public-topic")
+
+		// The user is gone (web push rows left behind) and the name is taken again: the old ID gets
+		// nothing, even though anonymous users could read the topic
+		require.Nil(t, s.userManager.RemoveUser("ben"))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.NotEqual(t, oldID, testUserID(t, s, "ben"))
+		publishWebPushTestMessage(s, "public-topic")
+		require.Equal(t, 0, push.Count("/old-ben"))
+	})
+}
+
 func TestServer_WebPush_Expiry(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
@@ -652,7 +769,78 @@ func payloadForTopicsWithKeys(t *testing.T, topics []string, endpoint, auth, p25
 }
 
 func addSubscription(t *testing.T, s *Server, endpoint string, topics ...string) {
-	require.Nil(t, s.webPush.UpsertSubscription(endpoint, testWebPushAuth, testWebPushP256dh, "u_123", netip.MustParseAddr("1.2.3.4"), topics)) // Test auth and p256dh
+	addSubscriptionForUser(t, s, endpoint, "", topics...) // Anonymous, since a user ID must exist to receive messages
+}
+
+func addSubscriptionForUser(t *testing.T, s *Server, endpoint, userID string, topics ...string) {
+	require.Nil(t, s.webPush.UpsertSubscription(endpoint, testWebPushAuth, testWebPushP256dh, userID, netip.MustParseAddr("1.2.3.4"), topics)) // Test auth and p256dh
+}
+
+func forEachBackendAndAccessCache(t *testing.T, f func(t *testing.T, databaseURL string, accessCache bool)) {
+	t.Run("access-cache-off", func(t *testing.T) {
+		forEachBackend(t, func(t *testing.T, databaseURL string) {
+			f(t, databaseURL, false)
+		})
+	})
+	t.Run("access-cache-on", func(t *testing.T) {
+		forEachBackend(t, func(t *testing.T, databaseURL string) {
+			f(t, databaseURL, true)
+		})
+	})
+}
+
+func newTestServerWithWebPushAuth(t *testing.T, databaseURL string, accessCache bool, defaultAccess user.Permission) *Server {
+	conf := configureAuth(t, newTestConfigWithWebPush(t, databaseURL))
+	conf.AuthAccessCacheEnabled = accessCache
+	conf.AuthDefault = defaultAccess
+	return newTestServer(t, conf)
+}
+
+func testUserID(t *testing.T, s *Server, username string) string {
+	u, err := s.userManager.User(username)
+	require.Nil(t, err)
+	return u.ID
+}
+
+// publishWebPushTestMessage sends synchronously, so counts can be asserted right after
+func publishWebPushTestMessage(s *Server, topic string) {
+	s.publishToWebPushEndpoints(s.visitor(netip.MustParseAddr("9.9.9.9"), nil), model.NewDefaultMessage(topic, "message"))
+}
+
+// testWebPushReceiver is a local push service that counts deliveries per URL path
+type testWebPushReceiver struct {
+	server *httptest.Server
+	counts map[string]int
+	mu     sync.Mutex // Protects counts
+}
+
+func newTestWebPushReceiver(t *testing.T) *testWebPushReceiver {
+	r := &testWebPushReceiver{
+		counts: make(map[string]int),
+	}
+	r.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.counts[req.URL.Path]++
+	}))
+	t.Cleanup(r.server.Close)
+	return r
+}
+
+func (r *testWebPushReceiver) URL(path string) string {
+	return r.server.URL + path
+}
+
+func (r *testWebPushReceiver) Count(path string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.counts[path]
+}
+
+func (r *testWebPushReceiver) Counts() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.counts)
 }
 
 func requireSubscriptionCount(t *testing.T, s *Server, topic string, expectedLength int) {

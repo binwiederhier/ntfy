@@ -319,7 +319,8 @@ sequenceDiagram
     participant SW as Service worker
     S->>DB: SubscriptionsForTopic
     DB-->>S: subscriptions
-    loop each subscription
+    S->>S: UsersByIDs (one query), Authorize read per distinct user and anonymous
+    loop each authorized subscription
         S->>PS: encrypted payload, VAPID, Urgency high, TTL=CacheDuration
         alt 2xx
             PS->>SW: push event
@@ -331,6 +332,10 @@ sequenceDiagram
         end
     end
 ```
+
+Read access is checked again at send time (`webPushAuthorizations`), since it may have been revoked after the
+subscription was registered. Denied subscriptions, and those whose user is unknown or soft-deleted, are skipped but
+kept, so they recover when access is granted again; they still expire normally.
 
 The payload is `webPushPayload` (`server/types.go`): `{event, subscription_id, message}`. Quirk: `subscription_id` is
 the topic URL, not a `wps_` ID; the web app routes by it. The HTTP client has a 15s timeout and the response body is

@@ -217,6 +217,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Spring Winter](https://docs.springwinter.dev/deploy/open-source/ntfy) - Deploy ntfy into your own AWS account, with PostgreSQL on Amazon RDS for the message cache, users and access control
 - [pingaling](https://www.threeluckystars.com/pingaling) - iPhone and iPad app that watches headscale, Tailscale and NetBird networks and websites; with pingaling Pro it forwards alerts to an ntfy topic and takes ntfy-style Title/Priority posts (commercial, Swift)
 - [Hostim](https://hostim.dev/docs/templates/ntfy/) - One-click ntfy server on Hostim, with users and messages in PostgreSQL, an admin user made at start and anonymous access denied
+- [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM, with an initial admin account, private HTTPS and a persistent message cache
 
 ## Blog + forum posts
 

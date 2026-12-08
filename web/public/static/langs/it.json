@@ -459,5 +459,17 @@
     "account_basics_tier_provisioned": "Predisposto",
     "account_usage_emails_none": "Le notifiche tramite posta elettronica non possono essere inviate con questo profilo",
     "prefs_users_dialog_base_url_invalid": "Formato dell'indirizzo invalido. Deve iniziare con http:// o https://",
-    "prefs_users_dialog_base_url_exists": "Un utente per questo indirizzo di servizio è già presente"
+    "prefs_users_dialog_base_url_exists": "Un utente per questo indirizzo di servizio è già presente",
+    "login_form_username_label": "Nome utente o email",
+    "account_usage_limits_reset_at": "I limiti di utilizzo giornalieri si azzerano ogni 24 ore; il prossimo avverrà alle {{time}}",
+    "account_usage_limits_reset_rolling": "I limiti di utilizzo giornalieri si azzerano ogni 24 ore",
+    "account_usage_approximate": "I dati di utilizzo vengono aggiornati ogni pochi secondi e potrebbero essere leggermente in ritardo.",
+    "prefs_appearance_date_format_title": "Formato data",
+    "prefs_appearance_date_format_iso8601": "ISO 8601",
+    "prefs_appearance_date_format_dmy": "Giorno/Mese/Anno",
+    "prefs_appearance_date_format_dmy_dot": "Giorno.Mese.Anno",
+    "prefs_appearance_date_format_mdy": "Mese/Giorno/Anno",
+    "prefs_appearance_time_format_title": "Formato ora",
+    "prefs_appearance_time_format_12h": "12 ore",
+    "prefs_appearance_time_format_24h": "24 ore"
 }

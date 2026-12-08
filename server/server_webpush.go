@@ -114,18 +114,23 @@ func (s *Server) handleWebPushUpdate(w http.ResponseWriter, r *http.Request, v *
 	}
 	// Store the masked IP, so the per-subscriber cap covers a whole prefix like all other limits
 	subscriberIP := vis.Mask(v.IP(), v.env.limitsConfig)
-	if err := s.webPush.UpsertSubscription(req.Endpoint, req.Auth, req.P256dh, v.MaybeUserID(), subscriberIP, req.Topics); err != nil {
+	if err := s.webPush.UpsertSubscription(req.Endpoint, req.Auth, req.P256dh, v.MaybeUserID(), subscriberIP, req.Topics); errors.Is(err, wpush.ErrWebPushSubscriptionNotOwned) {
+		logvr(v, r).Tag(tagWebPush).Debug("Web push subscription for endpoint belongs to another browser or user")
+		return errHTTPForbidden
+	} else if err != nil {
 		return err
 	}
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-func (s *Server) handleWebPushDelete(w http.ResponseWriter, r *http.Request, _ *visitor) error {
+func (s *Server) handleWebPushDelete(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	req, err := readJSONWithLimit[apiWebPushUpdateSubscriptionRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil || req.Endpoint == "" {
 		return errHTTPBadRequestWebPushSubscriptionInvalid
 	}
-	if err := s.webPush.RemoveSubscriptionsByEndpoint(req.Endpoint); err != nil {
+	// Only the browser (auth key) or the owning user may delete; the endpoint URL alone is not a secret.
+	// A non-matching request succeeds without deleting anything, so it reveals nothing.
+	if err := s.webPush.RemoveSubscription(req.Endpoint, req.Auth, v.MaybeUserID()); err != nil {
 		return err
 	}
 	return s.writeJSON(w, newSuccessResponse())

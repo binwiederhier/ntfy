@@ -2458,6 +2458,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 * E-mail notifications: fill in the email template in a single pass, so a title like `{message}` can no longer pull the message body (and any line breaks in it) into the email headers, and reject header values containing line breaks ([GHSA-7xx5-g7x3-8c3r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-7xx5-g7x3-8c3r), thanks to setiabudhi21 for reporting)
 * E-mail publishing: rate limit each sender by its own IP address instead of putting all senders into one shared visitor (0.0.0.0) when `behind-proxy` is off, so one sender can no longer use up the e-mail publishing limits of everyone else (thanks to Nikita Bakutov of [Sandboxer](https://sandboxer.ru) for reporting)
+* Web push: only the browser that created a web push subscription (proven by its secret `auth` key) or the user it belongs to can change or delete it. Before, knowing the subscription's endpoint URL was enough to delete it or to replace its keys and topics, silently stopping notifications to that browser ([GHSA-c8r6-45rw-g75r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c8r6-45rw-g75r), thanks to [@leediay153](https://github.com/leediay153) for reporting)
 
 ### ntfy iOS app v1.8.0 (UNRELEASED)
 

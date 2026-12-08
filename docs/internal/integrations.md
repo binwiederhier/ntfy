@@ -296,7 +296,7 @@ sequenceDiagram
     S->>S: Authorize read on every topic
     S->>S: UpsertSubscription with masked IP
     S-->>W: 200
-    Note over W,S: empty topic list -> DELETE /v1/webpush, endpoint is the proof
+    Note over W,S: empty topic list -> DELETE /v1/webpush with endpoint + auth key
 ```
 
 Browser side: `Notifier.webPushSubscription` (`web/src/app/Notifier.js`) and

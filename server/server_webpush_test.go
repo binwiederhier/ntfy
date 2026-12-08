@@ -26,6 +26,8 @@ import (
 
 const (
 	testWebPushEndpoint = "https://updates.push.services.mozilla.com/wpush/v1/AAABBCCCDDEEEFFF"
+	testWebPushAuth     = "kSC3T8aN1JCQxxPdrFLrZg"
+	testWebPushP256dh   = "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE"
 )
 
 func TestServer_WebPush_Enabled(t *testing.T) {
@@ -266,10 +268,67 @@ func TestServer_WebPush_TopicUnsubscribe(t *testing.T) {
 		addSubscription(t, s, testWebPushEndpoint, "test-topic")
 		requireSubscriptionCount(t, s, "test-topic", 1)
 
-		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{}, testWebPushEndpoint), nil)
+		response := request(t, s, "POST", "/v1/webpush", payloadForTopicsWithKeys(t, []string{}, testWebPushEndpoint, testWebPushAuth, testWebPushP256dh), nil)
 		require.Equal(t, 200, response.Code)
 		require.Equal(t, `{"success":true}`+"\n", response.Body.String())
 
+		requireSubscriptionCount(t, s, "test-topic", 0)
+	})
+}
+
+func TestServer_WebPush_TopicUpdate_OtherAuthKeyForbidden(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
+
+		addSubscription(t, s, testWebPushEndpoint, "test-topic")
+		requireSubscriptionCount(t, s, "test-topic", 1)
+
+		// Knowing the endpoint URL is not enough to replace the keys or topics (GHSA-c8r6-45rw-g75r)
+		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"other-topic"}, testWebPushEndpoint), nil)
+		require.Equal(t, 403, response.Code)
+
+		requireSubscriptionCount(t, s, "test-topic", 1)
+		requireSubscriptionCount(t, s, "other-topic", 0)
+	})
+}
+
+func TestServer_WebPush_Delete_EndpointOnlyIgnored(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
+
+		addSubscription(t, s, testWebPushEndpoint, "test-topic")
+		requireSubscriptionCount(t, s, "test-topic", 1)
+
+		// Knowing the endpoint URL is not enough to delete the subscription (GHSA-c8r6-45rw-g75r)
+		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), nil)
+		require.Equal(t, 200, response.Code)
+		response = request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s","auth":"wrong-auth"}`, testWebPushEndpoint), nil)
+		require.Equal(t, 200, response.Code)
+
+		requireSubscriptionCount(t, s, "test-topic", 1)
+	})
+}
+
+func TestServer_WebPush_Delete_OwningUser(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, configureAuth(t, newTestConfigWithWebPush(t, databaseURL)))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		u, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		require.Nil(t, s.webPush.UpsertSubscription(testWebPushEndpoint, testWebPushAuth, testWebPushP256dh, u.ID, netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
+
+		// Older web apps send only the endpoint; that still works for the owning user, but not for others
+		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, response.Code)
+		requireSubscriptionCount(t, s, "test-topic", 1)
+
+		response = request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
+		})
+		require.Equal(t, 200, response.Code)
 		requireSubscriptionCount(t, s, "test-topic", 0)
 	})
 }
@@ -281,7 +340,7 @@ func TestServer_WebPush_Delete(t *testing.T) {
 		addSubscription(t, s, testWebPushEndpoint, "test-topic")
 		requireSubscriptionCount(t, s, "test-topic", 1)
 
-		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), nil)
+		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s","auth":"%s"}`, testWebPushEndpoint, testWebPushAuth), nil)
 		require.Equal(t, 200, response.Code)
 		require.Equal(t, `{"success":true}`+"\n", response.Body.String())
 
@@ -571,25 +630,29 @@ func init() {
 func newTestWebPushSubscription(endpoint string) *wpush.Subscription {
 	return &wpush.Subscription{
 		Endpoint: endpoint,
-		Auth:     "kSC3T8aN1JCQxxPdrFLrZg",
-		P256dh:   "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE",
+		Auth:     testWebPushAuth,
+		P256dh:   testWebPushP256dh,
 	}
 }
 
 func payloadForTopics(t *testing.T, topics []string, endpoint string) string {
+	return payloadForTopicsWithKeys(t, topics, endpoint, "auth-key", "p256dh-key")
+}
+
+func payloadForTopicsWithKeys(t *testing.T, topics []string, endpoint, auth, p256dh string) string {
 	topicsJSON, err := json.Marshal(topics)
 	require.Nil(t, err)
 
 	return fmt.Sprintf(`{
 		"topics": %s,
 		"endpoint": "%s",
-		"p256dh": "p256dh-key",
-		"auth": "auth-key"
-	}`, topicsJSON, endpoint)
+		"p256dh": "%s",
+		"auth": "%s"
+	}`, topicsJSON, endpoint, p256dh, auth)
 }
 
 func addSubscription(t *testing.T, s *Server, endpoint string, topics ...string) {
-	require.Nil(t, s.webPush.UpsertSubscription(endpoint, "kSC3T8aN1JCQxxPdrFLrZg", "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE", "u_123", netip.MustParseAddr("1.2.3.4"), topics)) // Test auth and p256dh
+	require.Nil(t, s.webPush.UpsertSubscription(endpoint, testWebPushAuth, testWebPushP256dh, "u_123", netip.MustParseAddr("1.2.3.4"), topics)) // Test auth and p256dh
 }
 
 func requireSubscriptionCount(t *testing.T, s *Server, topic string, expectedLength int) {

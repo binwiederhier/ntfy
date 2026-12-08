@@ -18,7 +18,7 @@ var (
 	mimeDecoder mime.WordDecoder
 
 	// priorityHeaderIgnoreRegex matches specific patterns of the "Priority" header (RFC 9218), so that it can be ignored
-	priorityHeaderIgnoreRegex = regexp.MustCompile(`^u=\d,\s*(i|\d)$|^u=\d$`)
+	priorityHeaderIgnoreRegex = regexp.MustCompile(`^(u=\d+|i(=\?[01])?)(\s*,\s*(u=\d+|i(=\?[01])?))*$`)
 
 	// forwardedHeaderRegex parses IPv4 and IPv6 addresses from the "Forwarded" header (RFC 7239)
 	// IPv6 addresses in Forwarded header are enclosed in square brackets. The port is optional.
@@ -187,7 +187,7 @@ func maybeDecodeHeader(name, value string) string {
 // maybeIgnoreSpecialHeader ignores the new HTTP "Priority" header (RFC 9218, see https://datatracker.ietf.org/doc/html/rfc9218)
 //
 // Cloudflare (and potentially other providers) add this to requests when forwarding to the backend (ntfy),
-// so we just ignore it. If the "Priority" header is set to "u=*, i" or "u=*" (by Cloudflare), the header will be ignored.
+// so we just ignore it. If the "Priority" header is set to "u=*, i", "u=*" (by Cloudflare) or "i" (by Firefox), the header will be ignored.
 // Returning an empty string will allow the rest of the logic to continue searching for another header (x-priority, prio, p),
 // or in the Query parameters.
 func maybeIgnoreSpecialHeader(name, value string) string {

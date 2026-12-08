@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,6 +28,8 @@ import (
 
 const (
 	testWebPushEndpoint = "https://updates.push.services.mozilla.com/wpush/v1/AAABBCCCDDEEEFFF"
+	testWebPushAuth     = "kSC3T8aN1JCQxxPdrFLrZg"
+	testWebPushP256dh   = "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE"
 )
 
 func TestServer_WebPush_Enabled(t *testing.T) {
@@ -266,10 +270,67 @@ func TestServer_WebPush_TopicUnsubscribe(t *testing.T) {
 		addSubscription(t, s, testWebPushEndpoint, "test-topic")
 		requireSubscriptionCount(t, s, "test-topic", 1)
 
-		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{}, testWebPushEndpoint), nil)
+		response := request(t, s, "POST", "/v1/webpush", payloadForTopicsWithKeys(t, []string{}, testWebPushEndpoint, testWebPushAuth, testWebPushP256dh), nil)
 		require.Equal(t, 200, response.Code)
 		require.Equal(t, `{"success":true}`+"\n", response.Body.String())
 
+		requireSubscriptionCount(t, s, "test-topic", 0)
+	})
+}
+
+func TestServer_WebPush_TopicUpdate_OtherAuthKeyForbidden(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
+
+		addSubscription(t, s, testWebPushEndpoint, "test-topic")
+		requireSubscriptionCount(t, s, "test-topic", 1)
+
+		// Knowing the endpoint URL is not enough to replace the keys or topics (GHSA-c8r6-45rw-g75r)
+		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"other-topic"}, testWebPushEndpoint), nil)
+		require.Equal(t, 403, response.Code)
+
+		requireSubscriptionCount(t, s, "test-topic", 1)
+		requireSubscriptionCount(t, s, "other-topic", 0)
+	})
+}
+
+func TestServer_WebPush_Delete_EndpointOnlyIgnored(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
+
+		addSubscription(t, s, testWebPushEndpoint, "test-topic")
+		requireSubscriptionCount(t, s, "test-topic", 1)
+
+		// Knowing the endpoint URL is not enough to delete the subscription (GHSA-c8r6-45rw-g75r)
+		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), nil)
+		require.Equal(t, 200, response.Code)
+		response = request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s","auth":"wrong-auth"}`, testWebPushEndpoint), nil)
+		require.Equal(t, 200, response.Code)
+
+		requireSubscriptionCount(t, s, "test-topic", 1)
+	})
+}
+
+func TestServer_WebPush_Delete_OwningUser(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, configureAuth(t, newTestConfigWithWebPush(t, databaseURL)))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		u, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		require.Nil(t, s.webPush.UpsertSubscription(testWebPushEndpoint, testWebPushAuth, testWebPushP256dh, u.ID, netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
+
+		// Older web apps send only the endpoint; that still works for the owning user, but not for others
+		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, response.Code)
+		requireSubscriptionCount(t, s, "test-topic", 1)
+
+		response = request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
+		})
+		require.Equal(t, 200, response.Code)
 		requireSubscriptionCount(t, s, "test-topic", 0)
 	})
 }
@@ -281,7 +342,7 @@ func TestServer_WebPush_Delete(t *testing.T) {
 		addSubscription(t, s, testWebPushEndpoint, "test-topic")
 		requireSubscriptionCount(t, s, "test-topic", 1)
 
-		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s"}`, testWebPushEndpoint), nil)
+		response := request(t, s, "DELETE", "/v1/webpush", fmt.Sprintf(`{"endpoint":"%s","auth":"%s"}`, testWebPushEndpoint, testWebPushAuth), nil)
 		require.Equal(t, 200, response.Code)
 		require.Equal(t, `{"success":true}`+"\n", response.Body.String())
 
@@ -399,6 +460,121 @@ func TestServer_WebPush_Publish_RemoveOnError(t *testing.T) {
 			return len(subs) == 0
 		})
 		requireSubscriptionCount(t, s, "test-topic-abc", 0)
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsAfterReservation(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/anon"), "", "secret-topic")
+		addSubscriptionForUser(t, s, push.URL("/phil"), testUserID(t, s, "phil"), "secret-topic")
+		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "secret-topic")
+		addSubscriptionForUser(t, s, push.URL("/admin"), testUserID(t, s, "admin"), "secret-topic")
+
+		// Everyone receives while the topic is public
+		publishWebPushTestMessage(s, "secret-topic")
+		require.Equal(t, map[string]int{"/anon": 1, "/phil": 1, "/ben": 1, "/admin": 1}, push.Counts())
+
+		// The owner reserves it as deny-all: only the owner and the admin keep receiving
+		require.Nil(t, s.userManager.AddReservation("phil", "secret-topic", user.PermissionDenyAll, 0))
+		publishWebPushTestMessage(s, "secret-topic")
+		require.Equal(t, map[string]int{"/anon": 1, "/phil": 2, "/ben": 1, "/admin": 2}, push.Counts())
+
+		// Skipped, not deleted
+		requireSubscriptionCount(t, s, "secret-topic", 4)
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsRevokedAccessAndResumes(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionDenyAll)
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AllowAccess("ben", "alerts", user.PermissionRead))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "alerts")
+
+		// Delivered while ben has access
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/ben"))
+
+		// Admin revokes access: no longer delivered, but the subscription stays
+		response := request(t, s, "DELETE", "/v1/users/access", `{"username":"ben","topic":"alerts"}`, map[string]string{
+			"Authorization": util.BasicAuth("admin", "admin"),
+		})
+		require.Equal(t, 200, response.Code)
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/ben"))
+		requireSubscriptionCount(t, s, "alerts", 1)
+
+		// Access granted again: delivered again without re-subscribing
+		require.Nil(t, s.userManager.AllowAccess("ben", "alerts", user.PermissionRead))
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 2, push.Count("/ben"))
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsAnonymousAfterAccessChange(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionDenyAll)
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "alerts", user.PermissionRead))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/anon"), "", "alerts")
+
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/anon"))
+
+		require.Nil(t, s.userManager.ResetAccess(user.Everyone, "alerts"))
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, 1, push.Count("/anon"))
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		admin, err := s.userManager.User("admin")
+		require.Nil(t, err)
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/ben"), ben.ID, "public-topic", ben.SyncTopic)
+		addSubscriptionForUser(t, s, push.URL("/admin"), admin.ID, "public-topic")
+
+		publishWebPushTestMessage(s, "public-topic")
+		publishWebPushTestMessage(s, ben.SyncTopic)
+		require.Equal(t, map[string]int{"/ben": 2, "/admin": 1}, push.Counts())
+
+		// Marked for deletion, rows not cleaned up: nothing is delivered, not even on a public or the sync topic
+		require.Nil(t, s.userManager.MarkUserRemoved(ben))
+		require.Nil(t, s.userManager.MarkUserRemoved(admin))
+		publishWebPushTestMessage(s, "public-topic")
+		publishWebPushTestMessage(s, ben.SyncTopic)
+		require.Equal(t, map[string]int{"/ben": 2, "/admin": 1}, push.Counts())
+	})
+}
+
+func TestServer_WebPush_Publish_SkipsUnknownUser(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		oldID := testUserID(t, s, "ben")
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/old-ben"), oldID, "public-topic")
+
+		// The user is gone (web push rows left behind) and the name is taken again: the old ID gets
+		// nothing, even though anonymous users could read the topic
+		require.Nil(t, s.userManager.RemoveUser("ben"))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.NotEqual(t, oldID, testUserID(t, s, "ben"))
+		publishWebPushTestMessage(s, "public-topic")
+		require.Equal(t, 0, push.Count("/old-ben"))
 	})
 }
 
@@ -571,25 +747,100 @@ func init() {
 func newTestWebPushSubscription(endpoint string) *wpush.Subscription {
 	return &wpush.Subscription{
 		Endpoint: endpoint,
-		Auth:     "kSC3T8aN1JCQxxPdrFLrZg",
-		P256dh:   "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE",
+		Auth:     testWebPushAuth,
+		P256dh:   testWebPushP256dh,
 	}
 }
 
 func payloadForTopics(t *testing.T, topics []string, endpoint string) string {
+	return payloadForTopicsWithKeys(t, topics, endpoint, "auth-key", "p256dh-key")
+}
+
+func payloadForTopicsWithKeys(t *testing.T, topics []string, endpoint, auth, p256dh string) string {
 	topicsJSON, err := json.Marshal(topics)
 	require.Nil(t, err)
 
 	return fmt.Sprintf(`{
 		"topics": %s,
 		"endpoint": "%s",
-		"p256dh": "p256dh-key",
-		"auth": "auth-key"
-	}`, topicsJSON, endpoint)
+		"p256dh": "%s",
+		"auth": "%s"
+	}`, topicsJSON, endpoint, p256dh, auth)
 }
 
 func addSubscription(t *testing.T, s *Server, endpoint string, topics ...string) {
-	require.Nil(t, s.webPush.UpsertSubscription(endpoint, "kSC3T8aN1JCQxxPdrFLrZg", "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE", "u_123", netip.MustParseAddr("1.2.3.4"), topics)) // Test auth and p256dh
+	addSubscriptionForUser(t, s, endpoint, "", topics...) // Anonymous, since a user ID must exist to receive messages
+}
+
+func addSubscriptionForUser(t *testing.T, s *Server, endpoint, userID string, topics ...string) {
+	require.Nil(t, s.webPush.UpsertSubscription(endpoint, testWebPushAuth, testWebPushP256dh, userID, netip.MustParseAddr("1.2.3.4"), topics)) // Test auth and p256dh
+}
+
+func forEachBackendAndAccessCache(t *testing.T, f func(t *testing.T, databaseURL string, accessCache bool)) {
+	t.Run("access-cache-off", func(t *testing.T) {
+		forEachBackend(t, func(t *testing.T, databaseURL string) {
+			f(t, databaseURL, false)
+		})
+	})
+	t.Run("access-cache-on", func(t *testing.T) {
+		forEachBackend(t, func(t *testing.T, databaseURL string) {
+			f(t, databaseURL, true)
+		})
+	})
+}
+
+func newTestServerWithWebPushAuth(t *testing.T, databaseURL string, accessCache bool, defaultAccess user.Permission) *Server {
+	conf := configureAuth(t, newTestConfigWithWebPush(t, databaseURL))
+	conf.AuthAccessCacheEnabled = accessCache
+	conf.AuthDefault = defaultAccess
+	return newTestServer(t, conf)
+}
+
+func testUserID(t *testing.T, s *Server, username string) string {
+	u, err := s.userManager.User(username)
+	require.Nil(t, err)
+	return u.ID
+}
+
+// publishWebPushTestMessage sends synchronously, so counts can be asserted right after
+func publishWebPushTestMessage(s *Server, topic string) {
+	s.publishToWebPushEndpoints(s.visitor(netip.MustParseAddr("9.9.9.9"), nil), model.NewDefaultMessage(topic, "message"))
+}
+
+// testWebPushReceiver is a local push service that counts deliveries per URL path
+type testWebPushReceiver struct {
+	server *httptest.Server
+	counts map[string]int
+	mu     sync.Mutex // Protects counts
+}
+
+func newTestWebPushReceiver(t *testing.T) *testWebPushReceiver {
+	r := &testWebPushReceiver{
+		counts: make(map[string]int),
+	}
+	r.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.counts[req.URL.Path]++
+	}))
+	t.Cleanup(r.server.Close)
+	return r
+}
+
+func (r *testWebPushReceiver) URL(path string) string {
+	return r.server.URL + path
+}
+
+func (r *testWebPushReceiver) Count(path string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.counts[path]
+}
+
+func (r *testWebPushReceiver) Counts() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.counts)
 }
 
 func requireSubscriptionCount(t *testing.T, s *Server, topic string, expectedLength int) {

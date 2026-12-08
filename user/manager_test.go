@@ -2038,6 +2038,41 @@ func TestStoreUserByID(t *testing.T) {
 	})
 }
 
+func TestStoreUsersByIDs(t *testing.T) {
+	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleAdmin, false))
+		require.Nil(t, manager.AddUser("ben", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddTier(&Tier{Code: "pro", Name: "Pro"}))
+		require.Nil(t, manager.ChangeTier("ben", "pro"))
+		phil, err := manager.User("phil")
+		require.Nil(t, err)
+		ben, err := manager.User("ben")
+		require.Nil(t, err)
+
+		// Duplicates and unknown IDs are fine; unknown IDs are just missing from the result
+		users, err := manager.UsersByIDs([]string{phil.ID, ben.ID, ben.ID, "u_doesnotexist"})
+		require.Nil(t, err)
+		require.Len(t, users, 2)
+		require.Equal(t, "phil", users[phil.ID].Name)
+		require.Equal(t, RoleAdmin, users[phil.ID].Role)
+		require.Equal(t, phil.SyncTopic, users[phil.ID].SyncTopic)
+		require.Equal(t, "ben", users[ben.ID].Name)
+		require.Equal(t, "pro", users[ben.ID].Tier.Code)
+		require.False(t, users[ben.ID].Deleted)
+
+		// Soft-deleted users are returned, flagged as deleted
+		require.Nil(t, manager.MarkUserRemoved(ben))
+		users, err = manager.UsersByIDs([]string{ben.ID})
+		require.Nil(t, err)
+		require.True(t, users[ben.ID].Deleted)
+
+		// No IDs, no users
+		users, err = manager.UsersByIDs([]string{})
+		require.Nil(t, err)
+		require.Empty(t, users)
+	})
+}
+
 func TestStoreUserByToken(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
 		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))

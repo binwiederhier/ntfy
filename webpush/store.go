@@ -22,6 +22,7 @@ const (
 var (
 	ErrWebPushTooManySubscriptions = errors.New("too many subscriptions")
 	ErrWebPushUserIDCannotBeEmpty  = errors.New("user ID cannot be empty")
+	ErrWebPushSubscriptionNotOwned = errors.New("subscription belongs to another browser or user")
 )
 
 // Store holds the database connection and queries for web push subscriptions.
@@ -40,6 +41,7 @@ type queries struct {
 	updateSubscriptionWarningSent              string
 	updateSubscriptionUpdatedAt                string
 	deleteSubscriptionByEndpoint               string
+	deleteSubscriptionByEndpointAndOwner       string
 	deleteSubscriptionByUserID                 string
 	deleteSubscriptionByAge                    string
 	insertSubscriptionTopic                    string
@@ -66,9 +68,13 @@ func (s *Store) UpsertSubscription(endpoint string, auth, p256dh, userID string,
 			return err
 		}
 		// Insert or update subscription, and read back the actual ID (which may differ from
-		// the generated one if another request for the same endpoint raced us and inserted first)
+		// the generated one if another request for the same endpoint raced us and inserted first).
+		// An existing subscription is only updated with its auth key or by its user, since the
+		// endpoint URL alone is not a secret (it is logged, synced, etc.); otherwise no row is returned.
 		updatedAt, warnedAt := time.Now().Unix(), 0
-		if err := tx.QueryRow(s.queries.upsertSubscription, subscriptionID, endpoint, auth, p256dh, userID, subscriberIP.String(), updatedAt, warnedAt).Scan(&subscriptionID); err != nil {
+		if err := tx.QueryRow(s.queries.upsertSubscription, subscriptionID, endpoint, auth, p256dh, userID, subscriberIP.String(), updatedAt, warnedAt).Scan(&subscriptionID); errors.Is(err, sql.ErrNoRows) {
+			return ErrWebPushSubscriptionNotOwned
+		} else if err != nil {
 			return err
 		}
 		// Replace all subscription topics
@@ -119,6 +125,13 @@ func (s *Store) MarkExpiryWarningSent(subscriptions []*Subscription) error {
 // RemoveSubscriptionsByEndpoint removes the subscription for the given endpoint.
 func (s *Store) RemoveSubscriptionsByEndpoint(endpoint string) error {
 	_, err := s.db.Exec(s.queries.deleteSubscriptionByEndpoint, endpoint)
+	return err
+}
+
+// RemoveSubscription removes the subscription for the given endpoint, but only if the caller proves
+// ownership with the subscription's auth key or is its (non-anonymous) user. Otherwise, it does nothing.
+func (s *Store) RemoveSubscription(endpoint, auth, userID string) error {
+	_, err := s.db.Exec(s.queries.deleteSubscriptionByEndpointAndOwner, endpoint, auth, userID)
 	return err
 }
 

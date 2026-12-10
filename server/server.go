@@ -1121,7 +1121,7 @@ func (s *Server) handlePublishInternal(w http.ResponseWriter, r *http.Request, v
 		return nil, err
 	}
 	m := model.NewDefaultMessage(t.ID, "")
-	cache, firebase, email, call, template, unifiedpush, priorityStr, e := s.parsePublishParams(r, m)
+	cache, firebase, upstream, email, call, template, unifiedpush, priorityStr, e := s.parsePublishParams(r, m)
 	if e != nil {
 		return nil, e.With(t)
 	}
@@ -1197,7 +1197,7 @@ func (s *Server) handlePublishInternal(w http.ResponseWriter, r *http.Request, v
 			firebase: firebase,
 			email:    email,
 			call:     call,
-			upstream: !unifiedpush, // UP messages are not sent to upstream
+			upstream: upstream && !unifiedpush, // UP messages are not sent to upstream
 			webPush:  true,
 		})
 		if err != nil {
@@ -1387,11 +1387,11 @@ func (s *Server) forwardPollRequest(v *visitor, m *model.Message) {
 	}
 }
 
-func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bool, firebase bool, email, call string, template templateMode, unifiedpush bool, priorityStr string, err *errHTTP) {
+func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bool, firebase bool, upstream bool, email, call string, template templateMode, unifiedpush bool, priorityStr string, err *errHTTP) {
 	if r.Method != http.MethodGet && updatePathRegex.MatchString(r.URL.Path) {
 		pathSequenceID, err := s.sequenceIDFromPath(r.URL.Path)
 		if err != nil {
-			return false, false, "", "", "", false, "", err
+			return false, false, false, "", "", "", false, "", err
 		}
 		m.SequenceID = pathSequenceID
 	} else {
@@ -1400,7 +1400,7 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 			if sequenceIDRegex.MatchString(sequenceID) {
 				m.SequenceID = sequenceID
 			} else {
-				return false, false, "", "", "", false, "", errHTTPBadRequestSequenceIDInvalid
+				return false, false, false, "", "", "", false, "", errHTTPBadRequestSequenceIDInvalid
 			}
 		} else {
 			m.SequenceID = m.ID
@@ -1408,9 +1408,10 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 	}
 	cache = readBoolParam(r, true, "x-cache", "cache")
 	firebase = readBoolParam(r, true, "x-firebase", "firebase")
+	upstream = readBoolParam(r, true, "x-upstream", "upstream")
 	m.Title = readParam(r, "x-title", "title", "t")
 	if len(m.Title) > messageTitleSizeLimit {
-		return false, false, "", "", "", false, "", errHTTPBadRequestTitleTooLarge
+		return false, false, false, "", "", "", false, "", errHTTPBadRequestTitleTooLarge
 	}
 	m.Click = readParam(r, "x-click", "click")
 	icon := readParam(r, "x-icon", "icon")
@@ -1424,7 +1425,7 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 	}
 	if attach != "" {
 		if !urlRegex.MatchString(attach) {
-			return false, false, "", "", "", false, "", errHTTPBadRequestAttachmentURLInvalid
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestAttachmentURLInvalid
 		}
 		m.Attachment.URL = attach
 		if m.Attachment.Name == "" {
@@ -1442,22 +1443,22 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 	}
 	if icon != "" {
 		if !urlRegex.MatchString(icon) {
-			return false, false, "", "", "", false, "", errHTTPBadRequestIconURLInvalid
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestIconURLInvalid
 		}
 		m.Icon = icon
 	}
 	email = readParam(r, "x-email", "x-e-mail", "email", "e-mail", "mail", "e")
 	if email != "" && !emailAddressRegex.MatchString(email) && !toBool(email) {
-		return false, false, "", "", "", false, "", errHTTPBadRequestEmailAddressInvalid
+		return false, false, false, "", "", "", false, "", errHTTPBadRequestEmailAddressInvalid
 	}
 	if s.mailer == nil && email != "" {
-		return false, false, "", "", "", false, "", errHTTPBadRequestEmailDisabled
+		return false, false, false, "", "", "", false, "", errHTTPBadRequestEmailDisabled
 	}
 	call = readParam(r, "x-call", "call")
 	if call != "" && (s.config.TwilioAccount == "" || s.userManager == nil) {
-		return false, false, "", "", "", false, "", errHTTPBadRequestPhoneCallsDisabled
+		return false, false, false, "", "", "", false, "", errHTTPBadRequestPhoneCallsDisabled
 	} else if call != "" && !isBoolValue(call) && !phoneNumberRegex.MatchString(call) {
-		return false, false, "", "", "", false, "", errHTTPBadRequestPhoneNumberInvalid
+		return false, false, false, "", "", "", false, "", errHTTPBadRequestPhoneNumberInvalid
 	}
 	template = templateMode(readParam(r, "x-template", "template", "tpl"))
 	messageStr := readParam(r, "x-message", "message", "m")
@@ -1473,7 +1474,7 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 	if !template.Enabled() {
 		m.Priority, e = util.ParsePriority(priorityStr)
 		if e != nil {
-			return false, false, "", "", "", false, "", errHTTPBadRequestPriorityInvalid
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestPriorityInvalid
 		}
 		priorityStr = "" // Clear since it's already parsed
 	}
@@ -1484,34 +1485,34 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 		tagsSize += len(tag)
 	}
 	if tagsSize > messageTagsSizeLimit {
-		return false, false, "", "", "", false, "", errHTTPBadRequestTagsTooLarge
+		return false, false, false, "", "", "", false, "", errHTTPBadRequestTagsTooLarge
 	}
 	delayStr := readParam(r, "x-delay", "delay", "x-at", "at", "x-in", "in")
 	if delayStr != "" {
 		if !cache {
-			return false, false, "", "", "", false, "", errHTTPBadRequestDelayNoCache
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestDelayNoCache
 		}
 		if email != "" {
-			return false, false, "", "", "", false, "", errHTTPBadRequestDelayNoEmail // we cannot store the email address (yet)
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestDelayNoEmail // we cannot store the email address (yet)
 		}
 		if call != "" {
-			return false, false, "", "", "", false, "", errHTTPBadRequestDelayNoCall // we cannot store the phone number (yet)
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestDelayNoCall // we cannot store the phone number (yet)
 		}
 		now := time.Now()
 		if timezone := readParam(r, "x-timezone", "timezone"); timezone != "" {
 			location, err := time.LoadLocation(timezone)
 			if err != nil {
-				return false, false, "", "", "", false, "", errHTTPBadRequestTimezoneInvalid
+				return false, false, false, "", "", "", false, "", errHTTPBadRequestTimezoneInvalid
 			}
 			now = now.In(location)
 		}
 		delay, err := util.ParseFutureTime(delayStr, now)
 		if err != nil {
-			return false, false, "", "", "", false, "", errHTTPBadRequestDelayCannotParse
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestDelayCannotParse
 		} else if delay.Unix() < time.Now().Add(s.config.MessageDelayMin).Unix() {
-			return false, false, "", "", "", false, "", errHTTPBadRequestDelayTooSmall
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestDelayTooSmall
 		} else if delay.Unix() > time.Now().Add(s.config.MessageDelayMax).Unix() {
-			return false, false, "", "", "", false, "", errHTTPBadRequestDelayTooLarge
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestDelayTooLarge
 		}
 		m.Time = delay.Unix()
 	}
@@ -1519,7 +1520,7 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 	if actionsStr != "" {
 		m.Actions, e = action.Parse(actionsStr)
 		if e != nil {
-			return false, false, "", "", "", false, "", errHTTPBadRequestActionsInvalid.Wrap("%s", e.Error())
+			return false, false, false, "", "", "", false, "", errHTTPBadRequestActionsInvalid.Wrap("%s", e.Error())
 		}
 	}
 	contentType, markdown := readParam(r, "content-type", "content_type"), readBoolParam(r, false, "x-markdown", "markdown", "md")
@@ -1538,7 +1539,7 @@ func (s *Server) parsePublishParams(r *http.Request, m *model.Message) (cache bo
 		cache = false
 		email = ""
 	}
-	return cache, firebase, email, call, template, unifiedpush, priorityStr, nil
+	return cache, firebase, upstream, email, call, template, unifiedpush, priorityStr, nil
 }
 
 // handlePublishBody consumes the PUT/POST body and decides whether the body is an attachment or the message.
@@ -2409,6 +2410,9 @@ func (s *Server) transformBodyJSON(next handleFunc) handleFunc {
 		}
 		if m.Cache != "" {
 			r.Header.Set("X-Cache", m.Cache)
+		}
+		if m.Upstream != "" {
+			r.Header.Set("X-Upstream", m.Upstream)
 		}
 		if m.Firebase != "" {
 			r.Header.Set("X-Firebase", m.Firebase)

@@ -239,7 +239,7 @@ sequenceDiagram
         SM->>S: POST /v1/webpush endpoint, auth, p256dh, topics
         S->>S: handleWebPushUpdate, endpoint must match allowed regexes
     else no topics
-        SM->>S: DELETE /v1/webpush
+        SM->>S: DELETE /v1/webpush endpoint, auth
     end
 ```
 

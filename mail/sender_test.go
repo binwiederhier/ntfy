@@ -259,3 +259,10 @@ var (
 	testTLSOnce sync.Once
 	testTLSCert tls.Certificate
 )
+
+func TestSender_PlaceholderInToNotSubstituted(t *testing.T) {
+	smtpServer := newTestSMTPServer(t, "PLAIN")
+	sender := NewSender(smtpServer.config("phil", "secret"))
+	require.Nil(t, sender.SendEmailVerification("someone+{body}@example.com", "https://ntfy.example.com/verify"))
+	require.Contains(t, smtpServer.data(), "To: someone+{body}@example.com\n")
+}

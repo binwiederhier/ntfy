@@ -159,14 +159,16 @@ func (p *actionParser) parseAction() (*model.Action, error) {
 // populateAction is the "business logic" of the parser. It applies the key/value
 // pair to the action instance.
 func populateAction(newAction *model.Action, section int, key, value string) error {
-	// Auto-expand keys based on their index
+	// Auto-expand keys based on their index. The action is only lowercased after parsing (see Parse),
+	// so compare case-insensitively here, or "VIEW, Label, https://..." would fail.
+	action := strings.ToLower(newAction.Action)
 	if key == "" && section == 0 {
 		key = "action"
 	} else if key == "" && section == 1 {
 		key = "label"
-	} else if key == "" && section == 2 && util.Contains(actionsWithURL, newAction.Action) {
+	} else if key == "" && section == 2 && util.Contains(actionsWithURL, action) {
 		key = "url"
-	} else if key == "" && section == 2 && util.Contains(actionsWithValue, newAction.Action) {
+	} else if key == "" && section == 2 && util.Contains(actionsWithValue, action) {
 		key = "value"
 	}
 

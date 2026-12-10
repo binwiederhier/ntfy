@@ -32,13 +32,15 @@ const (
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (endpoint)
 		DO UPDATE SET key_auth = excluded.key_auth, key_p256dh = excluded.key_p256dh, user_id = excluded.user_id, subscriber_ip = excluded.subscriber_ip, updated_at = excluded.updated_at, warned_at = excluded.warned_at
+		WHERE subscription.key_auth = excluded.key_auth OR (subscription.user_id <> '' AND subscription.user_id = excluded.user_id)
 		RETURNING id
 	`
-	sqliteUpdateSubscriptionWarningSentQuery = `UPDATE subscription SET warned_at = ? WHERE id = ?`
-	sqliteUpdateSubscriptionUpdatedAtQuery   = `UPDATE subscription SET updated_at = ? WHERE endpoint = ?`
-	sqliteDeleteSubscriptionByEndpointQuery  = `DELETE FROM subscription WHERE endpoint = ?`
-	sqliteDeleteSubscriptionByUserIDQuery    = `DELETE FROM subscription WHERE user_id = ?`
-	sqliteDeleteSubscriptionByAgeQuery       = `DELETE FROM subscription WHERE updated_at <= ?` // Full table scan!
+	sqliteUpdateSubscriptionWarningSentQuery        = `UPDATE subscription SET warned_at = ? WHERE id = ?`
+	sqliteUpdateSubscriptionUpdatedAtQuery          = `UPDATE subscription SET updated_at = ? WHERE endpoint = ?`
+	sqliteDeleteSubscriptionByEndpointQuery         = `DELETE FROM subscription WHERE endpoint = ?`
+	sqliteDeleteSubscriptionByEndpointAndOwnerQuery = `DELETE FROM subscription WHERE endpoint = ? AND (key_auth = ? OR (user_id <> '' AND user_id = ?))`
+	sqliteDeleteSubscriptionByUserIDQuery           = `DELETE FROM subscription WHERE user_id = ?`
+	sqliteDeleteSubscriptionByAgeQuery              = `DELETE FROM subscription WHERE updated_at <= ?` // Full table scan!
 
 	sqliteInsertSubscriptionTopicQuery                    = `INSERT INTO subscription_topic (subscription_id, topic) VALUES (?, ?)`
 	sqliteDeleteSubscriptionTopicAllQuery                 = `DELETE FROM subscription_topic WHERE subscription_id = ?`
@@ -93,6 +95,7 @@ func NewSQLiteStore(filename, startupQueries string) (*Store, error) {
 			updateSubscriptionWarningSent:              sqliteUpdateSubscriptionWarningSentQuery,
 			updateSubscriptionUpdatedAt:                sqliteUpdateSubscriptionUpdatedAtQuery,
 			deleteSubscriptionByEndpoint:               sqliteDeleteSubscriptionByEndpointQuery,
+			deleteSubscriptionByEndpointAndOwner:       sqliteDeleteSubscriptionByEndpointAndOwnerQuery,
 			deleteSubscriptionByUserID:                 sqliteDeleteSubscriptionByUserIDQuery,
 			deleteSubscriptionByAge:                    sqliteDeleteSubscriptionByAgeQuery,
 			insertSubscriptionTopic:                    sqliteInsertSubscriptionTopicQuery,

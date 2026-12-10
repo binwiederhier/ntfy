@@ -465,5 +465,17 @@
     "account_usage_emails_none": "Za pomocą tego konta nie można wysyłać powiadomień e-mail",
     "account_tokens_table_cannot_delete_or_edit_provisioned_token": "Nie można edytować ani usunąć dostarczonego tokenu",
     "prefs_users_dialog_base_url_invalid": "Nieprawidłowy format adresu URL. Musi zaczynać się od http:// lub https://",
-    "prefs_users_dialog_base_url_exists": "Użytkownik tego adresu URL usługi już istnieje"
+    "prefs_users_dialog_base_url_exists": "Użytkownik tego adresu URL usługi już istnieje",
+    "login_form_username_label": "Nazwa użytkownika lub adres e-mail",
+    "account_usage_limits_reset_at": "Dzienne limity zużycia są resetowane co 24 godziny; następny reset nastąpi o {{time}}",
+    "account_usage_limits_reset_rolling": "Dzienne limity użytkowania są resetowane co 24 godziny",
+    "account_usage_approximate": "Dane dotyczące wykorzystania są aktualizowane co kilka sekund i mogą być nieco opóźnione.",
+    "prefs_appearance_date_format_title": "Format daty",
+    "prefs_appearance_date_format_iso8601": "ISO 8601",
+    "prefs_appearance_date_format_dmy": "Dzień/Miesiąc/Rok",
+    "prefs_appearance_date_format_dmy_dot": "Dzień.Miesiąc.Rok",
+    "prefs_appearance_date_format_mdy": "Miesiąc/Dzień/Rok",
+    "prefs_appearance_time_format_title": "Format czasu",
+    "prefs_appearance_time_format_12h": "12-godzin",
+    "prefs_appearance_time_format_24h": "24-godziny"
 }

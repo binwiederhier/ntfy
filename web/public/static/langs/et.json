@@ -459,5 +459,17 @@
     "account_basics_emails_no_primary_warning": "Tagamaks, et saada peale salasõna unustamist/kaotamist vajadusel taastada ligipääsu oma kasutajakontole põhiline e-posti aadress.",
     "account_basics_emails_dialog_title": "Lisa e-posti aadress",
     "account_basics_emails_dialog_description": "Sisesta kasutajakontole lisatav e-posti aadress. Kinnitamaks, et tegemist on sinu e-posti aadressiga saadame sinna kinnituslingi.",
-    "account_usage_emails_none": "Selle kasutajakontoga seotud teavitusi pole võimalik saata"
+    "account_usage_emails_none": "Selle kasutajakontoga seotud teavitusi pole võimalik saata",
+    "login_form_username_label": "Kasutajanimi või e-posti aadress",
+    "account_usage_limits_reset_at": "Igapäevane kasutusmahu jälgimine lähtestub iga 24 tunni möödudes, järgmine kord on see {{time}}",
+    "account_usage_limits_reset_rolling": "Igapäevane kasutusmahu jälgimine lähtestub iga 24 tunni möödudes",
+    "prefs_appearance_date_format_title": "Kuupäevavorming",
+    "prefs_appearance_date_format_iso8601": "ISO 8601",
+    "prefs_appearance_date_format_dmy": "Päev/Kuu/Aasta",
+    "prefs_appearance_date_format_dmy_dot": "Päev.Kuu.Aasta",
+    "prefs_appearance_date_format_mdy": "Kuu/Päev/Aasta",
+    "prefs_appearance_time_format_title": "Ajavorming",
+    "prefs_appearance_time_format_12h": "12-tunniline",
+    "prefs_appearance_time_format_24h": "24-tunniline",
+    "account_usage_approximate": "Kasutuse statistika uueneb mõne sekundi järel ja võib tegelikkusest olla veidi maas."
 }

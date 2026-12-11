@@ -777,3 +777,12 @@ func TestCLI_Serve_BanThresholdTooLarge(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "ban-threshold")
 }
+
+func TestCLI_Serve_RequireLoginImpliesEnableLogin(t *testing.T) {
+	configFile := newEmptyFile(t)
+	app, _, _, _ := newTestApp()
+	err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--auth-file=" + filepath.Join(t.TempDir(), "user.db"), "--require-login", "--auth-default-access=invalid"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "auth-default-access")
+	require.NotContains(t, err.Error(), "require-login")
+}

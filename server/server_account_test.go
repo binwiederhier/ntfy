@@ -420,9 +420,10 @@ func TestAccount_EmailHandlers_RequireCurrentPassword(t *testing.T) {
 
 		bearer := map[string]string{"Authorization": util.BearerAuth(token.Value)}
 
-		// Token alone (no current password) must not add an address.
+		// Token alone (no current password) must not add an address (40000, missing password).
 		rr := request(t, s, "PUT", "/v1/account/email", `{"email": "attacker@evil.example"}`, bearer)
 		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40000, toHTTPError(t, rr.Body.String()).Code)
 
 		// Token alone must not promote an address to primary.
 		rr = request(t, s, "POST", "/v1/account/email/primary", `{"email": "owner@example.com"}`, bearer)
@@ -431,6 +432,19 @@ func TestAccount_EmailHandlers_RequireCurrentPassword(t *testing.T) {
 		// Token alone must not delete the recovery address.
 		rr = request(t, s, "DELETE", "/v1/account/email", `{"email": "owner@example.com"}`, bearer)
 		require.Equal(t, 400, rr.Code)
+
+		// A wrong (non-empty) password is rejected with the password-confirmation code (40026) on
+		// each handler. This is the branch that actually gates the Authenticate call -- without it,
+		// a regression that accepted any non-empty password would still pass the checks above.
+		rr = request(t, s, "PUT", "/v1/account/email", `{"email": "attacker@evil.example", "password": "WRONG"}`, bearer)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40026, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/account/email/primary", `{"email": "owner@example.com", "password": "WRONG"}`, bearer)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40026, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "DELETE", "/v1/account/email", `{"email": "owner@example.com", "password": "WRONG"}`, bearer)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40026, toHTTPError(t, rr.Body.String()).Code)
 
 		// The primary address is untouched, so the reset-pivot is closed.
 		primary, err := s.userManager.PrimaryEmail(u.ID)
@@ -441,6 +455,40 @@ func TestAccount_EmailHandlers_RequireCurrentPassword(t *testing.T) {
 		// handleAccountPasswordChange authorizes with the password rather than the token.
 		rr = request(t, s, "PUT", "/v1/account/email", `{"email": "second@example.com", "password": "phil"}`, bearer)
 		require.Equal(t, 200, rr.Code)
+	})
+}
+
+// TestAccount_EmailHandlers_PasswordGuessThrottled pins that a wrong current password on the e-mail
+// handlers is counted against the visitor auth-failure limiter, so a token holder cannot use the
+// endpoint as an unthrottled password-guessing oracle (GHSA-p5hf-29w6-882v).
+func TestAccount_EmailHandlers_PasswordGuessThrottled(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.SMTPSenderAddr = "localhost:25"
+		conf.SMTPSenderFrom = "noreply@example.com"
+		conf.VisitorAuthFailureLimitBurst = 2
+		conf.VisitorAuthFailureLimitReplenish = time.Minute
+		s := newTestServer(t, conf)
+		s.mailer = &testMailer{}
+		defer s.closeDatabases()
+
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		u, err := s.userManager.User("phil")
+		require.Nil(t, err)
+		token, err := s.userManager.CreateToken(u.ID, "", time.Now().Add(time.Hour), netip.IPv4Unspecified(), false)
+		require.Nil(t, err)
+		bearer := map[string]string{"Authorization": util.BearerAuth(token.Value)}
+
+		// Burst is 2: the first two wrong guesses are answered (40026), then the limiter trips and
+		// further guesses are refused with 429 before Authenticate is even reached.
+		for i := 0; i < 2; i++ {
+			rr := request(t, s, "PUT", "/v1/account/email", `{"email": "x@example.com", "password": "WRONG"}`, bearer)
+			require.Equal(t, 400, rr.Code)
+			require.Equal(t, 40026, toHTTPError(t, rr.Body.String()).Code)
+		}
+		rr := request(t, s, "PUT", "/v1/account/email", `{"email": "x@example.com", "password": "WRONG"}`, bearer)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42909, toHTTPError(t, rr.Body.String()).Code)
 	})
 }
 

@@ -215,12 +215,10 @@ func (s *Server) handleAccountDelete(w http.ResponseWriter, r *http.Request, v *
 	req, err := readJSONWithLimit[apiAccountDeleteRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil {
 		return err
-	} else if req.Password == "" {
-		return errHTTPBadRequest
 	}
 	u := v.User()
-	if _, err := s.userManager.Authenticate(u.Name, req.Password); err != nil {
-		return errHTTPBadRequestIncorrectPasswordConfirmation
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
 	}
 	if err := s.userManager.CanChangeUser(u.Name); err != nil {
 		if errors.Is(err, user.ErrProvisionedUserChange) {
@@ -254,12 +252,12 @@ func (s *Server) handleAccountPasswordChange(w http.ResponseWriter, r *http.Requ
 	req, err := readJSONWithLimit[apiAccountPasswordChangeRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil {
 		return err
-	} else if req.Password == "" || req.NewPassword == "" {
+	} else if req.NewPassword == "" {
 		return errHTTPBadRequest
 	}
 	u := v.User()
-	if _, err := s.userManager.Authenticate(u.Name, req.Password); err != nil {
-		return errHTTPBadRequestIncorrectPasswordConfirmation
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
 	}
 	logvr(v, r).Tag(tagAccount).Debug("Changing password for user %s", u.Name)
 	if err := s.userManager.ChangePassword(u.Name, req.NewPassword, false); err != nil {
@@ -687,24 +685,30 @@ func (s *Server) handleAccountPhoneNumberDelete(w http.ResponseWriter, r *http.R
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-// handleAccountEmailAdd starts email verification (PUT /v1/account/email): it generates a
-// magic-link token, stores a pending verification, and emails the link. The address is NOT
-// added to the verified list until the user clicks the link (handleAccountEmailVerify).
-// reauthenticateCurrentPassword re-checks the caller's current password before a sensitive e-mail
-// change (add, delete or set-primary). These actions can redirect the account's password-reset
-// e-mail, so -- like handleAccountPasswordChange and handleAccountDelete -- they must be authorized
-// by the password itself, not merely by the access token the request carries. Without this, a
-// leaked token alone can swap the primary address and take over the account (GHSA-p5hf-29w6-882v).
-func (s *Server) reauthenticateCurrentPassword(u *user.User, password string) error {
+// reauthenticateCurrentPassword re-checks the caller's current password before a sensitive account
+// change (e-mail add/delete/set-primary, password change, account deletion). These actions can
+// redirect the account's password-reset e-mail or change the password itself, so they must be
+// authorized by the password, not merely by the access token the request carries -- otherwise a
+// leaked token alone can take over the account (GHSA-p5hf-29w6-882v). Wrong guesses are counted
+// against the visitor's auth-failure limiter, like a failed Basic Auth login (see
+// maybeAuthenticate), so these endpoints cannot be used as an unthrottled password-guessing oracle.
+func (s *Server) reauthenticateCurrentPassword(v *visitor, u *user.User, password string) error {
 	if password == "" {
 		return errHTTPBadRequest
 	}
+	if d := v.AuthAllowed(); !d.OK {
+		return errHTTPTooManyRequestsLimitAuthFailure.WithLimitDecision(d)
+	}
 	if _, err := s.userManager.Authenticate(u.Name, password); err != nil {
+		v.AuthFailed()
 		return errHTTPBadRequestIncorrectPasswordConfirmation
 	}
 	return nil
 }
 
+// handleAccountEmailAdd starts email verification (PUT /v1/account/email): it generates a
+// magic-link token, stores a pending verification, and emails the link. The address is NOT
+// added to the verified list until the user clicks the link (handleAccountEmailVerify).
 func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	u := v.User()
 	req, err := readJSONWithLimit[apiAccountEmailRequest](r.Body, jsonBodyBytesLimit, false)
@@ -720,7 +724,7 @@ func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v
 		return errHTTPUnauthorized
 	}
 	// Require the current password: a token alone must not add an address (GHSA-p5hf-29w6-882v)
-	if err := s.reauthenticateCurrentPassword(u, req.Password); err != nil {
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
 		return err
 	}
 	// Reject if already verified on this account (pending re-requests are fine -- they replace)
@@ -776,7 +780,7 @@ func (s *Server) handleAccountEmailDelete(w http.ResponseWriter, r *http.Request
 		return errHTTPBadRequestEmailAddressInvalid
 	}
 	// Require the current password: a token alone must not delete an address (GHSA-p5hf-29w6-882v)
-	if err := s.reauthenticateCurrentPassword(u, req.Password); err != nil {
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
 		return err
 	}
 	logvr(v, r).Tag(tagAccount).Field("email", req.Email).Debug("Deleting email (verified or pending)")
@@ -802,7 +806,7 @@ func (s *Server) handleAccountEmailSetPrimary(w http.ResponseWriter, r *http.Req
 	}
 	// Require the current password: a token alone must not change the primary address, which
 	// redirects the password-reset e-mail (GHSA-p5hf-29w6-882v)
-	if err := s.reauthenticateCurrentPassword(u, req.Password); err != nil {
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
 		return err
 	}
 	logvr(v, r).Tag(tagAccount).Field("email", req.Email).Info("Setting primary email")

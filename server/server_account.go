@@ -690,6 +690,21 @@ func (s *Server) handleAccountPhoneNumberDelete(w http.ResponseWriter, r *http.R
 // handleAccountEmailAdd starts email verification (PUT /v1/account/email): it generates a
 // magic-link token, stores a pending verification, and emails the link. The address is NOT
 // added to the verified list until the user clicks the link (handleAccountEmailVerify).
+// reauthenticateCurrentPassword re-checks the caller's current password before a sensitive e-mail
+// change (add, delete or set-primary). These actions can redirect the account's password-reset
+// e-mail, so -- like handleAccountPasswordChange and handleAccountDelete -- they must be authorized
+// by the password itself, not merely by the access token the request carries. Without this, a
+// leaked token alone can swap the primary address and take over the account (GHSA-p5hf-29w6-882v).
+func (s *Server) reauthenticateCurrentPassword(u *user.User, password string) error {
+	if password == "" {
+		return errHTTPBadRequest
+	}
+	if _, err := s.userManager.Authenticate(u.Name, password); err != nil {
+		return errHTTPBadRequestIncorrectPasswordConfirmation
+	}
+	return nil
+}
+
 func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	u := v.User()
 	req, err := readJSONWithLimit[apiAccountEmailRequest](r.Body, jsonBodyBytesLimit, false)
@@ -703,6 +718,10 @@ func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v
 		return errHTTPUnauthorized
 	} else if u.IsUser() && u.Tier == nil && s.config.VisitorEmailLimitBurst == 0 {
 		return errHTTPUnauthorized
+	}
+	// Require the current password: a token alone must not add an address (GHSA-p5hf-29w6-882v)
+	if err := s.reauthenticateCurrentPassword(u, req.Password); err != nil {
+		return err
 	}
 	// Reject if already verified on this account (pending re-requests are fine -- they replace)
 	emails, err := s.userManager.Emails(u.ID)
@@ -756,6 +775,10 @@ func (s *Server) handleAccountEmailDelete(w http.ResponseWriter, r *http.Request
 	} else if !emailAddressRegex.MatchString(req.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
 	}
+	// Require the current password: a token alone must not delete an address (GHSA-p5hf-29w6-882v)
+	if err := s.reauthenticateCurrentPassword(u, req.Password); err != nil {
+		return err
+	}
 	logvr(v, r).Tag(tagAccount).Field("email", req.Email).Debug("Deleting email (verified or pending)")
 	if err := s.userManager.RemoveEmail(u.ID, req.Email); err != nil {
 		return err
@@ -776,6 +799,11 @@ func (s *Server) handleAccountEmailSetPrimary(w http.ResponseWriter, r *http.Req
 		return err
 	} else if !emailAddressRegex.MatchString(req.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
+	}
+	// Require the current password: a token alone must not change the primary address, which
+	// redirects the password-reset e-mail (GHSA-p5hf-29w6-882v)
+	if err := s.reauthenticateCurrentPassword(u, req.Password); err != nil {
+		return err
 	}
 	logvr(v, r).Tag(tagAccount).Field("email", req.Email).Info("Setting primary email")
 	err = s.userManager.SetPrimaryEmail(u.ID, req.Email)

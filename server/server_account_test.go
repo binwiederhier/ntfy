@@ -393,6 +393,57 @@ func TestAccount_ChangePassword_NoAccount(t *testing.T) {
 	})
 }
 
+// TestAccount_EmailHandlers_RequireCurrentPassword covers GHSA-p5hf-29w6-882v: the e-mail add,
+// delete and set-primary handlers must require the current password, like password-change and
+// account-delete already do. Without it, an access token alone can swap the primary recovery
+// address and then drive the password-reset flow to take over the account.
+func TestAccount_EmailHandlers_RequireCurrentPassword(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.SMTPSenderAddr = "localhost:25" // Enables the e-mail handlers (ensureEmailsEnabled)
+		conf.SMTPSenderFrom = "noreply@example.com"
+		s := newTestServer(t, conf)
+		s.mailer = &testMailer{}
+		defer s.closeDatabases()
+
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		u, err := s.userManager.User("phil")
+		require.Nil(t, err)
+
+		// A single access token, as if deployed on another host. This is the attacker's only secret.
+		token, err := s.userManager.CreateToken(u.ID, "", time.Now().Add(time.Hour), netip.IPv4Unspecified(), false)
+		require.Nil(t, err)
+
+		// Seed a verified primary address so set-primary/delete have a real target.
+		require.Nil(t, s.userManager.AddEmail(u.ID, "owner@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(u.ID, "owner@example.com"))
+
+		bearer := map[string]string{"Authorization": util.BearerAuth(token.Value)}
+
+		// Token alone (no current password) must not add an address.
+		rr := request(t, s, "PUT", "/v1/account/email", `{"email": "attacker@evil.example"}`, bearer)
+		require.Equal(t, 400, rr.Code)
+
+		// Token alone must not promote an address to primary.
+		rr = request(t, s, "POST", "/v1/account/email/primary", `{"email": "owner@example.com"}`, bearer)
+		require.Equal(t, 400, rr.Code)
+
+		// Token alone must not delete the recovery address.
+		rr = request(t, s, "DELETE", "/v1/account/email", `{"email": "owner@example.com"}`, bearer)
+		require.Equal(t, 400, rr.Code)
+
+		// The primary address is untouched, so the reset-pivot is closed.
+		primary, err := s.userManager.PrimaryEmail(u.ID)
+		require.Nil(t, err)
+		require.Equal(t, "owner@example.com", primary)
+
+		// The owner can still manage addresses by supplying the current password, exactly as
+		// handleAccountPasswordChange authorizes with the password rather than the token.
+		rr = request(t, s, "PUT", "/v1/account/email", `{"email": "second@example.com", "password": "phil"}`, bearer)
+		require.Equal(t, 200, rr.Code)
+	})
+}
+
 func TestAccount_ExtendToken(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		t.Parallel()

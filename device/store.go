@@ -12,8 +12,6 @@ import (
 const (
 	idPrefix = "d_"
 	idLength = 26 // Includes the prefix: 24 random characters
-
-	schemaStore = "device"
 )
 
 // Store holds the database connection and queries for registered devices.
@@ -112,11 +110,6 @@ func (s *Store) Count() (int, error) {
 		return 0, err
 	}
 	return count, nil
-}
-
-// Close closes the underlying database connection.
-func (s *Store) Close() error {
-	return s.db.Close()
 }
 
 // lookupTx finds the row a registration updates: the row with the given ID, else the row that

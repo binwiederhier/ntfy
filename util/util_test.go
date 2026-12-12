@@ -184,6 +184,17 @@ func TestParseSize_TerabyteOverflow(t *testing.T) {
 	}
 }
 
+func TestParseSize_OverflowPerUnit(t *testing.T) {
+	// Only the T unit rejected a value that does not fit in an int64; G, M and K
+	// wrapped around to a negative size and were accepted as a limit.
+	for _, input := range []string{"8589934592G", "8796093022208M", "9007199254740992K"} {
+		t.Run(input, func(t *testing.T) {
+			_, err := ParseSize(input)
+			require.Error(t, err)
+		})
+	}
+}
+
 func TestParseSize_FailureInvalid(t *testing.T) {
 	_, err := ParseSize("not a size")
 	require.Error(t, err)

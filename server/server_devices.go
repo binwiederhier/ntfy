@@ -16,7 +16,7 @@ import (
 const (
 	tagDevice = "device"
 
-	deviceTopicLimit       = 500
+	deviceTopicLimit       = 100
 	deviceRefreshInterval  = 24 * time.Hour
 	deviceFCMTokenMaxLen   = 4096
 	deviceVersionMaxLen    = 32

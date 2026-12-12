@@ -92,7 +92,7 @@ func TestServer_Devices_TooManyTopics(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		topics := make([]string, 0)
-		for i := 0; i < 501; i++ {
+		for i := 0; i < 101; i++ {
 			topics = append(topics, `{"topic":"t`+util.RandomString(10)+`"}`)
 		}
 		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[`+strings.Join(topics, ",")+`]}`, nil)

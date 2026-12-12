@@ -148,6 +148,7 @@ type Config struct {
 	ClusterDrainDuration                 time.Duration // On shutdown, how long an active node takes to close its streams so they reconnect to other nodes; 0 disables
 	FirebaseKeyFile                      string
 	FirebaseLimit                        *FirebaseLimits // Limit Firebase messages per visitor and topic, against FCM's topic fanout limit; goes away with token-based delivery
+	FirebaseTokenDelivery                bool            // Registered devices get token sends and leave FCM topics; false is the emergency hatch that sends them back to FCM topics
 	CacheFile                            string
 	CacheDuration                        time.Duration
 	CacheStartupQueries                  string
@@ -289,6 +290,7 @@ func NewConfig() *Config {
 		ClusterDrainDuration:                 DefaultClusterDrainDuration,
 		FirebaseKeyFile:                      "",
 		FirebaseLimit:                        nil,
+		FirebaseTokenDelivery:                false,
 		CacheFile:                            "",
 		CacheDuration:                        DefaultCacheDuration,
 		CacheStartupQueries:                  "",

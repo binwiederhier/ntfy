@@ -405,8 +405,43 @@ const (
 	sqliteMigrate10To11UpdateQueries = sqliteCreateTopicTableQuery
 )
 
+// The device tables are the registry for token-based Firebase delivery (see package device, which reads and writes them)
+const (
+	sqliteCreateDeviceTablesQuery = `
+		CREATE TABLE IF NOT EXISTS device (
+			id TEXT PRIMARY KEY,
+			fcm_token TEXT NOT NULL,
+			platform TEXT NOT NULL,
+			version TEXT NOT NULL,
+			user_id TEXT NOT NULL DEFAULT '',
+			user_token TEXT NOT NULL DEFAULT '',
+			last_ip TEXT NOT NULL,
+			muted_until INT NOT NULL DEFAULT 0,
+			fcm_topics INT NOT NULL DEFAULT 0,
+			created_at INT NOT NULL,
+			updated_at INT NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_device_fcm_token ON device (fcm_token);
+		CREATE INDEX IF NOT EXISTS idx_device_user_id ON device (user_id);
+		CREATE INDEX IF NOT EXISTS idx_device_user_token ON device (user_token);
+		CREATE INDEX IF NOT EXISTS idx_device_updated_at ON device (updated_at);
+		CREATE TABLE IF NOT EXISTS device_topic (
+			device_id TEXT NOT NULL,
+			topic TEXT NOT NULL,
+			muted_until INT NOT NULL DEFAULT 0,
+			min_priority INT NOT NULL DEFAULT 1,
+			PRIMARY KEY (device_id, topic),
+			FOREIGN KEY (device_id) REFERENCES device (id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+	`
+
+	// 11 -> 12: The device tables
+	sqliteMigrate11To12UpdateQueries = sqliteCreateDeviceTablesQuery
+)
+
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -421,6 +456,7 @@ var (
 		{From: 8, To: 9}:   schema.Query(sqliteMigrate8To9UpdateQueries),
 		{From: 9, To: 10}:  schema.Query(sqliteMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(sqliteMigrate10To11UpdateQueries),
+		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
 	}
 )
 

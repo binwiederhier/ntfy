@@ -2,9 +2,9 @@ package device
 
 import (
 	"heckel.io/ntfy/v2/db"
-	"heckel.io/ntfy/v2/db/schema"
 )
 
+// Queries on the device tables, which are part of the user schema (see package user)
 const (
 	postgresSelectDeviceIDByIDQuery       = `SELECT id FROM device WHERE id = $1`
 	postgresSelectDeviceIDByFCMTokenQuery = `SELECT id FROM device WHERE fcm_token = $1`
@@ -30,41 +30,8 @@ const (
 	postgresDeleteDeviceTopicAllQuery   = `DELETE FROM device_topic WHERE device_id = $1`
 )
 
-// Schema
-var (
-	postgresCreateTables = schema.AsMigrateFunc(`
-		CREATE TABLE IF NOT EXISTS device (
-			id TEXT PRIMARY KEY,
-			fcm_token TEXT NOT NULL UNIQUE,
-			platform TEXT NOT NULL,
-			version TEXT NOT NULL,
-			user_id TEXT NOT NULL DEFAULT '',
-			user_token TEXT NOT NULL DEFAULT '',
-			last_ip TEXT NOT NULL,
-			muted_until BIGINT NOT NULL DEFAULT 0,
-			fcm_topics BOOLEAN NOT NULL DEFAULT FALSE,
-			created_at BIGINT NOT NULL,
-			updated_at BIGINT NOT NULL
-		);
-		CREATE INDEX IF NOT EXISTS idx_device_user_id ON device (user_id);
-		CREATE INDEX IF NOT EXISTS idx_device_user_token ON device (user_token);
-		CREATE INDEX IF NOT EXISTS idx_device_updated_at ON device (updated_at);
-		CREATE TABLE IF NOT EXISTS device_topic (
-			device_id TEXT NOT NULL REFERENCES device (id) ON DELETE CASCADE,
-			topic TEXT NOT NULL,
-			muted_until BIGINT NOT NULL DEFAULT 0,
-			min_priority INT NOT NULL DEFAULT 1,
-			PRIMARY KEY (device_id, topic)
-		);
-		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
-	`)
-)
-
-// NewPostgresStore creates a new PostgreSQL-backed device store using an existing database connection pool.
-func NewPostgresStore(d *db.DB) (*Store, error) {
-	if err := schema.Migrate(d.Primary(), schema.Postgres, schemaStore, postgresCreateTables, nil); err != nil {
-		return nil, err
-	}
+// NewPostgresStore creates a device store on the shared PostgreSQL pool, whose user schema holds the device tables
+func NewPostgresStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
@@ -79,5 +46,5 @@ func NewPostgresStore(d *db.DB) (*Store, error) {
 			insertDeviceTopic:        postgresInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:     postgresDeleteDeviceTopicAllQuery,
 		},
-	}, nil
+	}
 }

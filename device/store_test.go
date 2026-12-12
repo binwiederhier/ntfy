@@ -8,20 +8,24 @@ import (
 	"github.com/stretchr/testify/require"
 	dbtest "heckel.io/ntfy/v2/db/test"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/user"
 )
 
+// forEachBackend runs f against a store on a user database, since the device tables are part of the user schema
 func forEachBackend(t *testing.T, f func(t *testing.T, store *device.Store)) {
 	t.Run("sqlite", func(t *testing.T) {
-		store, err := device.NewSQLiteStore(filepath.Join(t.TempDir(), "device.db"), "")
+		d, err := user.OpenSQLite(filepath.Join(t.TempDir(), "user.db"))
 		require.Nil(t, err)
-		t.Cleanup(func() { store.Close() })
-		f(t, store)
+		manager, err := user.NewSQLiteManager(d, "", &user.Config{}) // Creates the device tables
+		require.Nil(t, err)
+		t.Cleanup(func() { manager.Close() })
+		f(t, device.NewSQLiteStore(d))
 	})
 	t.Run("postgres", func(t *testing.T) {
-		testDB := dbtest.CreateTestPostgres(t)
-		store, err := device.NewPostgresStore(testDB)
+		d := dbtest.CreateTestPostgres(t)
+		_, err := user.NewPostgresManager(d, &user.Config{}) // Creates the device tables
 		require.Nil(t, err)
-		f(t, store)
+		f(t, device.NewPostgresStore(d))
 	})
 }
 

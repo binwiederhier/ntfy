@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -178,15 +177,18 @@ func TestServer_Devices_Delete(t *testing.T) {
 	})
 }
 
+// newTestServerWithDevices returns a server with a device registry on its user database, without a
+// Firebase key; auth is configured, since the registry lives in the user schema
 func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
-	s := newTestServer(t, conf)
-	var err error
+	s := newTestServer(t, configureAuth(t, conf))
 	if s.db != nil {
-		s.devices, err = device.NewPostgresStore(s.db)
+		s.devices = device.NewPostgresStore(s.db)
 	} else {
-		s.devices, err = device.NewSQLiteStore(filepath.Join(t.TempDir(), "device.db"), "")
+		userDB, err := user.OpenSQLite(conf.AuthFile)
+		require.Nil(t, err)
+		t.Cleanup(func() { userDB.Close() })
+		s.devices = device.NewSQLiteStore(userDB)
 	}
-	require.Nil(t, err)
 	return s
 }
 
@@ -197,21 +199,13 @@ func toDeviceResponse(t *testing.T, s string) *apiDeviceResponse {
 }
 
 func TestServer_Devices_CreateStore(t *testing.T) {
-	conf := newTestConfig(t, "")
-	store, err := createDeviceStore(conf, nil)
+	conf := newTestConfigWithAuthFile(t, "")
+	userDB, err := user.OpenSQLite(conf.AuthFile)
 	require.Nil(t, err)
-	require.Nil(t, store) // No Firebase, no registry
+	t.Cleanup(func() { userDB.Close() })
 
+	require.Nil(t, createDeviceStore(conf, nil, userDB)) // No Firebase, no registry
 	conf.FirebaseKeyFile = "/does/not/matter.json"
-	store, err = createDeviceStore(conf, nil)
-	require.Nil(t, err)
-	require.NotNil(t, store)
-	sqliteStore := store
-	t.Cleanup(func() { sqliteStore.Close() })
-	require.FileExists(t, filepath.Join(filepath.Dir(conf.CacheFile), deviceSQLiteFile))
-
-	conf.CacheFile = ""
-	store, err = createDeviceStore(conf, nil)
-	require.Nil(t, err)
-	require.Nil(t, store) // In-memory cache: nowhere to keep devices
+	require.NotNil(t, createDeviceStore(conf, nil, userDB))
+	require.Nil(t, createDeviceStore(conf, nil, nil)) // No user database: nowhere to keep devices
 }

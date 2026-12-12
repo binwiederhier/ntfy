@@ -256,10 +256,6 @@ func New(conf *Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	devices, err := createDeviceStore(conf, pool)
-	if err != nil {
-		return nil, err
-	}
 	topicIDs, err := messageCache.Topics()
 	if err != nil {
 		return nil, err
@@ -307,7 +303,6 @@ func New(conf *Config) (*Server, error) {
 		db:              pool,
 		messageCache:    messageCache,
 		webPush:         wp,
-		devices:         devices,
 		attachment:      attachmentStore,
 		twilio:          twilioClient,
 		mailer:          sender,
@@ -373,6 +368,7 @@ func New(conf *Config) (*Server, error) {
 	})
 	s.visitors = newVisitorEnv(conf, s.limiter, messageCache, userManager)
 	s.topicService = tp.New(createTopicStore(pool, userDB))
+	s.devices = createDeviceStore(conf, pool, userDB)
 	s.firebaseClient = firebaseClient
 	if pool != nil {
 		metrics.SetDBPoolsFunc(s.dbPoolStats)
@@ -691,9 +687,6 @@ func (s *Server) closeDatabases() {
 	}
 	if s.webPush != nil {
 		s.webPush.Close()
-	}
-	if s.devices != nil {
-		s.devices.Close()
 	}
 	if s.db != nil {
 		s.db.Close()

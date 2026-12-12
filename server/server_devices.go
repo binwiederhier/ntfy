@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"time"
 
@@ -14,8 +13,6 @@ import (
 
 const (
 	tagDevice = "device"
-
-	deviceSQLiteFile = "device.db"
 
 	deviceTopicLimit       = 500
 	deviceRefreshInterval  = 24 * time.Hour
@@ -109,17 +106,17 @@ func (s *Server) ensureDevicesEnabled(next handleFunc) handleFunc {
 	}
 }
 
-// createDeviceStore opens the device registry if Firebase is configured. On SQLite, it lives next to the
-// message cache in its own file, since every SQLite store keeps its schema version in its own file.
-func createDeviceStore(conf *Config, pool *db.DB) (*device.Store, error) {
+// createDeviceStore returns the device registry (user schema, like createTopicStore) if Firebase is configured,
+// or nil without a user database: then devices can't register, and apps stay on FCM topics
+func createDeviceStore(conf *Config, pool, userDB *db.DB) *device.Store {
 	if conf.FirebaseKeyFile == "" {
-		return nil, nil
+		return nil
 	} else if pool != nil {
 		return device.NewPostgresStore(pool)
-	} else if conf.CacheFile == "" {
-		return nil, nil // No persistent storage: devices can't register, apps stay on FCM topics
+	} else if userDB != nil {
+		return device.NewSQLiteStore(userDB)
 	}
-	return device.NewSQLiteStore(filepath.Join(filepath.Dir(conf.CacheFile), deviceSQLiteFile), conf.CacheStartupQueries)
+	return nil
 }
 
 func validateDeviceRequest(req *apiDeviceRequest) error {

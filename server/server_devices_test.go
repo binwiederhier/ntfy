@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -208,4 +209,68 @@ func TestServer_Devices_CreateStore(t *testing.T) {
 	conf.FirebaseKeyFile = "/does/not/matter.json"
 	require.NotNil(t, createDeviceStore(conf, nil, userDB))
 	require.Nil(t, createDeviceStore(conf, nil, nil)) // No user database: nowhere to keep devices
+}
+
+func TestServer_Devices_NewDeviceLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		var first string
+		for i := 0; i < deviceCreationLimitBurst; i++ {
+			rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			require.Equal(t, 200, rr.Code)
+			if first == "" {
+				first = toDeviceResponse(t, rr.Body.String()).ID
+			}
+		}
+
+		// One more new device is too many, but an existing device can still update
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42912, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+first+`","fcm_token":"t0","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+	})
+}
+
+func TestServer_Devices_ChangeLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+		for i := 0; i < deviceChangeLimitBurst; i++ {
+			rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			require.Equal(t, 200, rr.Code)
+		}
+
+		// The same device, found by its token instead of its ID, is over the limit
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42913, toHTTPError(t, rr.Body.String()).Code)
+
+		// Another device is not affected
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+	})
+}
+
+func TestServer_Devices_RegistryFull(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+
+		// The manager keeps the count
+		s.execManager()
+		require.Equal(t, int64(1), s.devicesCount.Load())
+
+		// A full registry refuses new devices, but not updates
+		s.devicesCount.Store(deviceRegistryLimit)
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 507, rr.Code)
+		require.Equal(t, 50702, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fcm_token":"t1","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+	})
 }

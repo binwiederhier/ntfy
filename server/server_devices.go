@@ -7,6 +7,8 @@ import (
 
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/limit"
+	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/user"
 	vis "heckel.io/ntfy/v2/visitor" // Aliased: the server has its own visitor type
 )
@@ -20,10 +22,29 @@ const (
 	deviceVersionMaxLen    = 32
 	deviceMinPriorityFirst = 1
 	deviceMinPriorityLast  = 5
+
+	// Anyone can mint valid FCM tokens (the key ships in the apps), so these hold against valid tokens.
+	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
+	deviceCreationLimitBurst     = 3 // New devices per visitor; low, a household has a few devices
+	deviceCreationLimitReplenish = time.Hour
+	deviceChangeLimitBurst       = 5 // Registrations per existing device, e.g. subscribing to a few topics
+	deviceChangeLimitReplenish   = time.Minute
+	deviceRegistryLimit          = 5_000_000 // Registered devices in total, against table growth
+	deviceLimitKeyPrefix         = "device:"
 )
 
 var (
-	deviceIDRegex = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
+	deviceIDRegex      = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
+	deviceCreationRule = limit.Rule{
+		Kind:   limit.KindDevices,
+		Burst:  deviceCreationLimitBurst,
+		Refill: deviceCreationLimitReplenish,
+	}
+	deviceChangeRule = limit.Rule{
+		Kind:   limit.KindDeviceChanges,
+		Burst:  deviceChangeLimitBurst,
+		Refill: deviceChangeLimitReplenish,
+	}
 )
 
 // handleDeviceRegister creates or updates a device registration with the app's full state. Topics the
@@ -33,6 +54,8 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	if err != nil {
 		return errHTTPBadRequestDeviceInvalid
 	} else if err := validateDeviceRequest(req); err != nil {
+		return err
+	} else if err := s.deviceRegistrationAllowed(v, req); err != nil {
 		return err
 	}
 	u := v.User()
@@ -97,6 +120,27 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request, v *v
 	return s.writeJSON(w, newSuccessResponse())
 }
 
+// deviceRegistrationAllowed limits new devices per visitor and in total, and changes per existing
+// device. The check and the registration are not atomic; a race lets one extra through, which is fine.
+func (s *Server) deviceRegistrationAllowed(v *visitor, req *apiDeviceRequest) error {
+	id, err := s.devices.Lookup(req.ID, req.FCMToken)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		if s.devicesCount.Load() >= deviceRegistryLimit {
+			return errHTTPInsufficientStorageDevices
+		} else if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
+			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
+		}
+		return nil
+	}
+	if d := s.limiter.Allow(deviceLimitKeyPrefix+id, deviceChangeRule, 1); !d.OK {
+		return errHTTPTooManyRequestsLimitDeviceChanges.WithLimitDecision(d)
+	}
+	return nil
+}
+
 func (s *Server) ensureDevicesEnabled(next handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, v *visitor) error {
 		if s.devices == nil {
@@ -139,4 +183,18 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 		}
 	}
 	return nil
+}
+
+// countDevices refreshes the registry size for the limit, on every node; only the manager counts,
+// since a count on every registration would be too expensive
+func (s *Server) countDevices() {
+	if s.devices == nil {
+		return
+	}
+	count, err := s.devices.Count()
+	if err != nil {
+		log.Tag(tagManager).Err(err).Warn("Error counting devices")
+		return
+	}
+	s.devicesCount.Store(int64(count))
 }

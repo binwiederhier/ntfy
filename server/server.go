@@ -73,6 +73,7 @@ type Server struct {
 	ban               *ban.Service   // Abuse ban-feed; nil when the feature is disabled (no ban file)
 	firebaseClient    *firebaseClient
 	devices           *device.Store // Devices registered for token-based Firebase delivery; nil if disabled
+	devicesCount      atomic.Int64  // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)
 	messagesHistory   []int64                             // Last n values of the messages counter, used to determine rate

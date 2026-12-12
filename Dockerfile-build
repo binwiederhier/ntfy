@@ -57,6 +57,7 @@ ADD ./visitor ./visitor
 ADD ./limit ./limit
 ADD ./topic ./topic
 ADD ./template ./template
+ADD ./device ./device
 
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build make VERSION=$VERSION COMMIT=$COMMIT cli-linux-server
 

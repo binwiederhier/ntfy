@@ -2471,11 +2471,18 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy iOS app v1.8.0 (UNRELEASED)
+### ntfy iOS app v1.9.0 (UNRELEASED)
+
+This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
+which break through silent mode and Focus. Critical alerts can be turned on for all subscriptions in the settings,
+or per subscription from the topic's menu.
 
 **Features:**
 
-* Deliver priority 5 (max/urgent) notifications as critical alerts that bypass silent mode and Do Not Disturb ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Add display names for subscriptions, shown in the subscription list and as the topic title, and set via "Rename" in the topic's menu ([ntfy-ios#63](https://github.com/binwiederhier/ntfy-ios/pull/63), [ntfy-ios#50](https://github.com/binwiederhier/ntfy-ios/pull/50), [#1314](https://github.com/binwiederhier/ntfy/issues/1314), thanks to [@patricksthannon](https://github.com/patricksthannon) for reporting, and [@williamwmy](https://github.com/williamwmy) and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Deliver max priority (priority 5) notifications as critical alerts that bypass silent mode and Focus, opt-in via the new "Critical alerts for max priority" setting ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), [ntfy-ios#46](https://github.com/binwiederhier/ntfy-ios/pull/46), [#1235](https://github.com/binwiederhier/ntfy/issues/1235), thanks to [@miklos-szel](https://github.com/miklos-szel) for reporting, and [@am7590](https://github.com/am7590) for the contribution)
+* Override the critical alerts setting per subscription (use global, on or off) from the topic's menu ([ntfy-ios#66](https://github.com/binwiederhier/ntfy-ios/pull/66), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Ask for critical alert permission at first launch, together with the notification permission ([ntfy-ios#70](https://github.com/binwiederhier/ntfy-ios/pull/70), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 * Apply the attachment auto-download size setting to all attachment types, not just images ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 
 **Bug fixes + maintenance:**
@@ -2483,6 +2490,9 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Restore the native swipe-to-go-back gesture in the topic detail view ([ntfy-ios#45](https://github.com/binwiederhier/ntfy-ios/pull/45), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Fix saved attachments being left "in use" so they couldn't be deleted in the Files app ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Improve poll request subscription matching for protected topics so notifications resolve to the real message content, with better logging ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
 ### ntfy Android v1.26.0 (UNRELEASED)
 

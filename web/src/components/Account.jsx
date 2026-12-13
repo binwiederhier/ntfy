@@ -423,10 +423,8 @@ const Emails = () => {
     }
   };
 
-  // Delete and set-primary redirect the account's password-reset email, so the server requires the
-  // current password (GHSA-p5hf-29w6-882v). Both open a password-confirmation dialog rather than
-  // acting instantly; the dialog runs handleConfirm with the entered password. Resend mutates
-  // nothing, so it stays a one-click action.
+  // Delete and set-primary need the current password (GHSA-p5hf-29w6-882v), so both open a
+  // confirmation dialog instead of acting instantly. Resend mutates nothing and stays one-click.
   const handleDelete = (email) => setConfirm({ email, action: "delete" });
   const handleSetPrimary = (email) => setConfirm({ email, action: "primary" });
   const handleConfirm = async (password) => {
@@ -594,8 +592,7 @@ const AddEmailDialog = (props) => {
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 
   // handleSubmit starts verification: the server emails a magic link. The pending address shows
-  // up in the account list as "(unverified)" once the account refreshes. The current password is
-  // required (GHSA-p5hf-29w6-882v), so a lost token cannot change recovery addresses.
+  // up in the account list as "(unverified)" once the account refreshes.
   const handleSubmit = async () => {
     try {
       setSending(true);
@@ -667,9 +664,8 @@ const AddEmailDialog = (props) => {
   );
 };
 
-// ConfirmPasswordDialog asks for the current password before a sensitive email change (set-primary
-// or delete). The server requires it (GHSA-p5hf-29w6-882v); this collects it and runs props.onConfirm
-// with the entered password. The account view refreshes via the server's sync event on success.
+// ConfirmPasswordDialog collects the current password and runs props.onConfirm with it, for the
+// email changes that require one (GHSA-p5hf-29w6-882v).
 const ConfirmPasswordDialog = (props) => {
   const theme = useTheme();
   const { t } = useTranslation();

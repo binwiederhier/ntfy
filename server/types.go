@@ -316,8 +316,7 @@ type apiAccountPhoneNumberAddRequest struct {
 
 // apiAccountEmailRequest carries an email address for the add/delete/set-primary/resend
 // endpoints (all of which identify an email by address in the JSON body). Password is the
-// caller's current password, required to add, delete or promote an address (see
-// reauthenticateCurrentPassword and GHSA-p5hf-29w6-882v); resend does not use it.
+// caller's current password, required by add, delete and set-primary (GHSA-p5hf-29w6-882v).
 type apiAccountEmailRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`

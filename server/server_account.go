@@ -685,13 +685,8 @@ func (s *Server) handleAccountPhoneNumberDelete(w http.ResponseWriter, r *http.R
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-// reauthenticateCurrentPassword re-checks the caller's current password before a sensitive account
-// change (e-mail add/delete/set-primary, password change, account deletion). These actions can
-// redirect the account's password-reset e-mail or change the password itself, so they must be
-// authorized by the password, not merely by the access token the request carries -- otherwise a
-// leaked token alone can take over the account (GHSA-p5hf-29w6-882v). Wrong guesses are counted
-// against the visitor's auth-failure limiter, like a failed Basic Auth login (see
-// maybeAuthenticate), so these endpoints cannot be used as an unthrottled password-guessing oracle.
+// reauthenticateCurrentPassword re-checks the caller's current password, so a leaked access token
+// alone cannot make a sensitive account change (GHSA-p5hf-29w6-882v).
 func (s *Server) reauthenticateCurrentPassword(v *visitor, u *user.User, password string) error {
 	if password == "" {
 		return errHTTPBadRequest
@@ -723,7 +718,7 @@ func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v
 	} else if u.IsUser() && u.Tier == nil && s.config.VisitorEmailLimitBurst == 0 {
 		return errHTTPUnauthorized
 	}
-	// Require the current password: a token alone must not add an address (GHSA-p5hf-29w6-882v)
+	// Checked after the tier gate, so the e-mail limit still answers first
 	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
 		return err
 	}
@@ -779,7 +774,6 @@ func (s *Server) handleAccountEmailDelete(w http.ResponseWriter, r *http.Request
 	} else if !emailAddressRegex.MatchString(req.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
 	}
-	// Require the current password: a token alone must not delete an address (GHSA-p5hf-29w6-882v)
 	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
 		return err
 	}
@@ -804,8 +798,6 @@ func (s *Server) handleAccountEmailSetPrimary(w http.ResponseWriter, r *http.Req
 	} else if !emailAddressRegex.MatchString(req.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
 	}
-	// Require the current password: a token alone must not change the primary address, which
-	// redirects the password-reset e-mail (GHSA-p5hf-29w6-882v)
 	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
 		return err
 	}

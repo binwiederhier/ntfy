@@ -105,7 +105,7 @@ func TestAccount_Email_AddVerifySetsPrimary(t *testing.T) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)
 		defer s.closeDatabases()
 
-		// Start verification (the current password is required, see GHSA-p5hf-29w6-882v)
+		// Start verification
 		rr := request(t, s, "PUT", "/v1/account/email", `{"email":"ben@example.com","password":"ben"}`, auth)
 		require.Equal(t, 200, rr.Code)
 
@@ -168,8 +168,7 @@ func TestAccount_Email_Resend(t *testing.T) {
 		firstLink := mailer.verifyLinks["ben@example.com"]
 		require.NotEmpty(t, firstLink)
 
-		// Resend issues a fresh link (the old one is replaced). Resend does not mutate the verified
-		// set or the primary address, so it does not require the current password.
+		// Resend issues a fresh link (the old one is replaced), and needs no password: it mutates nothing
 		require.Equal(t, 200, request(t, s, "POST", "/v1/account/email/resend", `{"email":"ben@example.com"}`, auth).Code)
 		require.NotEqual(t, firstLink, mailer.verifyLinks["ben@example.com"])
 
@@ -213,7 +212,6 @@ func TestAccount_Email_SetPrimaryCollision(t *testing.T) {
 }
 
 // verifyEmailFor runs the full add->click flow so the user ends up with a verified primary email.
-// password is the account's current password, required by the add step (GHSA-p5hf-29w6-882v).
 func verifyEmailFor(t *testing.T, s *Server, mailer *captureMailer, auth map[string]string, password, email string) {
 	require.Equal(t, 200, request(t, s, "PUT", "/v1/account/email", fmt.Sprintf(`{"email":"%s","password":"%s"}`, email, password), auth).Code)
 	token := tokenFromLink(t, mailer.verifyLinks[email], "https://ntfy.example.com/account/email/verify/")

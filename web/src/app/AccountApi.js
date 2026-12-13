@@ -352,8 +352,8 @@ class AccountApi {
   }
 
   // startEmailVerification begins adding an email: the server stores a pending verification and
-  // emails a magic link. The address is not verified until the link is clicked. The current
-  // password is required (GHSA-p5hf-29w6-882v): a token alone must not change recovery addresses.
+  // emails a magic link. The address is not verified until the link is clicked. Requires the
+  // current password (GHSA-p5hf-29w6-882v).
   async startEmailVerification(email, password) {
     const url = accountEmailUrl(config.base_url);
     console.log(`[AccountApi] Starting email verification ${url}`);
@@ -393,8 +393,8 @@ class AccountApi {
     });
   }
 
-  // setPrimaryEmail marks an already-verified address as the primary (recovery) email. The current
-  // password is required (GHSA-p5hf-29w6-882v): promoting an address redirects the reset email.
+  // setPrimaryEmail marks an already-verified address as the primary (recovery) email. Requires
+  // the current password.
   async setPrimaryEmail(email, password) {
     const url = accountEmailPrimaryUrl(config.base_url);
     console.log(`[AccountApi] Setting primary email ${url}`);
@@ -434,8 +434,7 @@ class AccountApi {
     });
   }
 
-  // deleteEmail removes a verified or pending address. The current password is required
-  // (GHSA-p5hf-29w6-882v): a token alone must not strip a recovery address.
+  // deleteEmail removes a verified or pending address. Requires the current password.
   async deleteEmail(email, password) {
     const url = accountEmailUrl(config.base_url);
     console.log(`[AccountApi] Deleting email ${url}`);

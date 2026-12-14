@@ -1307,6 +1307,14 @@ func (s *Server) handleActionMessage(w http.ResponseWriter, r *http.Request, v *
 	}
 	// Create an action message with the given event type
 	m := model.NewActionMessage(event, t.ID, sequenceID)
+
+	// Honor the priority parameter (like publish), so high-priority deletes/clears wake idle devices (#1857)
+	priorityStr := readParam(r, "x-priority", "priority", "prio", "p")
+	prio, perr := util.ParsePriority(priorityStr)
+	if perr != nil {
+		return errHTTPBadRequestPriorityInvalid.With(t)
+	}
+	m.Priority = prio
 	m.Sender = v.IP()
 	m.User = v.MaybeUserID()
 	m.Expires = time.Unix(m.Time, 0).Add(v.Limits().MessageExpiryDuration).Unix()

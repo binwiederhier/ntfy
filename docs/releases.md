@@ -2471,6 +2471,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.38.5 (UNRELEASED)
+
+**Security:**
+
+* Message templates: when the two sides of an `eq` or `ne` comparison cannot be compared, the error now names only their types and no longer formats the values themselves. Before, a published template that built a self-referencing value (a map holding itself) and passed it to `eq` made the error formatting recurse until the Go runtime aborted the entire server process, so a single publish -- anonymous on a server with the default `read-write` access -- could crash the server ([GHSA-c2h8-3v6x-r22r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c2h8-3v6x-r22r), thanks to Dickson Wu of SEAL & CertiK for reporting)
+
 ### ntfy iOS app v1.8.0 (UNRELEASED)
 
 **Features:**

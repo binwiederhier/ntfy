@@ -1,8 +1,8 @@
 # Terms of Service
 
-**Last updated:** December 14, 2026
+**Last updated:** December 13, 2026
 
-*The December 14, 2026 update clarifies the scope of these Terms and corrects the description of the open source 
+*The December 13, 2026 update clarifies the scope of these Terms and corrects the description of the open source 
 licenses. It introduces no new obligations, does not change the dispute resolution provisions, and does not 
 affect any existing arbitration opt-out period.*
 

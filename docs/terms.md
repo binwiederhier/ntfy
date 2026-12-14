@@ -3,8 +3,8 @@
 **Last updated:** December 14, 2026
 
 *The December 14, 2026 update clarifies which uses these Terms cover and corrects the description of the open 
-source licenses. It adds no new obligations and does not change the dispute resolution section, which was added 
-on November 24, 2026; any opt-out period that started then is unaffected.*
+source licenses. It adds no new obligations, does not change the dispute resolution section, and does not 
+affect any existing arbitration opt-out period.*
 
 Please read these Terms of Service ("Terms") carefully before using the ntfy.sh website and service (the "Service") 
 operated by ntfy LLC ("us", "we", or "our").

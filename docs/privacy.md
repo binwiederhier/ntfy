@@ -1,8 +1,8 @@
 # Privacy policy
 
-**Last updated:** June 15, 2026
+**Last updated:** December 14, 2026
 
-This privacy policy describes how ntfy ("we", "us", or "our") collects, uses, and handles your information
+This privacy policy describes how ntfy LLC ("ntfy", "we", "us", or "our") collects, uses, and handles your information
 when you use the ntfy.sh service, web app, and mobile applications (Android and iOS).
 
 ## Our commitment to privacy
@@ -192,6 +192,9 @@ For significant changes, we may provide additional notice on Discord/Matrix or t
 [announcements](https://ntfy.sh/announcements) ntfy topic.
 
 ## Contact
+
+ntfy LLC operates the ntfy.sh service and is the data controller for the personal information described in this
+policy. The ntfy Android app is published on Google Play by Philipp C. Heckel, the sole member of ntfy LLC.
 
 For privacy-related inquiries, please email [privacy@mail.ntfy.sh](mailto:privacy@mail.ntfy.sh).
 

@@ -1670,6 +1670,7 @@ To configure it, simply set `upstream-base-url` like so:
 ``` yaml
 upstream-base-url: "https://ntfy.sh"
 upstream-access-token: "..." # optional, only if rate limits exceeded, or upstream server protected
+upstream-topic-key: "..."    # recommended, see below
 ```
 
 If set, all incoming messages will publish a poll request to the configured upstream server, containing
@@ -1698,6 +1699,31 @@ curl -X POST -H "X-Poll-ID: s4PdJozxM8na" https://ntfy.sh/6de73be8dfb7d69e32fb2c
 Note that the self-hosted server literally sends the message `New message` for every message, even if your message 
 may be `Some other message`. This is so that if iOS cannot talk to the self-hosted server (in time, or at all), 
 it'll show `New message` as a popup.
+
+### Upstream topic key
+The upstream topic depends only on the base URL and the topic name. Two unrelated servers with the same `base-url`
+and topic (e.g. `https://ntfy.home.arpa` and `homelab`) therefore share one upstream topic: the iOS devices of
+both servers get the poll requests of both, and show `New message` for every message of the other server
+(see [#2275](https://github.com/binwiederhier/ntfy/issues/2275)).
+
+To prevent this, set `upstream-topic-key` to a random value. It is mixed into the hash, so the upstream topic
+is unique to your server:
+
+```
+openssl rand -hex 16
+```
+
+``` yaml
+upstream-topic-key: "4d2f5c0e8a1b7f36c9e2d4a81b0f6e57"
+```
+
+- The key is 16 to 64 characters long, and contains only `A-Z`, `a-z`, `0-9`, `_` and `-`.
+- The upstream topic is then the SHA256 of `<base-url>/<topic>/<upstream-topic-key>`, instead of `<base-url>/<topic>`.
+- The key is **not a secret**. The server publishes it in `/v1/config` (field `upstream_topic_key`), where the iOS app
+  reads it to compute the same upstream topic.
+- The iOS app reads the key when it starts and when you subscribe. Open the app once after you set or change the key.
+  Until then, it listens on the old upstream topic and gets no instant notifications for your server.
+- iOS app versions without support for the key never get instant notifications from a server with a key.
 
 ## Web Push
 [Web Push](https://developer.mozilla.org/en-US/docs/Web/API/Push_API) ([RFC8030](https://datatracker.ietf.org/doc/html/rfc8030))
@@ -2634,6 +2660,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `global-topic-limit`                       | `NTFY_GLOBAL_TOPIC_LIMIT`                       | *number*                                            | 15,000            | Rate limiting: Total number of topics before the server rejects new topics.                                                                                                                                                             |
 | `upstream-base-url`                        | `NTFY_UPSTREAM_BASE_URL`                        | *URL*                                               | `https://ntfy.sh` | Forward poll request to an upstream server, this is needed for iOS push notifications for self-hosted servers                                                                                                                           |
 | `upstream-access-token`                    | `NTFY_UPSTREAM_ACCESS_TOKEN`                    | *string*                                            | `tk_zyYLYj...`    | Access token to use for the upstream server; needed only if upstream rate limits are exceeded or upstream server requires auth                                                                                                          |
+| `upstream-topic-key`                       | `NTFY_UPSTREAM_TOPIC_KEY`                       | *string*                                            | `4d2f5c0e8a1b...` | Random, non-secret value mixed into the upstream topic hash, so that it does not collide with other servers, see [upstream topic key](#upstream-topic-key) |
 | `visitor-attachment-total-size-limit`      | `NTFY_VISITOR_ATTACHMENT_TOTAL_SIZE_LIMIT`      | *size*                                              | 100M              | Rate limiting: Total storage limit used for attachments per visitor, for all attachments combined. Storage is freed after attachments expire. See `attachment-expiry-duration`.                                                         |
 | `visitor-attachment-daily-bandwidth-limit` | `NTFY_VISITOR_ATTACHMENT_DAILY_BANDWIDTH_LIMIT` | *size*                                              | 500M              | Rate limiting: Total daily traffic limit per visitor, covering attachment downloads/uploads and messages replayed from the cache by poll requests. This is to protect your bandwidth costs from exploding.                              |
 | `visitor-email-limit-burst`                | `NTFY_VISITOR_EMAIL_LIMIT_BURST`                | *number*                                            | 16                | Rate limiting:Initial limit of e-mails per visitor                                                                                                                                                                                      |
@@ -2736,6 +2763,7 @@ OPTIONS:
    --enable-reservations, --enable_reservations                                                                           allows users to reserve topics (if their tier allows it) (default: false) [$NTFY_ENABLE_RESERVATIONS]
    --upstream-base-url value, --upstream_base_url value                                                                   forward poll request to an upstream server, this is needed for iOS push notifications for self-hosted servers [$NTFY_UPSTREAM_BASE_URL]
    --upstream-access-token value, --upstream_access_token value                                                           access token to use for the upstream server; needed only if upstream rate limits are exceeded or upstream server requires auth [$NTFY_UPSTREAM_ACCESS_TOKEN]
+   --upstream-topic-key value, --upstream_topic_key value                                                                 random, non-secret value mixed into the upstream topic hash, so that it does not collide with other servers (16-64 characters, A-Z, a-z, 0-9, _ and -) [$NTFY_UPSTREAM_TOPIC_KEY]
    --smtp-sender-addr value, --smtp_sender_addr value                                                                     SMTP server address (host:port) for outgoing emails [$NTFY_SMTP_SENDER_ADDR]
    --smtp-sender-user value, --smtp_sender_user value                                                                     SMTP user (if e-mail sending is enabled) [$NTFY_SMTP_SENDER_USER]
    --smtp-sender-pass value, --smtp_sender_pass value                                                                     SMTP password (if e-mail sending is enabled) [$NTFY_SMTP_SENDER_PASS]

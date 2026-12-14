@@ -737,6 +737,19 @@ func TestCLI_Serve_ValidationAfterBaseURLAndMessageSizeLimit(t *testing.T) {
 	require.ErrorContains(t, err, "visitor-prefix-bits-ipv4 must be between 1 and 32")
 }
 
+func TestCLI_Serve_UpstreamTopicKey_Validation(t *testing.T) {
+	configFile := newEmptyFile(t)
+	app, _, _, _ := newTestApp()
+	err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--base-url=https://ntfy.example.com", "--upstream-topic-key=0123456789abcdef"})
+	require.ErrorContains(t, err, "if upstream-topic-key is set, upstream-base-url must also be set")
+	app, _, _, _ = newTestApp()
+	err = app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--base-url=https://ntfy.example.com", "--upstream-base-url=https://ntfy.sh", "--upstream-topic-key=tooshort"})
+	require.ErrorContains(t, err, "upstream-topic-key must be 16-64 characters long")
+	app, _, _, _ = newTestApp()
+	err = app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--base-url=https://ntfy.example.com", "--upstream-base-url=https://ntfy.sh", "--upstream-topic-key=0123456789abcdef/x"})
+	require.ErrorContains(t, err, "upstream-topic-key must be 16-64 characters long")
+}
+
 func newEmptyFile(t *testing.T) string {
 	filename := filepath.Join(t.TempDir(), "empty")
 	require.Nil(t, os.WriteFile(filename, []byte{}, 0600))

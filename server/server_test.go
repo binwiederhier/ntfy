@@ -3945,6 +3945,48 @@ func TestServer_UpstreamBaseURL_With_Access_Token_Success(t *testing.T) {
 	})
 }
 
+func TestServer_UpstreamBaseURL_With_Topic_Key_Success(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		t.Parallel()
+		var pollID atomic.Pointer[string]
+		upstreamServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// sha256("http://myserver.internal/mytopic/0123456789abcdef0123456789abcdef")
+			require.Equal(t, "/fe00c3456f445311c0d3b614960b059d7db66c46466e77e161a1ccc32c1c782e", r.URL.Path)
+			require.NotEmpty(t, r.Header.Get("X-Poll-ID"))
+			pollID.Store(util.String(r.Header.Get("X-Poll-ID")))
+		}))
+		defer upstreamServer.Close()
+
+		c := newTestConfigWithAuthFile(t, databaseURL)
+		c.BaseURL = "http://myserver.internal"
+		c.UpstreamBaseURL = upstreamServer.URL
+		c.UpstreamTopicKey = "0123456789abcdef0123456789abcdef"
+		s := newTestServer(t, c)
+
+		// The key is published in /v1/config, so the iOS app can compute the same upstream topic
+		response := request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, response.Code)
+		config, _ := util.UnmarshalJSON[apiConfigResponse](io.NopCloser(response.Body))
+		require.Equal(t, "0123456789abcdef0123456789abcdef", config.UpstreamTopicKey)
+
+		// Send message, and wait for upstream server to receive it
+		response = request(t, s, "PUT", "/mytopic", `hi there`, nil)
+		require.Equal(t, 200, response.Code)
+		m := toMessage(t, response.Body.String())
+		waitFor(t, func() bool {
+			pID := pollID.Load()
+			return pID != nil && *pID == m.ID
+		})
+	})
+}
+
+func TestServer_UpstreamTopicKey_NotInConfigIfUnset(t *testing.T) {
+	s := newTestServer(t, newTestConfig(t, ""))
+	response := request(t, s, "GET", "/v1/config", "", nil)
+	require.Equal(t, 200, response.Code)
+	require.NotContains(t, response.Body.String(), "upstream_topic_key")
+}
+
 func TestServer_UpstreamBaseURL_DoNotForwardUnifiedPush(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		t.Parallel()

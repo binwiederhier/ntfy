@@ -96,5 +96,6 @@ func newConfigResponse(conf *Config) *apiConfigResponse {
 		BillingContact:      conf.BillingContact,
 		WebPushPublicKey:    conf.WebPushPublicKey,
 		DisallowedTopics:    conf.DisallowedTopics,
+		UpstreamTopicKey:    conf.UpstreamTopicKey,
 	}
 }

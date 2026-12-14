@@ -51,6 +51,52 @@ export const isImage = (attachment) => {
 export const icon = "/static/images/ntfy.png";
 export const badge = "/static/images/ntfy-mask.svg";
 
+// Strips Markdown syntax for OS notifications, which cannot render it. Only applied to
+// notifications (not in-app), and only when the message is marked text/markdown, so
+// plain-text bodies with literal *, _ or # pass through untouched. Code spans and
+// fenced blocks are protected verbatim via placeholders.
+export const stripMarkdown = (text) => {
+  if (!text) return "";
+  const protectedChunks = [];
+  const protect = (chunk) => {
+    const token = `\uE000${protectedChunks.length}\uE001`;
+    protectedChunks.push(chunk);
+    return token;
+  };
+  let out = text
+    // Fenced code blocks: keep the code, drop the fence and language line
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => protect(code.replace(/\n$/, "")))
+    // Inline code spans
+    .replace(/`(?!`)([^`]+)`/g, (_, code) => protect(code))
+    // Images: keep the alt text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    // Links: keep the link text; autolinks keep the URL
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+    .replace(/<((?:https?|ftp):\/\/[^>\s]+)>/g, "$1")
+    // Bold/italic/strikethrough (word-boundary-aware so file_name survives)
+    .replace(/\*\*\*([^*]+)\*\*\*/g, "$1")
+    .replace(/___([^_]+)___/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1$2")
+    .replace(/(^|[\s(])_([^_\n]+)_/g, "$1$2")
+    // Block-level: headers, blockquotes, list markers, horizontal rules, HTML tags
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s?/gm, "")
+    .replace(/^[\s]*([-*+]|\d+[.)])\s+/gm, "")
+    .replace(/^\s*([-*_]{3,}|\*{3,})\s*$/gm, "")
+    .replace(/<[^>]+>/g, "");
+  out = out.replace(/\uE000(\d+)\uE001/g, (_, i) => protectedChunks[Number(i)] ?? "");
+  return out;
+};
+
+const notificationBody = (m) => {
+  const body = formatMessage(m);
+  return m.content_type === "text/markdown" ? stripMarkdown(body) : body;
+};
+
 /**
  * Computes a unique notification tag scoped by baseUrl, topic, and sequence ID.
  * This ensures notifications from different topics with the same sequence ID don't collide.
@@ -67,7 +113,7 @@ export const toNotificationParams = ({ message, defaultTitle, topicRoute, baseUr
   return [
     formatTitleWithDefault(message, defaultTitle),
     {
-      body: formatMessage(message),
+      body: notificationBody(message),
       badge,
       icon,
       image,

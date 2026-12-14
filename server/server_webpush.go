@@ -37,6 +37,12 @@ const (
 	// webPushResponseDrainLimit caps how much of a push service response body is read before
 	// closing it; draining small bodies lets the transport reuse the connection
 	webPushResponseDrainLimit = 4096
+
+	// webPushMozillaRecordSize is the record size used for Mozilla push endpoints. Mozilla's
+	// autopush may bridge delivery through FCM (Firefox for Android), which base64-encodes the
+	// body and limits it to 2744 bytes; padding to the 4096 default makes Mozilla reject the
+	// request with HTTP 413 (see #2202). Other push services accept the full record size.
+	webPushMozillaRecordSize uint32 = 2744
 )
 
 // webPushHTTPClient is shared across deliveries (connection reuse); it is a var so tests can
@@ -89,6 +95,24 @@ func webPushEndpointAllowed(endpoint string) bool {
 		}
 	}
 	return false
+}
+
+// webPushRecordSize returns the record size for an endpoint: Mozilla's bridged connections
+// (Firefox on Android) accept at most 2744 bytes, so pad to that instead of the 4096 default
+var webPushRecordSize = func(endpoint string) uint32 {
+	if webPushEndpointMozilla(endpoint) {
+		return webPushMozillaRecordSize
+	}
+	return webpush.MaxRecordSize
+}
+
+func webPushEndpointMozilla(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	hostname := strings.ToLower(u.Hostname())
+	return hostname == "updates.push.services.mozilla.com" || strings.HasSuffix(hostname, ".mozaws.net")
 }
 
 func (s *Server) handleWebPushUpdate(w http.ResponseWriter, r *http.Request, v *visitor) error {
@@ -255,6 +279,7 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 		Subscriber:      s.config.WebPushEmailAddress,
 		VAPIDPublicKey:  s.config.WebPushPublicKey,
 		VAPIDPrivateKey: s.config.WebPushPrivateKey,
+		RecordSize:      webPushRecordSize(sub.Endpoint),
 		Urgency:         webpush.UrgencyHigh, // iOS requires this to ensure delivery
 		TTL:             int(s.config.CacheDuration.Seconds()),
 		HTTPClient:      webPushHTTPClient,

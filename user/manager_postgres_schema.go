@@ -173,21 +173,16 @@ const (
 			platform TEXT NOT NULL,
 			version TEXT NOT NULL,
 			user_id TEXT NOT NULL DEFAULT '',
-			user_token TEXT NOT NULL DEFAULT '',
 			last_ip TEXT NOT NULL,
-			muted_until BIGINT NOT NULL DEFAULT 0,
-			fcm_topics BOOLEAN NOT NULL DEFAULT FALSE,
+			fcm_delivery_server TEXT NOT NULL,
+			fcm_delivery_client TEXT NOT NULL,
 			created_at BIGINT NOT NULL,
 			updated_at BIGINT NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_user_id ON device (user_id);
-		CREATE INDEX IF NOT EXISTS idx_device_user_token ON device (user_token);
-		CREATE INDEX IF NOT EXISTS idx_device_updated_at ON device (updated_at);
 		CREATE TABLE IF NOT EXISTS device_topic (
 			device_id TEXT NOT NULL REFERENCES device (id) ON DELETE CASCADE,
 			topic TEXT NOT NULL,
-			muted_until BIGINT NOT NULL DEFAULT 0,
-			min_priority INT NOT NULL DEFAULT 1,
 			PRIMARY KEY (device_id, topic)
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);

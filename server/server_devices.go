@@ -16,12 +16,9 @@ import (
 const (
 	tagDevice = "device"
 
-	deviceTopicLimit       = 100
-	deviceRefreshInterval  = 24 * time.Hour
-	deviceFCMTokenMaxLen   = 4096
-	deviceVersionMaxLen    = 32
-	deviceMinPriorityFirst = 1
-	deviceMinPriorityLast  = 5
+	deviceTopicLimit     = 100
+	deviceFCMTokenMaxLen = 4096
+	deviceVersionMaxLen  = 32
 
 	// Anyone can mint valid FCM tokens (the key ships in the apps), so these hold against valid tokens.
 	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
@@ -59,7 +56,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		return err
 	}
 	u := v.User()
-	topics := make([]*device.Topic, 0, len(req.Topics))
+	topics := make([]string, 0, len(req.Topics))
 	rejected := make([]*apiDeviceRejectedTopic, 0)
 	for _, t := range req.Topics {
 		if s.userManager != nil {
@@ -71,39 +68,33 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 				continue
 			}
 		}
-		minPriority := t.MinPriority
-		if minPriority == 0 {
-			minPriority = deviceMinPriorityFirst
-		}
-		topics = append(topics, &device.Topic{
-			Topic:       t.Topic,
-			MutedUntil:  t.MutedUntil,
-			MinPriority: minPriority,
-		})
+		topics = append(topics, t.Topic)
 	}
 	d := &device.Device{
-		ID:         req.ID,
-		FCMToken:   req.FCMToken,
-		Platform:   req.Platform,
-		Version:    req.Version,
-		UserID:     v.MaybeUserID(),
-		LastIP:     vis.Mask(v.IP(), v.env.limitsConfig).String(),
-		MutedUntil: req.MutedUntil,
-		FCMTopics:  !s.config.FirebaseTokenDelivery,
-		Topics:     topics,
+		ID:             req.ID,
+		FCMToken:       req.FCMToken,
+		Platform:       req.Platform,
+		Version:        req.Version,
+		UserID:         v.MaybeUserID(),
+		LastIP:         vis.Mask(v.IP(), v.env.limitsConfig).String(),
+		DeliveryServer: s.config.FirebaseDefaultDelivery, // Only for a new row
+		DeliveryClient: req.FCMDelivery,
+		Topics:         topics,
 	}
-	id, err := s.devices.Register(d)
+	if d.DeliveryClient == "" {
+		d.DeliveryClient = device.DeliveryTopic // Apps start on FCM topics
+	}
+	id, deliveryServer, err := s.devices.Register(d)
 	if err != nil {
 		return err
 	}
 	d.ID = id
 	logvr(v, r).Tag(tagDevice).With(d).Debug("Registered device with %d topic(s), %d rejected", len(topics), len(rejected))
 	return s.writeJSON(w, &apiDeviceResponse{
-		Success:         true,
-		ID:              id,
-		FCMTopics:       d.FCMTopics,
-		Rejected:        rejected,
-		RefreshInterval: int64(deviceRefreshInterval.Seconds()),
+		Success:     true,
+		ID:          id,
+		FCMDelivery: deliveryServer,
+		Rejected:    rejected,
 	})
 }
 
@@ -170,15 +161,15 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 		return errHTTPBadRequestDeviceInvalid
 	} else if req.Platform != device.PlatformAndroid && req.Platform != device.PlatformIOS {
 		return errHTTPBadRequestDeviceInvalid
-	} else if len(req.Version) > deviceVersionMaxLen || req.MutedUntil < 0 {
+	} else if len(req.Version) > deviceVersionMaxLen {
+		return errHTTPBadRequestDeviceInvalid
+	} else if req.FCMDelivery != "" && req.FCMDelivery != device.DeliveryTopic && req.FCMDelivery != device.DeliveryToken {
 		return errHTTPBadRequestDeviceInvalid
 	} else if len(req.Topics) > deviceTopicLimit {
 		return errHTTPBadRequestDeviceTooManyTopics
 	}
 	for _, t := range req.Topics {
-		if t == nil || !topicRegex.MatchString(t.Topic) || t.MutedUntil < 0 {
-			return errHTTPBadRequestDeviceInvalid
-		} else if t.MinPriority != 0 && (t.MinPriority < deviceMinPriorityFirst || t.MinPriority > deviceMinPriorityLast) {
+		if t == nil || !topicRegex.MatchString(t.Topic) {
 			return errHTTPBadRequestDeviceInvalid
 		}
 	}

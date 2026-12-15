@@ -3827,7 +3827,7 @@ func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
 	var version int
 	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
 	require.Equal(t, latestSchemaVersion, version)
-	_, err := a.db.Exec(`INSERT INTO device (id, fcm_token, platform, version, last_ip, created_at, updated_at) VALUES ('d_1', 'token1', 'ios', '1.9.0', '1.2.3.0', 1793380800, 1793380800)`)
+	_, err := a.db.Exec(`INSERT INTO device (id, fcm_token, platform, version, last_ip, fcm_delivery_server, fcm_delivery_client, created_at, updated_at) VALUES ('d_1', 'token1', 'ios', '1.9.0', '1.2.3.0', 'topic', 'topic', 1793380800, 1793380800)`)
 	require.Nil(t, err)
 	_, err = a.db.Exec(`INSERT INTO device_topic (device_id, topic) VALUES ('d_1', 'alerts')`)
 	require.Nil(t, err)

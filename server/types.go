@@ -500,26 +500,23 @@ type apiStripeSubscriptionDeletedEvent struct {
 }
 
 type apiDeviceRequest struct {
-	ID         string            `json:"id,omitempty"`
-	FCMToken   string            `json:"fcm_token"`
-	Platform   string            `json:"platform"`
-	Version    string            `json:"version"`
-	MutedUntil int64             `json:"muted_until,omitempty"`
-	Topics     []*apiDeviceTopic `json:"topics"`
+	ID          string            `json:"id,omitempty"`
+	FCMToken    string            `json:"fcm_token"`
+	Platform    string            `json:"platform"`
+	Version     string            `json:"version"`
+	FCMDelivery string            `json:"fcm_delivery,omitempty"` // What the app does: "topic" (default) or "token"
+	Topics      []*apiDeviceTopic `json:"topics"`
 }
 
 type apiDeviceTopic struct {
-	Topic       string `json:"topic"`
-	MutedUntil  int64  `json:"muted_until,omitempty"`
-	MinPriority int    `json:"min_priority,omitempty"`
+	Topic string `json:"topic"`
 }
 
 type apiDeviceResponse struct {
-	Success         bool                      `json:"success"`
-	ID              string                    `json:"id"`
-	FCMTopics       bool                      `json:"fcm_topics"`
-	Rejected        []*apiDeviceRejectedTopic `json:"rejected"`
-	RefreshInterval int64                     `json:"refresh_interval"`
+	Success     bool                      `json:"success"`
+	ID          string                    `json:"id"`
+	FCMDelivery string                    `json:"fcm_delivery"` // What the server wants: "topic" or "token"
+	Rejected    []*apiDeviceRejectedTopic `json:"rejected"`
 }
 
 type apiDeviceRejectedTopic struct {

@@ -34,6 +34,9 @@ var (
 	FirebasePublishedFailure = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_firebase_published_failure",
 	})
+	FirebaseTokenSends = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "ntfy_firebase_token_sends_total", // Sends to registered devices, by platform and result (ok, unregistered, quota_exceeded, ...)
+	}, []string{"platform", "result"})
 	FirebaseLimited = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_firebase_limited_total", // Not sent to Firebase by the per-visitor or per-topic limit
 	})
@@ -139,6 +142,7 @@ func init() {
 		FirebasePublishedSuccess,
 		FirebasePublishedFailure,
 		FirebaseLimited,
+		FirebaseTokenSends,
 		EmailsPublishedSuccess,
 		EmailsPublishedFailure,
 		EmailsReceivedSuccess,

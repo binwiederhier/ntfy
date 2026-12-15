@@ -1,0 +1,276 @@
+package server
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/user"
+	"heckel.io/ntfy/v2/util"
+)
+
+func TestServer_Devices_Disabled(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
+		require.Equal(t, 404, rr.Code)
+	})
+}
+
+func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","muted_until":1,"topics":[{"topic":"alerts"},{"topic":"news","muted_until":1795900000,"min_priority":3}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		resp := toDeviceResponse(t, rr.Body.String())
+		require.True(t, resp.Success)
+		require.True(t, strings.HasPrefix(resp.ID, "d_"))
+		require.True(t, resp.FCMTopics) // Token delivery is off by default for now
+		require.Empty(t, resp.Rejected)
+		require.Equal(t, int64(86400), resp.RefreshInterval)
+
+		targets, err := s.devices.TargetsForTopic("news")
+		require.Nil(t, err)
+		require.Empty(t, targets) // Row is on FCM topics, so the fanout skips it
+
+		// Same device, new token and topics
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fcm_token":"t2","platform":"ios","version":"1.9.1","topics":[{"topic":"backups"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		require.Equal(t, resp.ID, toDeviceResponse(t, rr.Body.String()).ID)
+		count, err := s.devices.Count()
+		require.Nil(t, err)
+		require.Equal(t, 1, count)
+	})
+}
+
+func TestServer_Devices_TokenDeliveryOn(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		conf.FirebaseTokenDelivery = true
+		s := newTestServerWithDevices(t, conf)
+
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"news","muted_until":1795900000,"min_priority":3}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		resp := toDeviceResponse(t, rr.Body.String())
+		require.False(t, resp.FCMTopics)
+
+		targets, err := s.devices.TargetsForTopic("news")
+		require.Nil(t, err)
+		require.Len(t, targets, 1)
+		require.Equal(t, resp.ID, targets[0].DeviceID)
+		require.Equal(t, "t1", targets[0].FCMToken)
+		require.Equal(t, device.PlatformAndroid, targets[0].Platform)
+		require.Equal(t, int64(1795900000), targets[0].TopicMutedUntil)
+		require.Equal(t, 3, targets[0].MinPriority)
+	})
+}
+
+func TestServer_Devices_InvalidRequests(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		for _, body := range []string{
+			`not json`,
+			`{"platform":"ios","version":"1.9.0","topics":[]}`,                                                // No token
+			`{"fcm_token":"t1","platform":"windows","version":"1.9.0","topics":[]}`,                           // Unknown platform
+			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"a/b"}]}`,                // Invalid topic
+			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"a","min_priority":6}]}`, // Invalid priority
+			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","muted_until":-1,"topics":[]}`,              // Invalid mute
+			`{"id":"x","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                      // Invalid ID
+		} {
+			rr := request(t, s, "POST", "/v1/devices", body, nil)
+			require.Equal(t, 400, rr.Code, body)
+			require.Equal(t, 40072, toHTTPError(t, rr.Body.String()).Code, body)
+		}
+	})
+}
+
+func TestServer_Devices_TooManyTopics(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		topics := make([]string, 0)
+		for i := 0; i < 101; i++ {
+			topics = append(topics, `{"topic":"t`+util.RandomString(10)+`"}`)
+		}
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[`+strings.Join(topics, ",")+`]}`, nil)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40070, toHTTPError(t, rr.Body.String()).Code)
+	})
+}
+
+func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.AuthDefault = user.PermissionDenyAll
+		s := newTestServerWithDevices(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AllowAccess("phil", "_phil", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionRead))
+
+		// Logged in: own topic and public topic stored, the other one rejected
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"_phil"},{"topic":"_secret"},{"topic":"public"}]}`, map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, rr.Code)
+		resp := toDeviceResponse(t, rr.Body.String())
+		require.Len(t, resp.Rejected, 1)
+		require.Equal(t, "_secret", resp.Rejected[0].Topic)
+		require.Equal(t, 40301, resp.Rejected[0].Code)
+
+		// Anonymous: only the public topic
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"android","version":"1.24.0","topics":[{"topic":"_phil"},{"topic":"public"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		resp = toDeviceResponse(t, rr.Body.String())
+		require.Len(t, resp.Rejected, 1)
+		require.Equal(t, "_phil", resp.Rejected[0].Topic)
+
+		// Bad credentials fail the request instead of registering anonymously
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t3","platform":"android","version":"1.24.0","topics":[]}`, map[string]string{
+			"Authorization": util.BasicAuth("phil", "wrong"),
+		})
+		require.Equal(t, 401, rr.Code)
+	})
+}
+
+func TestServer_Devices_RegisterStoresUser(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.FirebaseTokenDelivery = true
+		s := newTestServerWithDevices(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		u, err := s.userManager.User("phil")
+		require.Nil(t, err)
+
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, rr.Code)
+		targets, err := s.devices.TargetsForTopic("news")
+		require.Nil(t, err)
+		require.Len(t, targets, 1)
+		require.Equal(t, u.ID, targets[0].UserID)
+	})
+}
+
+func TestServer_Devices_Delete(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		conf.FirebaseTokenDelivery = true
+		s := newTestServerWithDevices(t, conf)
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+
+		rr = request(t, s, "DELETE", "/v1/devices/"+id, "", nil)
+		require.Equal(t, 200, rr.Code)
+		targets, err := s.devices.TargetsForTopic("news")
+		require.Nil(t, err)
+		require.Empty(t, targets)
+
+		// Unknown IDs succeed too, and malformed ones are not routed
+		rr = request(t, s, "DELETE", "/v1/devices/d_unknownunknownunknownunk", "", nil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "DELETE", "/v1/devices/nope", "", nil)
+		require.Equal(t, 404, rr.Code)
+	})
+}
+
+// newTestServerWithDevices returns a server with a device registry on its user database, without a
+// Firebase key; auth is configured, since the registry lives in the user schema
+func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
+	s := newTestServer(t, configureAuth(t, conf))
+	if s.db != nil {
+		s.devices = device.NewPostgresStore(s.db)
+	} else {
+		userDB, err := user.OpenSQLite(conf.AuthFile)
+		require.Nil(t, err)
+		t.Cleanup(func() { userDB.Close() })
+		s.devices = device.NewSQLiteStore(userDB)
+	}
+	return s
+}
+
+func toDeviceResponse(t *testing.T, s string) *apiDeviceResponse {
+	var resp apiDeviceResponse
+	require.Nil(t, json.NewDecoder(strings.NewReader(s)).Decode(&resp))
+	return &resp
+}
+
+func TestServer_Devices_CreateStore(t *testing.T) {
+	conf := newTestConfigWithAuthFile(t, "")
+	userDB, err := user.OpenSQLite(conf.AuthFile)
+	require.Nil(t, err)
+	t.Cleanup(func() { userDB.Close() })
+
+	require.Nil(t, createDeviceStore(conf, nil, userDB)) // No Firebase, no registry
+	conf.FirebaseKeyFile = "/does/not/matter.json"
+	require.NotNil(t, createDeviceStore(conf, nil, userDB))
+	require.Nil(t, createDeviceStore(conf, nil, nil)) // No user database: nowhere to keep devices
+}
+
+func TestServer_Devices_NewDeviceLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		var first string
+		for i := 0; i < deviceCreationLimitBurst; i++ {
+			rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			require.Equal(t, 200, rr.Code)
+			if first == "" {
+				first = toDeviceResponse(t, rr.Body.String()).ID
+			}
+		}
+
+		// One more new device is too many, but an existing device can still update
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42912, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+first+`","fcm_token":"t0","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+	})
+}
+
+func TestServer_Devices_ChangeLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+		for i := 0; i < deviceChangeLimitBurst; i++ {
+			rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			require.Equal(t, 200, rr.Code)
+		}
+
+		// The same device, found by its token instead of its ID, is over the limit
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42913, toHTTPError(t, rr.Body.String()).Code)
+
+		// Another device is not affected
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+	})
+}
+
+func TestServer_Devices_RegistryFull(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+
+		// The manager keeps the count
+		s.execManager()
+		require.Equal(t, int64(1), s.devicesCount.Load())
+
+		// A full registry refuses new devices, but not updates
+		s.devicesCount.Store(deviceRegistryLimit)
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 507, rr.Code)
+		require.Equal(t, 50702, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fcm_token":"t1","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+	})
+}

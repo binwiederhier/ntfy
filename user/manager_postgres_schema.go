@@ -164,8 +164,41 @@ const (
 	postgresMigrate10To11UpdateQueries = postgresCreateTopicTableQuery
 )
 
+// The device tables are the registry for token-based Firebase delivery (see package device, which reads and writes them)
+const (
+	postgresCreateDeviceTablesQuery = `
+		CREATE TABLE IF NOT EXISTS device (
+			id TEXT PRIMARY KEY,
+			fcm_token TEXT NOT NULL UNIQUE,
+			platform TEXT NOT NULL,
+			version TEXT NOT NULL,
+			user_id TEXT NOT NULL DEFAULT '',
+			user_token TEXT NOT NULL DEFAULT '',
+			last_ip TEXT NOT NULL,
+			muted_until BIGINT NOT NULL DEFAULT 0,
+			fcm_topics BOOLEAN NOT NULL DEFAULT FALSE,
+			created_at BIGINT NOT NULL,
+			updated_at BIGINT NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_device_user_id ON device (user_id);
+		CREATE INDEX IF NOT EXISTS idx_device_user_token ON device (user_token);
+		CREATE INDEX IF NOT EXISTS idx_device_updated_at ON device (updated_at);
+		CREATE TABLE IF NOT EXISTS device_topic (
+			device_id TEXT NOT NULL REFERENCES device (id) ON DELETE CASCADE,
+			topic TEXT NOT NULL,
+			muted_until BIGINT NOT NULL DEFAULT 0,
+			min_priority INT NOT NULL DEFAULT 1,
+			PRIMARY KEY (device_id, topic)
+		);
+		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+	`
+
+	// 11 -> 12: The device tables
+	postgresMigrate11To12UpdateQueries = postgresCreateDeviceTablesQuery
+)
+
 var (
-	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery)
+	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery)
 
 	// postgresMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -175,5 +208,6 @@ var (
 		{From: 8, To: 9}:   schema.Nop, // 8 -> 9 repairs a SQLite-only foreign key defect; nothing to do on Postgres
 		{From: 9, To: 10}:  schema.Query(postgresMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
+		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
 	}
 )

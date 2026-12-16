@@ -26,11 +26,10 @@ const (
 		WHERE id = ?
 		RETURNING requested_delivery
 	`
-	sqliteDeleteDeviceQuery                        = `DELETE FROM device WHERE id = ?`
-	sqliteDeleteOtherDevicesWithFCMTokenQuery      = `DELETE FROM device WHERE fcm_token = ? AND id <> ?`
-	sqliteInsertDeviceTopicQuery                   = `INSERT INTO device_topic (device_id, topic) VALUES (?, ?)`
-	sqliteDeleteDeviceTopicAllQuery                = `DELETE FROM device_topic WHERE device_id = ?`
-	sqliteDeleteOtherDeviceTopicsWithFCMTokenQuery = `DELETE FROM device_topic WHERE device_id IN (SELECT id FROM device WHERE fcm_token = ? AND id <> ?)`
+	sqliteDeleteDeviceQuery                   = `DELETE FROM device WHERE id = ?`
+	sqliteDeleteOtherDevicesWithFCMTokenQuery = `DELETE FROM device WHERE fcm_token = ? AND id <> ? RETURNING id`
+	sqliteInsertDeviceTopicQuery              = `INSERT INTO device_topic (device_id, topic) VALUES (?, ?)`
+	sqliteDeleteDeviceTopicAllQuery           = `DELETE FROM device_topic WHERE device_id = ?`
 )
 
 // NewSQLiteStore creates a device store on the SQLite user database (auth-file), which holds the device tables
@@ -38,17 +37,16 @@ func NewSQLiteStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:                  sqliteSelectDeviceIDByIDQuery,
-			selectDeviceIDByFCMToken:            sqliteSelectDeviceIDByFCMTokenQuery,
-			selectDeviceCount:                   sqliteSelectDeviceCountQuery,
-			selectTargetsForTopic:               sqliteSelectTargetsForTopicQuery,
-			insertDevice:                        sqliteInsertDeviceQuery,
-			updateDevice:                        sqliteUpdateDeviceQuery,
-			deleteDevice:                        sqliteDeleteDeviceQuery,
-			deleteOtherDevicesWithFCMToken:      sqliteDeleteOtherDevicesWithFCMTokenQuery,
-			insertDeviceTopic:                   sqliteInsertDeviceTopicQuery,
-			deleteDeviceTopicAll:                sqliteDeleteDeviceTopicAllQuery,
-			deleteOtherDeviceTopicsWithFCMToken: sqliteDeleteOtherDeviceTopicsWithFCMTokenQuery,
+			selectDeviceIDByID:             sqliteSelectDeviceIDByIDQuery,
+			selectDeviceIDByFCMToken:       sqliteSelectDeviceIDByFCMTokenQuery,
+			selectDeviceCount:              sqliteSelectDeviceCountQuery,
+			selectTargetsForTopic:          sqliteSelectTargetsForTopicQuery,
+			insertDevice:                   sqliteInsertDeviceQuery,
+			updateDevice:                   sqliteUpdateDeviceQuery,
+			deleteDevice:                   sqliteDeleteDeviceQuery,
+			deleteOtherDevicesWithFCMToken: sqliteDeleteOtherDevicesWithFCMTokenQuery,
+			insertDeviceTopic:              sqliteInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:           sqliteDeleteDeviceTopicAllQuery,
 		},
 	}
 }

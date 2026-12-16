@@ -2,9 +2,11 @@ package device_test
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/db"
@@ -38,6 +40,15 @@ func forEachBackendWithDB(t *testing.T, f func(t *testing.T, store *device.Store
 	})
 }
 
+// forPostgres runs f against a store on a Postgres user database, for tests of row locks, which SQLite
+// doesn't have (it locks the whole database)
+func forPostgres(t *testing.T, f func(t *testing.T, store *device.Store, d *db.DB)) {
+	d := dbtest.CreateTestPostgres(t)
+	_, err := user.NewPostgresManager(d, &user.Config{}) // Creates the device tables
+	require.Nil(t, err)
+	f(t, device.NewPostgresStore(d), d)
+}
+
 func newTestDevice(token string, topics ...string) *device.Device {
 	return &device.Device{
 		FCMToken:          token,
@@ -50,11 +61,20 @@ func newTestDevice(token string, topics ...string) *device.Device {
 	}
 }
 
+// register looks up the row and creates or updates it, as the server does
 func register(t *testing.T, store *device.Store, d *device.Device) string {
 	t.Helper()
-	id, _, err := store.Register(d)
+	existing, err := store.Lookup(d.ID, d.FCMToken)
 	require.Nil(t, err)
-	return id
+	if existing == "" {
+		id, _, err := store.Create(d)
+		require.Nil(t, err)
+		return id
+	}
+	d.ID = existing
+	_, err = store.Update(d)
+	require.Nil(t, err)
+	return existing
 }
 
 func targetTokens(t *testing.T, store *device.Store, topic string) []string {
@@ -68,11 +88,11 @@ func targetTokens(t *testing.T, store *device.Store, topic string) []string {
 	return tokens
 }
 
-func TestStoreRegisterNewDevice(t *testing.T) {
+func TestStoreCreate(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		d := newTestDevice("token1", "alerts", "news")
 		d.UserID = "u_1234"
-		id, requestedDelivery, err := store.Register(d)
+		id, requestedDelivery, err := store.Create(d)
 		require.Nil(t, err)
 		require.Equal(t, device.DeliveryToken, requestedDelivery)
 		require.True(t, strings.HasPrefix(id, "d_"))
@@ -94,7 +114,7 @@ func TestStoreRegisterNewDevice(t *testing.T) {
 	})
 }
 
-func TestStoreRegisterUpdateReplacesTopicsAndToken(t *testing.T) {
+func TestStoreUpdateReplacesTopicsAndToken(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		id := register(t, store, newTestDevice("token1", "alerts", "news"))
 
@@ -133,7 +153,7 @@ func TestStoreRegisterUnknownIDCreatesNewRow(t *testing.T) {
 	})
 }
 
-func TestStoreRegisterTokenMovesFromOtherRow(t *testing.T) {
+func TestStoreUpdateTokenMovesFromOtherRow(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		idA := register(t, store, newTestDevice("tokenA", "alerts"))
 		idB := register(t, store, newTestDevice("tokenB", "news"))
@@ -191,13 +211,13 @@ func TestStoreTargetsFollowClientDelivery(t *testing.T) {
 	})
 }
 
-func TestStoreRegisterKeepsServerDelivery(t *testing.T) {
+func TestStoreUpdateKeepsServerDelivery(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
-		// The default only applies to a new row: a registration never overwrites what the server wants
+		// The default only applies to a new row: an update never overwrites what the server wants
 		d := newTestDevice("token1", "alerts")
 		d.RequestedDelivery = device.DeliveryTopic
 		d.Delivery = device.DeliveryTopic
-		id, requestedDelivery, err := store.Register(d)
+		id, requestedDelivery, err := store.Create(d)
 		require.Nil(t, err)
 		require.Equal(t, device.DeliveryTopic, requestedDelivery)
 
@@ -205,14 +225,14 @@ func TestStoreRegisterKeepsServerDelivery(t *testing.T) {
 		d.ID = id
 		d.RequestedDelivery = device.DeliveryToken
 		d.Delivery = device.DeliveryTopic
-		_, requestedDelivery, err = store.Register(d)
+		requestedDelivery, err = store.Update(d)
 		require.Nil(t, err)
 		require.Equal(t, device.DeliveryTopic, requestedDelivery)
 		require.Empty(t, targetTokens(t, store, "alerts"))
 
 		// The app reports token: sends follow the client, the server value stays
 		d.Delivery = device.DeliveryToken
-		_, requestedDelivery, err = store.Register(d)
+		requestedDelivery, err = store.Update(d)
 		require.Nil(t, err)
 		require.Equal(t, device.DeliveryTopic, requestedDelivery)
 		require.Equal(t, []string{"token1"}, targetTokens(t, store, "alerts"))
@@ -239,6 +259,143 @@ func TestStoreRemoveDeletesTopics(t *testing.T) {
 		require.Nil(t, d.QueryRow("SELECT COUNT(*) FROM device_topic").Scan(&topics))
 		require.Equal(t, 1, topics)
 	})
+}
+
+func TestStoreUpdateFailsIfGone(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, store *device.Store) {
+		// The caller checked the limits for an update, but the device was deleted since: no new row
+		d := newTestDevice("token1", "alerts")
+		d.ID = register(t, store, d)
+		require.Nil(t, store.Remove(d.ID))
+		_, err := store.Update(d)
+		require.ErrorIs(t, err, device.ErrNotFound)
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 0, count)
+	})
+}
+
+func TestStoreCreateFailsIfTokenExists(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, store *device.Store) {
+		// The caller checked the limits for a new device, but another registration created the token's row since
+		id := register(t, store, newTestDevice("token1", "alerts"))
+		_, _, err := store.Create(newTestDevice("token1", "news"))
+		require.ErrorIs(t, err, device.ErrExists)
+		existing, err := store.Lookup("", "token1")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		require.Equal(t, []string{"token1"}, targetTokens(t, store, "alerts"))
+		require.Empty(t, targetTokens(t, store, "news"))
+	})
+}
+
+// A registration locks the device row before its topic rows. Remove and the token move must lock them in
+// the same order, or a registration running at the same time deadlocks with them.
+func TestStoreRemoveWhileRegisteringDoesNotDeadlock(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		id := register(t, store, newTestDevice("token1", "alerts"))
+		holdDeviceRowThenReplaceTopics(t, d, id, func() error {
+			return store.Remove(id)
+		})
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 0, count)
+	})
+}
+
+func TestStoreTokenMoveWhileRegisteringDoesNotDeadlock(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		idB := register(t, store, newTestDevice("tokenB", "alerts"))
+		idD := register(t, store, newTestDevice("tokenD", "news"))
+		moved := newTestDevice("tokenB", "news") // D now has B's token: B's row goes
+		moved.ID = idD
+		holdDeviceRowThenReplaceTopics(t, d, idB, func() error {
+			_, err := store.Update(moved)
+			return err
+		})
+		require.Empty(t, targetTokens(t, store, "alerts"))
+		require.Equal(t, []string{"tokenB"}, targetTokens(t, store, "news"))
+	})
+}
+
+// Another registration takes the token between Update's delete of other rows holding it and its own
+// update: the unique token makes the update fail, which must be a conflict the app retries, not a 500
+func TestStoreUpdateTokenTakenConcurrentlyConflicts(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		idA := register(t, store, newTestDevice("tokenA", "alerts"))
+		moved := newTestDevice("tokenX", "alerts")
+		moved.ID = idA
+		err := whileHoldingTx(t, d, func(tx *sql.Tx) {
+			_, err := tx.Exec(`INSERT INTO device (id, fcm_token, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at) VALUES ('d_xxxxxxxxxxxxxxxxxxxxxxxx', 'tokenX', 'ios', '1.9.0', '', '', 'token', 'token', 0, 0)`)
+			require.Nil(t, err)
+		}, func() error {
+			_, err := store.Update(moved)
+			return err
+		}, nil)
+		require.ErrorIs(t, err, device.ErrExists)
+	})
+}
+
+// Two devices swap tokens at the same time: each deletes the other's row, then waits for its own, and
+// Postgres aborts one of them. That must be a conflict the app retries, not a 500.
+func TestStoreUpdateTokenSwapConflicts(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		idA := register(t, store, newTestDevice("tokenA", "alerts"))
+		idB := register(t, store, newTestDevice("tokenB", "news"))
+		moved := newTestDevice("tokenB", "alerts") // A takes B's token ...
+		moved.ID = idA
+		err := whileHoldingTx(t, d, func(tx *sql.Tx) {
+			_, err := tx.Exec(`DELETE FROM device WHERE fcm_token = 'tokenA' AND id <> $1`, idB) // ... while B takes A's
+			require.Nil(t, err)
+		}, func() error {
+			_, err := store.Update(moved)
+			return err
+		}, func(tx *sql.Tx) {
+			_, err := tx.Exec(`UPDATE device SET fcm_token = 'tokenA' WHERE id = $1`, idB)
+			require.Nil(t, err) // f waited first, so Postgres aborts f, not this
+		})
+		require.ErrorIs(t, err, device.ErrExists)
+	})
+}
+
+// whileHoldingTx plays a registration running at the same time as f: it runs before in a transaction,
+// runs f in the background, and once f waits for the transaction's locks, runs after and commits
+func whileHoldingTx(t *testing.T, d *db.DB, before func(tx *sql.Tx), f func() error, after func(tx *sql.Tx)) error {
+	t.Helper()
+	tx, err := d.Primary().Begin()
+	require.Nil(t, err)
+	defer tx.Rollback()
+	before(tx)
+	done := make(chan error, 1)
+	go func() {
+		done <- f()
+	}()
+	time.Sleep(300 * time.Millisecond) // Until f waits for the transaction's locks
+	if after != nil {
+		after(tx)
+	}
+	require.Nil(t, tx.Commit())
+	return <-done
+}
+
+// holdDeviceRowThenReplaceTopics plays a registration of the device that runs at the same time as f: it locks
+// the device row, waits until f is blocked on it, and then replaces the device's topics
+func holdDeviceRowThenReplaceTopics(t *testing.T, d *db.DB, id string, f func() error) {
+	t.Helper()
+	tx, err := d.Primary().Begin()
+	require.Nil(t, err)
+	defer tx.Rollback()
+	_, err = tx.Exec(`UPDATE device SET updated_at = updated_at + 1 WHERE id = $1`, id)
+	require.Nil(t, err)
+	done := make(chan error, 1)
+	go func() {
+		done <- f()
+	}()
+	time.Sleep(300 * time.Millisecond) // Until f waits for the device row
+	_, err = tx.Exec(`DELETE FROM device_topic WHERE device_id = $1`, id)
+	require.Nil(t, err)
+	require.Nil(t, tx.Commit())
+	require.Nil(t, <-done)
 }
 
 func TestStoreRemove(t *testing.T) {

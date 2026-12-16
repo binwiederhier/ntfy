@@ -20,6 +20,17 @@ func TestServer_Devices_Disabled(t *testing.T) {
 	})
 }
 
+func TestServer_Devices_DuplicateTopics(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"token","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		targets, err := s.devices.TargetsForTopic("news")
+		require.Nil(t, err)
+		require.Len(t, targets, 1)
+	})
+}
+
 func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
@@ -95,16 +106,41 @@ func TestServer_Devices_InvalidRequests(t *testing.T) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		for _, body := range []string{
 			`not json`,
-			`{"platform":"ios","version":"1.9.0","topics":[]}`,                                      // No token
-			`{"fcm_token":"t1","platform":"windows","version":"1.9.0","topics":[]}`,                 // Unknown platform
-			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"a/b"}]}`,      // Invalid topic
-			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"pigeon","topics":[]}`, // Invalid delivery
-			`{"id":"x","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`,            // Invalid ID
+			`{"platform":"ios","version":"1.9.0","topics":[]}`,                                                // No token
+			`{"fcm_token":"t1","platform":"windows","version":"1.9.0","topics":[]}`,                           // Unknown platform
+			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"a/b"}]}`,                // Invalid topic
+			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"pigeon","topics":[]}`,           // Invalid delivery
+			`{"id":"x","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                      // Invalid ID
+			`{"fcm_token":"t 1","platform":"ios","version":"1.9.0","topics":[]}`,                              // Invalid token
+			`{"fcm_token":"` + strings.Repeat("t", 513) + `","platform":"ios","version":"1.9.0","topics":[]}`, // Token too long; Postgres can't index ~2.7 KB
 		} {
 			rr := request(t, s, "POST", "/v1/devices", body, nil)
 			require.Equal(t, 400, rr.Code, body)
 			require.Equal(t, 40072, toHTTPError(t, rr.Body.String()).Code, body)
 		}
+	})
+}
+
+func TestServer_Devices_ConflictIfChangedSinceLookup(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+
+		// Deleted since the lookup: no new row without the creation limits
+		require.Nil(t, s.devices.Remove(id))
+		_, err := s.saveDevice(&device.Device{FCMToken: "t1", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, id)
+		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
+
+		// Token taken by another registration since the lookup
+		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		_, err = s.saveDevice(&device.Device{FCMToken: "t2", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, "")
+		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
+		count, err := s.devices.Count()
+		require.Nil(t, err)
+		require.Equal(t, 1, count)
 	})
 }
 

@@ -75,6 +75,10 @@ simple message using a POST request:
     ]));
     ```
 
+!!! info
+    ntfy.sh blocks publishing from web pages on other websites. The JavaScript example works in server-side JavaScript
+    (e.g. Node.js), or with your own ntfy server. See [publishing from a website](publish.md#publishing-from-a-website).
+
 This will create a notification that looks like this:
 
 <figure markdown>

@@ -5,7 +5,6 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"heckel.io/ntfy/v2/device"
 	"io/fs"
 	"math"
 	"net"
@@ -21,6 +20,7 @@ import (
 	"github.com/urfave/cli/v2/altsrc"
 	"heckel.io/ntfy/v2/ban"
 	"heckel.io/ntfy/v2/cluster"
+	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/payments"
 	"heckel.io/ntfy/v2/server"

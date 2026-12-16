@@ -1,6 +1,10 @@
 package device
 
-import "heckel.io/ntfy/v2/log"
+import (
+	"errors"
+
+	"heckel.io/ntfy/v2/log"
+)
 
 // Platforms a device can register with
 const (
@@ -12,6 +16,12 @@ const (
 const (
 	DeliveryTopic = "topic"
 	DeliveryToken = "token"
+)
+
+// Errors returned by the store
+var (
+	ErrNotFound = errors.New("device not found")      // Update: the device was deleted since the caller's Lookup
+	ErrExists   = errors.New("device already exists") // Create, Update: another registration took the token meanwhile
 )
 
 // Device is a registered app install, identified by its server-generated ID

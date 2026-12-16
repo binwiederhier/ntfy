@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"heckel.io/ntfy/v2/device"
 	"io/fs"
 	"net/netip"
 	"runtime"
@@ -14,6 +13,7 @@ import (
 
 	"heckel.io/ntfy/v2/ban"
 	"heckel.io/ntfy/v2/cluster"
+	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/user"
 )
 

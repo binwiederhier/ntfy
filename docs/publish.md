@@ -63,6 +63,11 @@ Here's an example showing how to publish a simple message using a POST request:
     ]));
     ```
 
+!!! warning
+    **ntfy.sh blocks publishing from web pages on other websites**, with or without an access token. The JavaScript examples
+    on this page work in server-side JavaScript (e.g. Node.js), or with your own ntfy server, but not in a web page that publishes
+    to ntfy.sh. See [publishing from a website](#publishing-from-a-website) for details and workarounds.
+
 If you have the [Android app](subscribe/phone.md) installed on your phone, this will create a notification that looks like this:
 
 <figure markdown>
@@ -4930,6 +4935,29 @@ ntfy server plays the role of the Push Gateway, as well as the Push Provider. Un
 
 !!! info
     This is not a generic Matrix Push Gateway. It only works in combination with UnifiedPush and ntfy.
+
+## Publishing from a website
+To curb [abuse](https://blog.ntfy.sh/2026/12/16/abuse-cross-site-publishing/), **ntfy.sh does not accept messages that are 
+published from web pages on other websites**. This is specific to ntfy.sh. If you [run your own ntfy server](install.md), you 
+can publish to it from any website.
+
+Requests are rejected with HTTP 403, no matter how the page sends them (`fetch`, `XMLHttpRequest`, `sendBeacon`, a form, an
+image, or a WebSocket), and with or without an [access token](#access-tokens). In the browser console, this typically shows up as a CORS 
+error. Updating, clearing and deleting notifications is blocked as well.
+
+| From                                                                         | Publish to ntfy.sh | Subscribe to ntfy.sh |
+|------------------------------------------------------------------------------|--------------------|----------------------|
+| Web pages on other sites, incl. `localhost` and local HTML files             | ❌                  | ✅                    |
+| Self-hosted ntfy web app (for topics on ntfy.sh)                             | ❌                  | ✅                    |
+| ntfy.sh web app, Android/iOS app, ntfy CLI                                   | ✅                  | ✅                    |
+| `curl`, scripts, servers, server-side JavaScript (e.g. Node.js), UnifiedPush | ✅                  | ✅                    |
+
+If your website needs to publish to ntfy.sh, you can:
+
+* **Publish from your backend**: Have your web page call your own server, and let your server publish to ntfy.sh. This also keeps 
+  your topic name and access token out of the page's source code. Be sure to hardcode the topic on the server and to rate limit 
+  the endpoint, so that it cannot be abused.
+* **Run your own ntfy server**: [Self-hosted servers](install.md) do not have this restriction.
 
 ## Public topics
 Obviously all topics on ntfy.sh are public, but there are a few designated topics that are used in examples, and topics

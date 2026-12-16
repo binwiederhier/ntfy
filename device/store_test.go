@@ -411,6 +411,29 @@ func TestStoreRemove(t *testing.T) {
 	})
 }
 
+func TestStoreRemoveWithToken(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		id := register(t, store, newTestDevice("token1", "alerts"))
+
+		// The device got a new token since the send: the row stays
+		moved := newTestDevice("token2", "alerts")
+		moved.ID = id
+		register(t, store, moved)
+		require.Nil(t, store.RemoveWithToken(id, "token1"))
+		require.Equal(t, []string{"token2"}, targetTokens(t, store, "alerts"))
+
+		// The token is still the device's: the row and its topics go
+		require.Nil(t, store.RemoveWithToken(id, "token2"))
+		require.Empty(t, targetTokens(t, store, "alerts"))
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 0, count)
+		var topics int
+		require.Nil(t, d.QueryRow("SELECT COUNT(*) FROM device_topic").Scan(&topics))
+		require.Equal(t, 0, topics)
+	})
+}
+
 func TestStoreCountEmpty(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		count, err := store.Count()

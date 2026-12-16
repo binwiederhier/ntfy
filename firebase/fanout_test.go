@@ -239,7 +239,7 @@ func newTestStore(t *testing.T) *device.Store {
 }
 
 func registerTestDevice(t *testing.T, store *device.Store, token, platform string, topics ...string) {
-	_, _, err := store.Register(&device.Device{
+	_, _, err := store.Create(&device.Device{
 		FCMToken:          token,
 		Platform:          platform,
 		RequestedDelivery: device.DeliveryToken,

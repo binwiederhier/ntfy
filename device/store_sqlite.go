@@ -27,6 +27,7 @@ const (
 		RETURNING requested_delivery
 	`
 	sqliteDeleteDeviceQuery                   = `DELETE FROM device WHERE id = ?`
+	sqliteDeleteDeviceWithFCMTokenQuery       = `DELETE FROM device WHERE id = ? AND fcm_token = ? RETURNING id`
 	sqliteDeleteOtherDevicesWithFCMTokenQuery = `DELETE FROM device WHERE fcm_token = ? AND id <> ? RETURNING id`
 	sqliteInsertDeviceTopicQuery              = `INSERT INTO device_topic (device_id, topic) VALUES (?, ?)`
 	sqliteDeleteDeviceTopicAllQuery           = `DELETE FROM device_topic WHERE device_id = ?`
@@ -44,6 +45,7 @@ func NewSQLiteStore(d *db.DB) *Store {
 			insertDevice:                   sqliteInsertDeviceQuery,
 			updateDevice:                   sqliteUpdateDeviceQuery,
 			deleteDevice:                   sqliteDeleteDeviceQuery,
+			deleteDeviceWithFCMToken:       sqliteDeleteDeviceWithFCMTokenQuery,
 			deleteOtherDevicesWithFCMToken: sqliteDeleteOtherDevicesWithFCMTokenQuery,
 			insertDeviceTopic:              sqliteInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:           sqliteDeleteDeviceTopicAllQuery,

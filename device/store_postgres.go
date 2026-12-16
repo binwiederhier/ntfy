@@ -26,6 +26,7 @@ const (
 		RETURNING requested_delivery
 	`
 	postgresDeleteDeviceQuery                   = `DELETE FROM device WHERE id = $1`
+	postgresDeleteDeviceWithFCMTokenQuery       = `DELETE FROM device WHERE id = $1 AND fcm_token = $2 RETURNING id`
 	postgresDeleteOtherDevicesWithFCMTokenQuery = `DELETE FROM device WHERE fcm_token = $1 AND id <> $2 RETURNING id`
 	postgresInsertDeviceTopicQuery              = `INSERT INTO device_topic (device_id, topic) VALUES ($1, $2)`
 	postgresDeleteDeviceTopicAllQuery           = `DELETE FROM device_topic WHERE device_id = $1`
@@ -43,6 +44,7 @@ func NewPostgresStore(d *db.DB) *Store {
 			insertDevice:                   postgresInsertDeviceQuery,
 			updateDevice:                   postgresUpdateDeviceQuery,
 			deleteDevice:                   postgresDeleteDeviceQuery,
+			deleteDeviceWithFCMToken:       postgresDeleteDeviceWithFCMTokenQuery,
 			deleteOtherDevicesWithFCMToken: postgresDeleteOtherDevicesWithFCMTokenQuery,
 			insertDeviceTopic:              postgresInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:           postgresDeleteDeviceTopicAllQuery,

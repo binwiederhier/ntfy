@@ -119,7 +119,7 @@ func newTestServerWithFanout(t *testing.T, conf *Config) (*Server, *testFirebase
 }
 
 func registerTestDevice(t *testing.T, s *Server, token, userID, delivery string, topics ...string) {
-	_, _, err := s.devices.Register(&device.Device{
+	_, _, err := s.devices.Create(&device.Device{
 		FCMToken:          token,
 		Platform:          device.PlatformIOS,
 		UserID:            userID,

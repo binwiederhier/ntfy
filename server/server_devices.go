@@ -22,9 +22,9 @@ const (
 
 	// Anyone can mint valid FCM tokens (the key ships in the apps), so these hold against valid tokens.
 	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
-	deviceCreationLimitBurst     = 3 // New devices per visitor; low, a household has a few devices
+	deviceCreationLimitBurst     = 6 // New devices per visitor; low, a household has a few devices
 	deviceCreationLimitReplenish = time.Hour
-	deviceChangeLimitBurst       = 5 // Registrations per existing device, e.g. subscribing to a few topics
+	deviceChangeLimitBurst       = 10 // Registrations per existing device, e.g. subscribing to a few topics
 	deviceChangeLimitReplenish   = time.Minute
 	deviceRegistryLimit          = 5_000_000 // Registered devices in total, against table growth
 	deviceLimitKeyPrefix         = "device:"

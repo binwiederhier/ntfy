@@ -183,6 +183,21 @@ describe("stripMarkdown", () => {
     expect(stripMarkdown("no constructs here")).toBe("no constructs here");
   });
 
+  it("leaves literal private-use characters intact", () => {
+    expect(stripMarkdown("\uE0000\uE001 here")).toBe("\uE0000\uE001 here");
+    expect(stripMarkdown("before `code` \uE0000\uE001 after")).toBe("before code \uE0000\uE001 after");
+  });
+
+  it("keeps angle-bracket text that is not an HTML tag", () => {
+    expect(stripMarkdown("x < 5 > y")).toBe("x < 5 > y");
+    expect(stripMarkdown("a <b>bold</b> word")).toBe("a bold word");
+  });
+
+  it("handles nested parentheses in link destinations", () => {
+    expect(stripMarkdown("[link](https://a.com/(x)) end")).toBe("link end");
+    expect(stripMarkdown("![img](https://a.com/(x)) end")).toBe("img end");
+  });
+
   it("returns an empty string for empty input", () => {
     expect(stripMarkdown("")).toBe("");
     expect(stripMarkdown(undefined)).toBe("");

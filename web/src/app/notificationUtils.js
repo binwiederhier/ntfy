@@ -57,21 +57,25 @@ export const badge = "/static/images/ntfy-mask.svg";
 // fenced blocks are protected verbatim via placeholders.
 export const stripMarkdown = (text) => {
   if (!text) return "";
+  // Pick a marker that does not occur in the input, so literal private-use characters
+  // in a notification can never be mistaken for one of our placeholders.
+  let marker = "\uE000";
+  while (text.includes(marker)) marker += "\uE000";
   const protectedChunks = [];
   const protect = (chunk) => {
-    const token = `\uE000${protectedChunks.length}\uE001`;
+    const token = `${marker}${protectedChunks.length}${marker}`;
     protectedChunks.push(chunk);
     return token;
   };
-  let out = text
+  const out = text
     // Fenced code blocks: keep the code, drop the fence and language line
     .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => protect(code.replace(/\n$/, "")))
     // Inline code spans
     .replace(/`(?!`)([^`]+)`/g, (_, code) => protect(code))
     // Images: keep the alt text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     // Links: keep the link text; autolinks keep the URL
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
     .replace(/<((?:https?|ftp):\/\/[^>\s]+)>/g, "$1")
     // Bold/italic/strikethrough (word-boundary-aware so file_name survives)
@@ -87,9 +91,12 @@ export const stripMarkdown = (text) => {
     .replace(/^>\s?/gm, "")
     .replace(/^[\s]*([-*+]|\d+[.)])\s+/gm, "")
     .replace(/^\s*([-*_]{3,}|\*{3,})\s*$/gm, "")
-    .replace(/<[^>]+>/g, "");
-  out = out.replace(/\uE000(\d+)\uE001/g, (_, i) => protectedChunks[Number(i)] ?? "");
-  return out;
+    // Only strip things that actually look like tags, so literal text such as "x < 5 > y" survives
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?\/?>/g, "");
+  return out
+    .split(marker)
+    .map((part, i) => (i % 2 === 1 ? (protectedChunks[Number(part)] ?? "") : part))
+    .join("");
 };
 
 const notificationBody = (m) => {

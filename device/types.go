@@ -8,36 +8,31 @@ const (
 	PlatformIOS     = "ios"
 )
 
+// Delivery paths, as stored in requested_delivery (what ntfy wants) and delivery (what the app does)
+const (
+	DeliveryTopic = "topic"
+	DeliveryToken = "token"
+)
+
 // Device is a registered app install, identified by its server-generated ID
 type Device struct {
-	ID         string
-	FCMToken   string
-	Platform   string
-	Version    string
-	UserID     string
-	UserToken  string
-	LastIP     string
-	MutedUntil int64
-	FCMTopics  bool
-	Topics     []*Topic
-}
-
-// Topic is a topic a device is registered for, with its per-topic settings
-type Topic struct {
-	Topic       string
-	MutedUntil  int64
-	MinPriority int
+	ID                string
+	FCMToken          string
+	Platform          string
+	Version           string
+	UserID            string
+	LastIP            string
+	RequestedDelivery string // Only used when the row is created; a registration never overwrites it
+	Delivery          string
+	Topics            []string
 }
 
 // Target is a device registered for a topic, as read by the fanout
 type Target struct {
-	DeviceID        string
-	FCMToken        string
-	Platform        string
-	UserID          string
-	MutedUntil      int64
-	TopicMutedUntil int64
-	MinPriority     int
+	DeviceID string
+	FCMToken string
+	Platform string
+	UserID   string
 }
 
 // Context returns the logging context for the device; the ID and token are secrets, so only prefixes are logged
@@ -48,6 +43,15 @@ func (d *Device) Context() log.Context {
 		"device_version":  d.Version,
 		"device_user_id":  d.UserID,
 		"device_topics":   len(d.Topics),
+	}
+}
+
+// Context returns the logging context for the target; the ID and token are secrets, so only prefixes are logged
+func (t *Target) Context() log.Context {
+	return map[string]any{
+		"device_id":       maskSecret(t.DeviceID),
+		"device_platform": t.Platform,
+		"device_user_id":  t.UserID,
 	}
 }
 

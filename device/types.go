@@ -8,7 +8,7 @@ const (
 	PlatformIOS     = "ios"
 )
 
-// Delivery paths, as stored in fcm_delivery_server (what ntfy wants) and fcm_delivery_client (what the app does)
+// Delivery paths, as stored in requested_delivery (what ntfy wants) and delivery (what the app does)
 const (
 	DeliveryTopic = "topic"
 	DeliveryToken = "token"
@@ -16,15 +16,15 @@ const (
 
 // Device is a registered app install, identified by its server-generated ID
 type Device struct {
-	ID             string
-	FCMToken       string
-	Platform       string
-	Version        string
-	UserID         string
-	LastIP         string
-	DeliveryServer string // Only used when the row is created; a registration never overwrites it
-	DeliveryClient string
-	Topics         []string
+	ID                string
+	FCMToken          string
+	Platform          string
+	Version           string
+	UserID            string
+	LastIP            string
+	RequestedDelivery string // Only used when the row is created; a registration never overwrites it
+	Delivery          string
+	Topics            []string
 }
 
 // Target is a device registered for a topic, as read by the fanout

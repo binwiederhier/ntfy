@@ -22,9 +22,9 @@ const (
 
 	// Anyone can mint valid FCM tokens (the key ships in the apps), so these hold against valid tokens.
 	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
-	deviceCreationLimitBurst     = 3 // New devices per visitor; low, a household has a few devices
+	deviceCreationLimitBurst     = 6 // New devices per visitor; low, a household has a few devices
 	deviceCreationLimitReplenish = time.Hour
-	deviceChangeLimitBurst       = 5 // Registrations per existing device, e.g. subscribing to a few topics
+	deviceChangeLimitBurst       = 10 // Registrations per existing device, e.g. subscribing to a few topics
 	deviceChangeLimitReplenish   = time.Minute
 	deviceRegistryLimit          = 5_000_000 // Registered devices in total, against table growth
 	deviceLimitKeyPrefix         = "device:"
@@ -71,30 +71,30 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		topics = append(topics, t.Topic)
 	}
 	d := &device.Device{
-		ID:             req.ID,
-		FCMToken:       req.FCMToken,
-		Platform:       req.Platform,
-		Version:        req.Version,
-		UserID:         v.MaybeUserID(),
-		LastIP:         vis.Mask(v.IP(), v.env.limitsConfig).String(),
-		DeliveryServer: s.config.FirebaseDefaultDelivery, // Only for a new row
-		DeliveryClient: req.FCMDelivery,
-		Topics:         topics,
+		ID:                req.ID,
+		FCMToken:          req.FCMToken,
+		Platform:          req.Platform,
+		Version:           req.Version,
+		UserID:            v.MaybeUserID(),
+		LastIP:            vis.Mask(v.IP(), v.env.limitsConfig).String(),
+		RequestedDelivery: s.config.FirebaseDefaultDelivery, // Only for a new row
+		Delivery:          req.Delivery,
+		Topics:            topics,
 	}
-	if d.DeliveryClient == "" {
-		d.DeliveryClient = device.DeliveryTopic // Apps start on FCM topics
+	if d.Delivery == "" {
+		d.Delivery = device.DeliveryTopic // Apps start on FCM topics
 	}
-	id, deliveryServer, err := s.devices.Register(d)
+	id, requestedDelivery, err := s.devices.Register(d)
 	if err != nil {
 		return err
 	}
 	d.ID = id
 	logvr(v, r).Tag(tagDevice).With(d).Debug("Registered device with %d topic(s), %d rejected", len(topics), len(rejected))
 	return s.writeJSON(w, &apiDeviceResponse{
-		Success:     true,
-		ID:          id,
-		FCMDelivery: deliveryServer,
-		Rejected:    rejected,
+		Success:           true,
+		ID:                id,
+		RequestedDelivery: requestedDelivery,
+		Rejected:          rejected,
 	})
 }
 
@@ -163,7 +163,7 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 		return errHTTPBadRequestDeviceInvalid
 	} else if len(req.Version) > deviceVersionMaxLen {
 		return errHTTPBadRequestDeviceInvalid
-	} else if req.FCMDelivery != "" && req.FCMDelivery != device.DeliveryTopic && req.FCMDelivery != device.DeliveryToken {
+	} else if req.Delivery != "" && req.Delivery != device.DeliveryTopic && req.Delivery != device.DeliveryToken {
 		return errHTTPBadRequestDeviceInvalid
 	} else if len(req.Topics) > deviceTopicLimit {
 		return errHTTPBadRequestDeviceTooManyTopics

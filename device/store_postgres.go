@@ -13,17 +13,17 @@ const (
 		SELECT d.id, d.fcm_token, d.platform, d.user_id
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
-		WHERE t.topic = $1 AND d.fcm_delivery_client = $2
+		WHERE t.topic = $1 AND d.delivery = $2
 	`
 	postgresInsertDeviceQuery = `
-		INSERT INTO device (id, fcm_token, platform, version, user_id, last_ip, fcm_delivery_server, fcm_delivery_client, created_at, updated_at)
+		INSERT INTO device (id, fcm_token, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
 	postgresUpdateDeviceQuery = `
 		UPDATE device
-		SET fcm_token = $1, platform = $2, version = $3, user_id = $4, last_ip = $5, fcm_delivery_client = $6, updated_at = $7
+		SET fcm_token = $1, platform = $2, version = $3, user_id = $4, last_ip = $5, delivery = $6, updated_at = $7
 		WHERE id = $8
-		RETURNING fcm_delivery_server
+		RETURNING requested_delivery
 	`
 	postgresDeleteDeviceQuery                = `DELETE FROM device WHERE id = $1`
 	postgresDeleteDeviceWithTokenQuery       = `DELETE FROM device WHERE id = $1 AND fcm_token = $2`

@@ -14,17 +14,17 @@ const (
 		SELECT d.id, d.fcm_token, d.platform, d.user_id
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
-		WHERE t.topic = ? AND d.fcm_delivery_client = ?
+		WHERE t.topic = ? AND d.delivery = ?
 	`
 	sqliteInsertDeviceQuery = `
-		INSERT INTO device (id, fcm_token, platform, version, user_id, last_ip, fcm_delivery_server, fcm_delivery_client, created_at, updated_at)
+		INSERT INTO device (id, fcm_token, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	sqliteUpdateDeviceQuery = `
 		UPDATE device
-		SET fcm_token = ?, platform = ?, version = ?, user_id = ?, last_ip = ?, fcm_delivery_client = ?, updated_at = ?
+		SET fcm_token = ?, platform = ?, version = ?, user_id = ?, last_ip = ?, delivery = ?, updated_at = ?
 		WHERE id = ?
-		RETURNING fcm_delivery_server
+		RETURNING requested_delivery
 	`
 	sqliteDeleteDeviceQuery                = `DELETE FROM device WHERE id = ?`
 	sqliteDeleteDeviceWithTokenQuery       = `DELETE FROM device WHERE id = ? AND fcm_token = ?`

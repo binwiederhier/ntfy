@@ -500,12 +500,12 @@ type apiStripeSubscriptionDeletedEvent struct {
 }
 
 type apiDeviceRequest struct {
-	ID          string            `json:"id,omitempty"`
-	FCMToken    string            `json:"fcm_token"`
-	Platform    string            `json:"platform"`
-	Version     string            `json:"version"`
-	FCMDelivery string            `json:"fcm_delivery,omitempty"` // What the app does: "topic" (default) or "token"
-	Topics      []*apiDeviceTopic `json:"topics"`
+	ID       string            `json:"id,omitempty"`
+	FCMToken string            `json:"fcm_token"`
+	Platform string            `json:"platform"`
+	Version  string            `json:"version"`
+	Delivery string            `json:"delivery,omitempty"` // What the app does: "topic" (default) or "token"
+	Topics   []*apiDeviceTopic `json:"topics"`
 }
 
 type apiDeviceTopic struct {
@@ -513,10 +513,10 @@ type apiDeviceTopic struct {
 }
 
 type apiDeviceResponse struct {
-	Success     bool                      `json:"success"`
-	ID          string                    `json:"id"`
-	FCMDelivery string                    `json:"fcm_delivery"` // What the server wants: "topic" or "token"
-	Rejected    []*apiDeviceRejectedTopic `json:"rejected"`
+	Success           bool                      `json:"success"`
+	ID                string                    `json:"id"`
+	RequestedDelivery string                    `json:"requested_delivery"` // What the server wants: "topic" or "token"
+	Rejected          []*apiDeviceRejectedTopic `json:"rejected"`
 }
 
 type apiDeviceRejectedTopic struct {

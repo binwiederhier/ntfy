@@ -40,9 +40,9 @@ type queries struct {
 }
 
 // Register creates or updates a device and replaces its topics. It returns the device's ID and the delivery
-// the server wants for it (fcm_delivery_server). The ID may differ from d.ID: see Lookup for which row a
-// registration updates. d.DeliveryServer is only stored for a new row; a registration never overwrites it.
-func (s *Store) Register(d *Device) (id string, deliveryServer string, err error) {
+// the server wants for it (requested_delivery). The ID may differ from d.ID: see Lookup for which row a
+// registration updates. d.RequestedDelivery is only stored for a new row; a registration never overwrites it.
+func (s *Store) Register(d *Device) (id string, requestedDelivery string, err error) {
 	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
 		id, err = s.lookupTx(tx, d.ID, d.FCMToken)
 		if err != nil {
@@ -51,8 +51,8 @@ func (s *Store) Register(d *Device) (id string, deliveryServer string, err error
 		now := time.Now().Unix()
 		if id == "" {
 			id = util.RandomStringPrefix(idPrefix, idLength)
-			deliveryServer = d.DeliveryServer
-			if _, err := tx.Exec(s.queries.insertDevice, id, d.FCMToken, d.Platform, d.Version, d.UserID, d.LastIP, d.DeliveryServer, d.DeliveryClient, now, now); err != nil {
+			requestedDelivery = d.RequestedDelivery
+			if _, err := tx.Exec(s.queries.insertDevice, id, d.FCMToken, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, now, now); err != nil {
 				return err
 			}
 		} else {
@@ -62,7 +62,7 @@ func (s *Store) Register(d *Device) (id string, deliveryServer string, err error
 			} else if _, err := tx.Exec(s.queries.deleteDeviceByFCMToken, d.FCMToken, id); err != nil {
 				return err
 			}
-			if err := tx.QueryRow(s.queries.updateDevice, d.FCMToken, d.Platform, d.Version, d.UserID, d.LastIP, d.DeliveryClient, now, id).Scan(&deliveryServer); err != nil {
+			if err := tx.QueryRow(s.queries.updateDevice, d.FCMToken, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, now, id).Scan(&requestedDelivery); err != nil {
 				return err
 			}
 		}
@@ -80,7 +80,7 @@ func (s *Store) Register(d *Device) (id string, deliveryServer string, err error
 	if err != nil {
 		return "", "", err
 	}
-	return id, deliveryServer, nil
+	return id, requestedDelivery, nil
 }
 
 // Lookup returns the ID of the row a registration with the given ID and FCM token would update,
@@ -115,7 +115,7 @@ func (s *Store) RemoveWithToken(id, fcmToken string) error {
 }
 
 // TargetsForTopic returns the devices registered for the given topic that get token sends, read from a
-// replica. Sends follow what the app reported (fcm_delivery_client), not what the server wants, so a
+// replica. Sends follow what the app reported (delivery), not what the server wants, so a
 // device is only sent to by token once it said it left its FCM topics.
 func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic, DeliveryToken)

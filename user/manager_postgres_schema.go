@@ -174,8 +174,8 @@ const (
 			version TEXT NOT NULL,
 			user_id TEXT NOT NULL DEFAULT '',
 			last_ip TEXT NOT NULL,
-			fcm_delivery_server TEXT NOT NULL,
-			fcm_delivery_client TEXT NOT NULL,
+			requested_delivery TEXT NOT NULL,
+			delivery TEXT NOT NULL,
 			created_at BIGINT NOT NULL,
 			updated_at BIGINT NOT NULL
 		);

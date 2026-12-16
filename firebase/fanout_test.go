@@ -240,11 +240,11 @@ func newTestStore(t *testing.T) *device.Store {
 
 func registerTestDevice(t *testing.T, store *device.Store, token, platform string, topics ...string) {
 	_, _, err := store.Register(&device.Device{
-		FCMToken:       token,
-		Platform:       platform,
-		DeliveryServer: device.DeliveryToken,
-		DeliveryClient: device.DeliveryToken,
-		Topics:         topics,
+		FCMToken:          token,
+		Platform:          platform,
+		RequestedDelivery: device.DeliveryToken,
+		Delivery:          device.DeliveryToken,
+		Topics:            topics,
 	})
 	require.Nil(t, err)
 }

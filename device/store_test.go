@@ -40,13 +40,13 @@ func forEachBackendWithDB(t *testing.T, f func(t *testing.T, store *device.Store
 
 func newTestDevice(token string, topics ...string) *device.Device {
 	return &device.Device{
-		FCMToken:       token,
-		Platform:       device.PlatformIOS,
-		Version:        "1.9.0",
-		LastIP:         "1.2.3.0",
-		DeliveryServer: device.DeliveryToken,
-		DeliveryClient: device.DeliveryToken,
-		Topics:         topics,
+		FCMToken:          token,
+		Platform:          device.PlatformIOS,
+		Version:           "1.9.0",
+		LastIP:            "1.2.3.0",
+		RequestedDelivery: device.DeliveryToken,
+		Delivery:          device.DeliveryToken,
+		Topics:            topics,
 	}
 }
 
@@ -72,9 +72,9 @@ func TestStoreRegisterNewDevice(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		d := newTestDevice("token1", "alerts", "news")
 		d.UserID = "u_1234"
-		id, deliveryServer, err := store.Register(d)
+		id, requestedDelivery, err := store.Register(d)
 		require.Nil(t, err)
-		require.Equal(t, device.DeliveryToken, deliveryServer)
+		require.Equal(t, device.DeliveryToken, requestedDelivery)
 		require.True(t, strings.HasPrefix(id, "d_"))
 		require.Len(t, id, 26)
 
@@ -182,10 +182,10 @@ func TestStoreTargetsFollowClientDelivery(t *testing.T) {
 		// Sends follow what the app does, not what the server wants
 		register(t, store, newTestDevice("token1", "alerts"))
 		d := newTestDevice("token2", "alerts")
-		d.DeliveryClient = device.DeliveryTopic
+		d.Delivery = device.DeliveryTopic
 		register(t, store, d)
 		d = newTestDevice("token3", "alerts")
-		d.DeliveryServer = device.DeliveryTopic
+		d.RequestedDelivery = device.DeliveryTopic
 		register(t, store, d)
 		require.ElementsMatch(t, []string{"token1", "token3"}, targetTokens(t, store, "alerts"))
 	})
@@ -195,26 +195,26 @@ func TestStoreRegisterKeepsServerDelivery(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		// The default only applies to a new row: a registration never overwrites what the server wants
 		d := newTestDevice("token1", "alerts")
-		d.DeliveryServer = device.DeliveryTopic
-		d.DeliveryClient = device.DeliveryTopic
-		id, deliveryServer, err := store.Register(d)
+		d.RequestedDelivery = device.DeliveryTopic
+		d.Delivery = device.DeliveryTopic
+		id, requestedDelivery, err := store.Register(d)
 		require.Nil(t, err)
-		require.Equal(t, device.DeliveryTopic, deliveryServer)
+		require.Equal(t, device.DeliveryTopic, requestedDelivery)
 
 		d = newTestDevice("token1", "alerts")
 		d.ID = id
-		d.DeliveryServer = device.DeliveryToken
-		d.DeliveryClient = device.DeliveryTopic
-		_, deliveryServer, err = store.Register(d)
+		d.RequestedDelivery = device.DeliveryToken
+		d.Delivery = device.DeliveryTopic
+		_, requestedDelivery, err = store.Register(d)
 		require.Nil(t, err)
-		require.Equal(t, device.DeliveryTopic, deliveryServer)
+		require.Equal(t, device.DeliveryTopic, requestedDelivery)
 		require.Empty(t, targetTokens(t, store, "alerts"))
 
 		// The app reports token: sends follow the client, the server value stays
-		d.DeliveryClient = device.DeliveryToken
-		_, deliveryServer, err = store.Register(d)
+		d.Delivery = device.DeliveryToken
+		_, requestedDelivery, err = store.Register(d)
 		require.Nil(t, err)
-		require.Equal(t, device.DeliveryTopic, deliveryServer)
+		require.Equal(t, device.DeliveryTopic, requestedDelivery)
 		require.Equal(t, []string{"token1"}, targetTokens(t, store, "alerts"))
 	})
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/urfave/cli/v2/altsrc"
 	"heckel.io/ntfy/v2/ban"
 	"heckel.io/ntfy/v2/cluster"
+	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/payments"
 	"heckel.io/ntfy/v2/server"
@@ -43,7 +44,7 @@ var flagsServe = append(
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "key-file", Aliases: []string{"key_file", "K"}, EnvVars: []string{"NTFY_KEY_FILE"}, Usage: "private key file, if listen-https is set"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "cert-file", Aliases: []string{"cert_file", "E"}, EnvVars: []string{"NTFY_CERT_FILE"}, Usage: "certificate file, if listen-https is set"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "firebase-key-file", Aliases: []string{"firebase_key_file", "F"}, EnvVars: []string{"NTFY_FIREBASE_KEY_FILE"}, Usage: "Firebase credentials file; if set additionally publish to FCM topic"}),
-	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "experimental-firebase-token-delivery", Aliases: []string{"experimental_firebase_token_delivery"}, EnvVars: []string{"NTFY_EXPERIMENTAL_FIREBASE_TOKEN_DELIVERY"}, Value: false, Usage: "registered apps get messages by device token and leave FCM topics; false sends them back to FCM topics (experimental)"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "firebase-default-delivery", Aliases: []string{"firebase_default_delivery"}, EnvVars: []string{"NTFY_FIREBASE_DEFAULT_DELIVERY"}, Value: device.DeliveryTopic, Usage: "how newly registered apps should get Firebase messages: topic (FCM topics) or token (device token)"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "experimental-firebase-limit", Aliases: []string{"experimental_firebase_limit"}, EnvVars: []string{"NTFY_EXPERIMENTAL_FIREBASE_LIMIT"}, Usage: "limit Firebase messages per visitor and topic, e.g. 'defaults' or 'visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m' (experimental, for FCM's topic fanout limit; will be removed in a future release)"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "database-url", Aliases: []string{"database_url"}, EnvVars: []string{"NTFY_DATABASE_URL"}, Usage: "PostgreSQL connection string for database-backed stores (e.g. postgres://user:pass@host:5432/ntfy)"}),
 	altsrc.NewStringSliceFlag(&cli.StringSliceFlag{Name: "database-replica-urls", Aliases: []string{"database_replica_urls"}, EnvVars: []string{"NTFY_DATABASE_REPLICA_URLS"}, Usage: "PostgreSQL read replica connection strings for offloading read queries"}),
@@ -169,7 +170,7 @@ func execServe(c *cli.Context) error {
 	certFile := c.String("cert-file")
 	firebaseKeyFile := c.String("firebase-key-file")
 	firebaseLimitStr := c.String("experimental-firebase-limit")
-	firebaseTokenDelivery := c.Bool("experimental-firebase-token-delivery")
+	firebaseDefaultDelivery := c.String("firebase-default-delivery")
 	databaseURL := c.String("database-url")
 	databaseReplicaURLs := c.StringSlice("database-replica-urls")
 	clusterNodeID := c.String("experimental-cluster-node-id")
@@ -387,6 +388,8 @@ func execServe(c *cli.Context) error {
 		return errors.New("experimental-cluster-advertise-url must be set if experimental-cluster-listen binds a wildcard address")
 	} else if firebaseKeyFile != "" && !util.FileExists(firebaseKeyFile) {
 		return errors.New("if set, FCM key file must exist")
+	} else if firebaseDefaultDelivery != device.DeliveryTopic && firebaseDefaultDelivery != device.DeliveryToken {
+		return errors.New("if set, firebase-default-delivery must be topic or token")
 	} else if firebaseKeyFile != "" && !server.FirebaseAvailable {
 		return errors.New("cannot set firebase-key-file, support for Firebase is not available (nofirebase)")
 	} else if webPushPublicKey != "" && (webPushPrivateKey == "" || (webPushFile == "" && databaseURL == "") || webPushEmailAddress == "" || baseURL == "") {
@@ -551,7 +554,7 @@ func execServe(c *cli.Context) error {
 	conf.CertFile = certFile
 	conf.FirebaseKeyFile = firebaseKeyFile
 	conf.FirebaseLimit = firebaseLimit
-	conf.FirebaseTokenDelivery = firebaseTokenDelivery
+	conf.FirebaseDefaultDelivery = firebaseDefaultDelivery
 	conf.CacheFile = cacheFile
 	conf.CacheDuration = cacheDuration
 	conf.CacheStartupQueries = cacheStartupQueries

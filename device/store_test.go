@@ -228,11 +228,9 @@ func TestStoreRemoveDeletesTopics(t *testing.T) {
 		require.Nil(t, err)
 		defer conn.Close()
 		idA := register(t, store, newTestDevice("tokenA", "alerts"))
-		idB := register(t, store, newTestDevice("tokenB", "alerts"))
 		register(t, store, newTestDevice("tokenC", "alerts"))
 		idD := register(t, store, newTestDevice("tokenD", "news"))
 		require.Nil(t, store.Remove(idA))
-		require.Nil(t, store.RemoveWithToken(idB, "tokenB"))
 		moved := newTestDevice("tokenC", "news") // D now has C's token: C's row goes
 		moved.ID = idD
 		register(t, store, moved)
@@ -253,26 +251,6 @@ func TestStoreRemove(t *testing.T) {
 		count, err := store.Count()
 		require.Nil(t, err)
 		require.Equal(t, 1, count)
-	})
-}
-
-func TestStoreRemoveWithToken(t *testing.T) {
-	forEachBackend(t, func(t *testing.T, store *device.Store) {
-		id := register(t, store, newTestDevice("token1", "alerts"))
-
-		// The device got a new token since the send: the row stays
-		d := newTestDevice("token2", "alerts")
-		d.ID = id
-		register(t, store, d)
-		require.Nil(t, store.RemoveWithToken(id, "token1"))
-		require.Equal(t, []string{"token2"}, targetTokens(t, store, "alerts"))
-
-		// The token is still the device's: the row goes
-		require.Nil(t, store.RemoveWithToken(id, "token2"))
-		require.Empty(t, targetTokens(t, store, "alerts"))
-		count, err := store.Count()
-		require.Nil(t, err)
-		require.Equal(t, 0, count)
 	})
 }
 

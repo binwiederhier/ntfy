@@ -22,21 +22,19 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceIDByID       string
-	selectDeviceIDByFCMToken string
-	selectDeviceCount        string
-	selectTargetsForTopic    string
-	insertDevice             string
-	updateDevice             string
-	deleteDevice             string
-	deleteDeviceWithToken    string
-	deleteDeviceByFCMToken   string
-	insertDeviceTopic        string
-	deleteDeviceTopicAll     string
+	selectDeviceIDByID             string
+	selectDeviceIDByFCMToken       string
+	selectDeviceCount              string
+	selectTargetsForTopic          string
+	insertDevice                   string
+	updateDevice                   string
+	deleteDevice                   string
+	deleteOtherDevicesWithFCMToken string
+	insertDeviceTopic              string
+	deleteDeviceTopicAll           string
 	// Topic rows are deleted explicitly, not by ON DELETE CASCADE: SQLite enforces foreign keys only on
 	// connections that enabled them, which is not every pooled connection
-	deleteDeviceTopicByFCMToken string
-	deleteDeviceTopicWithToken  string
+	deleteOtherDeviceTopicsWithFCMToken string
 }
 
 // Register creates or updates a device and replaces its topics. It returns the device's ID and the delivery
@@ -57,9 +55,9 @@ func (s *Store) Register(d *Device) (id string, requestedDelivery string, err er
 			}
 		} else {
 			// The token is unique: if another row holds it (the device's token moved), that row goes
-			if _, err := tx.Exec(s.queries.deleteDeviceTopicByFCMToken, d.FCMToken, id); err != nil {
+			if _, err := tx.Exec(s.queries.deleteOtherDeviceTopicsWithFCMToken, d.FCMToken, id); err != nil {
 				return err
-			} else if _, err := tx.Exec(s.queries.deleteDeviceByFCMToken, d.FCMToken, id); err != nil {
+			} else if _, err := tx.Exec(s.queries.deleteOtherDevicesWithFCMToken, d.FCMToken, id); err != nil {
 				return err
 			}
 			if err := tx.QueryRow(s.queries.updateDevice, d.FCMToken, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, now, id).Scan(&requestedDelivery); err != nil {
@@ -98,18 +96,6 @@ func (s *Store) Remove(id string) error {
 			return err
 		}
 		_, err := tx.Exec(s.queries.deleteDevice, id)
-		return err
-	})
-}
-
-// RemoveWithToken deletes the device with the given ID and its topics, but only if it still has the given
-// token: a dead token must not delete a device that registered a new one since the send
-func (s *Store) RemoveWithToken(id, fcmToken string) error {
-	return db.ExecTx(s.db, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(s.queries.deleteDeviceTopicWithToken, id, fcmToken); err != nil {
-			return err
-		}
-		_, err := tx.Exec(s.queries.deleteDeviceWithToken, id, fcmToken)
 		return err
 	})
 }

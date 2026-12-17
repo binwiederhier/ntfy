@@ -38,7 +38,7 @@ type sendJob struct {
 }
 
 // deleteGuard stops deleting rows when too many sends fail permanently: that is a bug or an
-// outage, not a fleet of dead tokens. A row deleted by mistake comes back with the app's next refresh.
+// outage, not a fleet of dead FIDs. A row deleted by mistake comes back with the app's next refresh.
 type deleteGuard struct {
 	windowStart time.Time
 	sends       int
@@ -103,7 +103,7 @@ func (f *Fanout) Send(m *model.Message) {
 		if !f.allowed(m, target, users) {
 			continue
 		}
-		fbm, err := toTokenMessage(m, target, f.baseURL)
+		fbm, err := toDeviceMessage(m, target, f.baseURL)
 		if err != nil {
 			log.Tag(tag).With(m).Err(err).Warn("Unable to build Firebase message")
 			return
@@ -118,7 +118,7 @@ func (f *Fanout) Send(m *model.Message) {
 		if f.enqueue(job) {
 			queued++
 		} else {
-			metrics.FirebaseTokenSends.WithLabelValues(target.Platform, ResultDropped).Inc()
+			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultDropped).Inc()
 		}
 	}
 	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(targets))
@@ -146,7 +146,7 @@ func (f *Fanout) Close() {
 	select {
 	case <-done:
 	case <-time.After(fanoutDrainTimeout):
-		log.Tag(tag).Warn("Firebase token sends did not drain within %v, dropping the rest", fanoutDrainTimeout)
+		log.Tag(tag).Warn("Firebase device sends did not drain within %v, dropping the rest", fanoutDrainTimeout)
 	}
 }
 
@@ -201,13 +201,13 @@ func (f *Fanout) runWorker(queue chan *sendJob) {
 func (f *Fanout) process(job *sendJob) {
 	platform := job.target.Platform
 	if time.Since(job.queued) > fanoutJobTTL {
-		metrics.FirebaseTokenSends.WithLabelValues(platform, ResultExpired).Inc()
+		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultExpired).Inc()
 		return
 	} else if f.skipped(job.target.DeviceID, time.Now()) {
-		metrics.FirebaseTokenSends.WithLabelValues(platform, ResultSkipped).Inc()
+		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultSkipped).Inc()
 		return
 	} else if !f.waitUnpaused() {
-		metrics.FirebaseTokenSends.WithLabelValues(platform, ResultSkipped).Inc()
+		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultSkipped).Inc()
 		return
 	}
 	result, err := f.sender.Send(job.message)
@@ -228,11 +228,11 @@ func (f *Fanout) waitUnpaused() bool {
 	}
 }
 
-// handleResult counts the result and acts on it: deletes dead tokens, and pauses everyone (project 429)
+// handleResult counts the result and acts on it: deletes dead FIDs, and pauses everyone (project 429)
 // or only this device (device 429)
 func (f *Fanout) handleResult(job *sendJob, result string, err error, now time.Time) {
-	metrics.FirebaseTokenSends.WithLabelValues(job.target.Platform, result).Inc()
-	permanent := result == ResultUnregistered || result == ResultInvalidToken
+	metrics.FirebaseDeviceSends.WithLabelValues(job.target.Platform, result).Inc()
+	permanent := result == ResultUnregistered || result == ResultInvalidFID
 	f.mu.Lock()
 	f.guard.Record(permanent, now)
 	deleteAllowed := f.guard.DeleteAllowed(now)
@@ -252,15 +252,15 @@ func (f *Fanout) handleResult(job *sendJob, result string, err error, now time.T
 	}
 	switch {
 	case permanent && deleteAllowed:
-		if err := f.devices.RemoveWithToken(job.target.DeviceID, job.target.FCMToken); err != nil {
-			ev.Err(err).Warn("Unable to remove device with dead token")
+		if err := f.devices.RemoveWithFID(job.target.DeviceID, job.target.FID); err != nil {
+			ev.Err(err).Warn("Unable to remove device with dead FID")
 		} else {
-			ev.Debug("Removed device with dead token (%s)", result)
+			ev.Debug("Removed device with dead FID (%s)", result)
 		}
 	case permanent:
-		ev.Error("Not removing device with dead token (%s): too many permanent failures, check Firebase", result)
+		ev.Error("Not removing device with dead FID (%s): too many permanent failures, check Firebase", result)
 	case result == ResultQuotaExceeded:
-		ev.Warn("Firebase quota exceeded, pausing token sends")
+		ev.Warn("Firebase quota exceeded, pausing device sends")
 	case result != ResultOK && result != ResultDeviceQuotaExceeded:
 		ev.Warn("Unable to send to device (%s)", result)
 	}

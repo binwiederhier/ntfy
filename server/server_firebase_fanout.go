@@ -8,8 +8,8 @@ import (
 	"heckel.io/ntfy/v2/user"
 )
 
-// createFirebaseFanout returns the token fanout whenever there is a device registry (which needs Firebase),
-// or nil. It does not depend on the default delivery: a device whose app reports "token" gets token sends
+// createFirebaseFanout returns the device fanout whenever there is a device registry (which needs Firebase),
+// or nil. It does not depend on the default delivery: a device whose app reports "device" gets device sends
 // whatever the server wants for it.
 func createFirebaseFanout(conf *Config, devices *device.Store, userManager *user.Manager) (*firebase.Fanout, error) {
 	if devices == nil {

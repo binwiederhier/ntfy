@@ -12,19 +12,20 @@ import (
 )
 
 const (
-	fcmErrorRegistrationToken = "registration token"
+	fcmErrorRegistrationToken = "registration token" // FCM's wording for a bad target; unverified for FIDs, so both are matched
+	fcmErrorInstallationID    = "installation id"
 	fcmErrorDevice            = "device"
 )
 
-// Sender sends a message to one device token and classifies the result (Result*).
+// Sender sends a message to one device (by FID) and classifies the result (Result*).
 // In tests, this is a fake.
 type Sender interface {
 	Send(m *messaging.Message) (string, error)
 }
 
-// tokenSender is a Sender that talks to Firebase, with its own client, so that the
-// topic path's 429s and retries never affect token sends
-type tokenSender struct {
+// deviceSender is a Sender that talks to Firebase, with its own client, so that the
+// topic path's 429s and retries never affect device sends
+type deviceSender struct {
 	client *messaging.Client
 }
 
@@ -38,13 +39,13 @@ func NewSender(credentialsFile string) (Sender, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tokenSender{
+	return &deviceSender{
 		client: client,
 	}, nil
 }
 
 // Send sends the message and classifies the result, see Result*
-func (c *tokenSender) Send(m *messaging.Message) (string, error) {
+func (c *deviceSender) Send(m *messaging.Message) (string, error) {
 	_, err := c.client.Send(context.Background(), m)
 	return classifyError(err), err
 }
@@ -57,8 +58,8 @@ func classifyError(err error) string {
 		return ResultOK
 	case messaging.IsUnregistered(err):
 		return ResultUnregistered
-	case messaging.IsInvalidArgument(err) && strings.Contains(strings.ToLower(err.Error()), fcmErrorRegistrationToken):
-		return ResultInvalidToken
+	case messaging.IsInvalidArgument(err) && namesTarget(err):
+		return ResultInvalidFID
 	case messaging.IsInvalidArgument(err):
 		return ResultInvalidArgument
 	case messaging.IsSenderIDMismatch(err):
@@ -76,4 +77,10 @@ func classifyError(err error) string {
 	default:
 		return ResultOther
 	}
+}
+
+// namesTarget returns whether an INVALID_ARGUMENT error is about the FID, not our payload
+func namesTarget(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, fcmErrorRegistrationToken) || strings.Contains(msg, fcmErrorInstallationID)
 }

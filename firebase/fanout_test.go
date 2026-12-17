@@ -21,7 +21,7 @@ import (
 )
 
 // testSender records the messages it is given, and answers with the result configured for
-// the message's token (ResultOK by default)
+// the message's FID (ResultOK by default)
 type testSender struct {
 	results  map[string]string
 	block    chan struct{} // If set, every send waits for it to be closed
@@ -43,27 +43,27 @@ func (s *testSender) Send(m *messaging.Message) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, m)
-	if result, ok := s.results[m.Token]; ok {
+	if result, ok := s.results[m.Fid]; ok {
 		return result, errors.New(result)
 	}
 	return ResultOK, nil
 }
 
-func (s *testSender) SetResult(token, result string) {
+func (s *testSender) SetResult(fid, result string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.results[token] = result
+	s.results[fid] = result
 }
 
-func (s *testSender) Tokens() []string {
+func (s *testSender) FIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tokens := make([]string, 0, len(s.messages))
+	fids := make([]string, 0, len(s.messages))
 	for _, m := range s.messages {
-		tokens = append(tokens, m.Token)
+		fids = append(fids, m.Fid)
 	}
-	sort.Strings(tokens)
-	return tokens
+	sort.Strings(fids)
+	return fids
 }
 
 func (s *testSender) Messages() []*messaging.Message {
@@ -72,19 +72,19 @@ func (s *testSender) Messages() []*messaging.Message {
 	return append(make([]*messaging.Message, 0), s.messages...)
 }
 
-func TestFanout_DeadTokens(t *testing.T) {
+func TestFanout_DeadFIDs(t *testing.T) {
 	sender := newTestSender()
 	store := newTestStore(t)
-	f := NewFanout(sender, store, nil, testTokenBaseURL)
+	f := NewFanout(sender, store, nil, testBaseURL)
 	t.Cleanup(f.Close)
-	unavailableBefore := testutil.ToFloat64(metrics.FirebaseTokenSends.WithLabelValues(device.PlatformIOS, ResultUnavailable))
+	unavailableBefore := testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable))
 	registerTestDevice(t, store, "unregistered", device.PlatformAndroid, "mytopic")
-	registerTestDevice(t, store, "invalid-token", device.PlatformAndroid, "mytopic")
+	registerTestDevice(t, store, "invalid-fid", device.PlatformAndroid, "mytopic")
 	registerTestDevice(t, store, "invalid-argument", device.PlatformAndroid, "mytopic")
 	registerTestDevice(t, store, "unavailable", device.PlatformIOS, "mytopic")
 	sender.SetResult("unregistered", ResultUnregistered)
-	sender.SetResult("invalid-token", ResultInvalidToken)
-	sender.SetResult("invalid-argument", ResultInvalidArgument) // Our bug, not the token's
+	sender.SetResult("invalid-fid", ResultInvalidFID)
+	sender.SetResult("invalid-argument", ResultInvalidArgument) // Our bug, not the FID's
 	sender.SetResult("unavailable", ResultUnavailable)
 
 	f.Send(model.NewDefaultMessage("mytopic", "hi"))
@@ -94,13 +94,13 @@ func TestFanout_DeadTokens(t *testing.T) {
 	})
 	targets, err := store.TargetsForTopic("mytopic")
 	require.Nil(t, err)
-	tokens := make([]string, 0)
+	fids := make([]string, 0)
 	for _, target := range targets {
-		tokens = append(tokens, target.FCMToken)
+		fids = append(fids, target.FID)
 	}
-	sort.Strings(tokens)
-	require.Equal(t, []string{"invalid-argument", "unavailable"}, tokens)
-	require.Equal(t, unavailableBefore+1, testutil.ToFloat64(metrics.FirebaseTokenSends.WithLabelValues(device.PlatformIOS, ResultUnavailable)))
+	sort.Strings(fids)
+	require.Equal(t, []string{"invalid-argument", "unavailable"}, fids)
+	require.Equal(t, unavailableBefore+1, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable)))
 }
 
 func TestFanout_FleetGuard(t *testing.T) {
@@ -111,13 +111,13 @@ func TestFanout_FleetGuard(t *testing.T) {
 	}
 	require.True(t, guard.DeleteAllowed(now))
 	for i := 0; i < guardMinSends; i++ {
-		guard.Record(true, now) // Half of the sends fail permanently: a bug or an outage, not dead tokens
+		guard.Record(true, now) // Half of the sends fail permanently: a bug or an outage, not dead FIDs
 	}
 	require.False(t, guard.DeleteAllowed(now))
 	require.False(t, guard.DeleteAllowed(now.Add(guardWindow))) // The next window remembers it
 	require.True(t, guard.DeleteAllowed(now.Add(2*guardWindow)))
 
-	// Few sends: a single dead token is not a fleet problem
+	// Few sends: a single dead FID is not a fleet problem
 	guard = &deleteGuard{}
 	guard.Record(true, now)
 	require.True(t, guard.DeleteAllowed(now))
@@ -144,7 +144,7 @@ func TestFanout_ProjectQuotaPauses(t *testing.T) {
 	require.Less(t, f.pausedUntilTime().Sub(now), 2*fanoutPauseMin) // Reset by a success
 }
 
-func TestFanout_DeviceQuotaSkipsToken(t *testing.T) {
+func TestFanout_DeviceQuotaSkipsDevice(t *testing.T) {
 	sender := newTestSender()
 	f := newTestFanout(t, sender)
 	now := time.Now()
@@ -161,10 +161,10 @@ func TestFanout_ExpiredJobDropped(t *testing.T) {
 	f.enqueue(newTestJob("old", time.Now().Add(-fanoutJobTTL-time.Second)))
 	f.enqueue(newTestJob("new", time.Now()))
 	waitFor(t, func() bool {
-		return len(sender.Tokens()) == 1
+		return len(sender.FIDs()) == 1
 	})
 	time.Sleep(100 * time.Millisecond)
-	require.Equal(t, []string{"new"}, sender.Tokens())
+	require.Equal(t, []string{"new"}, sender.FIDs())
 }
 
 func TestFanout_QueueFullDrops(t *testing.T) {
@@ -185,11 +185,11 @@ func TestFanout_QueueFullDrops(t *testing.T) {
 func TestFanout_CloseDrainsQueue(t *testing.T) {
 	sender := newTestSender()
 	f := newTestFanout(t, sender)
-	for _, token := range []string{"a", "b", "c"} {
-		f.enqueue(newTestJob(token, time.Now()))
+	for _, fid := range []string{"a", "b", "c"} {
+		f.enqueue(newTestJob(fid, time.Now()))
 	}
 	f.Close()
-	require.Equal(t, []string{"a", "b", "c"}, sender.Tokens())
+	require.Equal(t, []string{"a", "b", "c"}, sender.FIDs())
 	require.False(t, f.enqueue(newTestJob("d", time.Now()))) // Closed
 	f.Close()                                                // Idempotent
 }
@@ -205,22 +205,22 @@ func TestFanout_WorkerIndexStable(t *testing.T) {
 	require.Greater(t, len(seen), fanoutWorkers/2)
 }
 
-// newTestServerWithFanout returns a server with a device registry and token delivery, sending to a fake
+// newTestServerWithFanout returns a server with a device registry and device delivery, sending to a fake
 func newTestFanout(t *testing.T, sender *testSender) *Fanout {
-	f := NewFanout(sender, nil, nil, testTokenBaseURL)
+	f := NewFanout(sender, nil, nil, testBaseURL)
 	t.Cleanup(f.Close)
 	return f
 }
 
-func newTestJob(token string, queued time.Time) *sendJob {
+func newTestJob(fid string, queued time.Time) *sendJob {
 	return &sendJob{
 		target: &device.Target{
-			DeviceID: "d_" + token,
-			FCMToken: token,
+			DeviceID: "d_" + fid,
+			FID:      fid,
 			Platform: device.PlatformAndroid,
 		},
 		message: &messaging.Message{
-			Token: token,
+			Fid: fid,
 		},
 		queued: queued,
 	}
@@ -238,12 +238,12 @@ func newTestStore(t *testing.T) *device.Store {
 	return device.NewSQLiteStore(d)
 }
 
-func registerTestDevice(t *testing.T, store *device.Store, token, platform string, topics ...string) {
+func registerTestDevice(t *testing.T, store *device.Store, fid, platform string, topics ...string) {
 	_, _, err := store.Create(&device.Device{
-		FCMToken:          token,
+		FID:               fid,
 		Platform:          platform,
-		RequestedDelivery: device.DeliveryToken,
-		Delivery:          device.DeliveryToken,
+		RequestedDelivery: device.DeliveryDevice,
+		Delivery:          device.DeliveryDevice,
 		Topics:            topics,
 	})
 	require.Nil(t, err)

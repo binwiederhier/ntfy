@@ -16,16 +16,16 @@ import (
 )
 
 const (
-	testTokenBaseURL = "https://ntfy.sh"
+	testBaseURL = "https://ntfy.sh"
 )
 
-func TestToTokenMessage_Android(t *testing.T) {
+func TestToDeviceMessage_Android(t *testing.T) {
 	m := model.NewDefaultMessage("_phil", "Front door opened")
 	m.Title = "Door"
 	m.Priority = 4
-	fbm, err := toTokenMessage(m, newTestTarget(device.PlatformAndroid), testTokenBaseURL)
+	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformAndroid), testBaseURL)
 	require.Nil(t, err)
-	require.Equal(t, "token1", fbm.Token)
+	require.Equal(t, "fid1", fbm.Fid)
 	require.Equal(t, "", fbm.Topic)
 	require.Nil(t, fbm.APNS)
 	require.Equal(t, &messaging.AndroidConfig{
@@ -37,14 +37,14 @@ func TestToTokenMessage_Android(t *testing.T) {
 	require.Equal(t, "4", fbm.Data["priority"])
 }
 
-func TestToTokenMessage_IOS(t *testing.T) {
+func TestToDeviceMessage_IOS(t *testing.T) {
 	m := model.NewDefaultMessage("backups-alerts", "/var at 98%")
 	m.Title = "Disk full"
 	m.Priority = 5
 	m.SequenceID = "seq1"
-	fbm, err := toTokenMessage(m, newTestTarget(device.PlatformIOS), testTokenBaseURL)
+	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
 	require.Nil(t, err)
-	require.Equal(t, "token1", fbm.Token)
+	require.Equal(t, "fid1", fbm.Fid)
 	require.Nil(t, fbm.Android)
 	require.Nil(t, fbm.Data)
 	require.Equal(t, map[string]string{
@@ -59,7 +59,7 @@ func TestToTokenMessage_IOS(t *testing.T) {
 	}, aps.Alert)
 	require.True(t, aps.MutableContent)
 	require.Equal(t, "default", aps.Sound)
-	require.Equal(t, fmt.Sprintf("%x", sha256.Sum256([]byte(testTokenBaseURL+"/backups-alerts"))), aps.ThreadID)
+	require.Equal(t, fmt.Sprintf("%x", sha256.Sum256([]byte(testBaseURL+"/backups-alerts"))), aps.ThreadID)
 	require.Equal(t, "time-sensitive", aps.CustomData["interruption-level"])
 	require.Equal(t, 1.0, aps.CustomData["relevance-score"])
 
@@ -72,7 +72,7 @@ func TestToTokenMessage_IOS(t *testing.T) {
 	require.NotContains(t, custom, "message")
 }
 
-func TestToTokenMessage_IOSPresentation(t *testing.T) {
+func TestToDeviceMessage_IOSPresentation(t *testing.T) {
 	for _, tc := range []struct {
 		priority  int
 		level     string
@@ -88,7 +88,7 @@ func TestToTokenMessage_IOSPresentation(t *testing.T) {
 	} {
 		m := model.NewDefaultMessage("mytopic", "hi")
 		m.Priority = tc.priority
-		fbm, err := toTokenMessage(m, newTestTarget(device.PlatformIOS), testTokenBaseURL)
+		fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
 		require.Nil(t, err)
 		aps := fbm.APNS.Payload.Aps
 		name := fmt.Sprintf("priority %d", tc.priority)
@@ -99,9 +99,9 @@ func TestToTokenMessage_IOSPresentation(t *testing.T) {
 	}
 }
 
-func TestToTokenMessage_IOSTruncated(t *testing.T) {
+func TestToDeviceMessage_IOSTruncated(t *testing.T) {
 	m := model.NewDefaultMessage("mytopic", strings.Repeat("x", 5000))
-	fbm, err := toTokenMessage(m, newTestTarget(device.PlatformIOS), testTokenBaseURL)
+	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
 	require.Nil(t, err)
 	b, err := json.Marshal(fbm)
 	require.Nil(t, err)
@@ -110,9 +110,9 @@ func TestToTokenMessage_IOSTruncated(t *testing.T) {
 	require.Greater(t, len(fbm.APNS.Payload.Aps.Alert.Body), 3000)
 }
 
-func TestToTokenMessage_AndroidTruncated(t *testing.T) {
+func TestToDeviceMessage_AndroidTruncated(t *testing.T) {
 	m := model.NewDefaultMessage("mytopic", strings.Repeat("x", 5000))
-	fbm, err := toTokenMessage(m, newTestTarget(device.PlatformAndroid), testTokenBaseURL)
+	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformAndroid), testBaseURL)
 	require.Nil(t, err)
 	b, err := json.Marshal(fbm)
 	require.Nil(t, err)
@@ -120,14 +120,14 @@ func TestToTokenMessage_AndroidTruncated(t *testing.T) {
 	require.Equal(t, "1", fbm.Data["truncated"])
 }
 
-func TestToTokenMessage_Delete(t *testing.T) {
+func TestToDeviceMessage_Delete(t *testing.T) {
 	m := model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1")
-	fbm, err := toTokenMessage(m, newTestTarget(device.PlatformAndroid), testTokenBaseURL)
+	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformAndroid), testBaseURL)
 	require.Nil(t, err)
 	require.Equal(t, "message_delete", fbm.Data["event"])
 	require.Equal(t, "seq1", fbm.Data["sequence_id"])
 
-	fbm, err = toTokenMessage(m, newTestTarget(device.PlatformIOS), testTokenBaseURL)
+	fbm, err = toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
 	require.Nil(t, err)
 	require.Equal(t, "background", fbm.APNS.Headers["apns-push-type"])
 	require.True(t, fbm.APNS.Payload.Aps.ContentAvailable)
@@ -136,11 +136,11 @@ func TestToTokenMessage_Delete(t *testing.T) {
 	require.Equal(t, "seq1", fbm.APNS.Payload.CustomData["sequence_id"])
 }
 
-func TestToTokenMessage_PollRequest(t *testing.T) {
+func TestToDeviceMessage_PollRequest(t *testing.T) {
 	// A poll request forwarded from a self-hosted server: the topic is already sha256(topic URL)
 	topic := fmt.Sprintf("%x", sha256.Sum256([]byte("https://ntfy.example.com/mytopic")))
 	m := model.NewPollRequestMessage(topic, "poll1")
-	fbm, err := toTokenMessage(m, newTestTarget(device.PlatformIOS), testTokenBaseURL)
+	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
 	require.Nil(t, err)
 	require.Equal(t, topic, fbm.APNS.Payload.Aps.ThreadID)
 	require.Equal(t, "New message", fbm.APNS.Payload.Aps.Alert.Body)
@@ -148,8 +148,8 @@ func TestToTokenMessage_PollRequest(t *testing.T) {
 	require.Equal(t, "poll1", fbm.APNS.Payload.CustomData["poll_id"])
 }
 
-func TestToTokenMessage_IgnoresOtherEvents(t *testing.T) {
-	fbm, err := toTokenMessage(model.NewKeepaliveMessage("mytopic"), newTestTarget(device.PlatformIOS), testTokenBaseURL)
+func TestToDeviceMessage_IgnoresOtherEvents(t *testing.T) {
+	fbm, err := toDeviceMessage(model.NewKeepaliveMessage("mytopic"), newTestTarget(device.PlatformIOS), testBaseURL)
 	require.Nil(t, err)
 	require.Nil(t, fbm)
 }
@@ -214,7 +214,7 @@ func TestTruncateMessage_NotTooLong(t *testing.T) {
 func newTestTarget(platform string) *device.Target {
 	return &device.Target{
 		DeviceID: "d_abcdefghijklmnopqrstuvwx",
-		FCMToken: "token1",
+		FID:      "fid1",
 		Platform: platform,
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"heckel.io/ntfy/v2/model"
 )
 
-// APNs header values and presentation of token sends to iOS, see the plan's "iOS presentation" table
+// APNs header values and presentation of device sends to iOS, see the plan's "iOS presentation" table
 const (
 	apnsHeaderPushType      = "apns-push-type"
 	apnsHeaderPriority      = "apns-priority"
@@ -106,7 +106,7 @@ func ActionData(m *model.Message) map[string]string {
 }
 
 // APNSCollapseID returns the collapse ID of a message's iOS alert: the sequence ID, so an update replaces the
-// notification it updates, else the message ID. Topic and token sends use the same, so a copy of a message
+// notification it updates, else the message ID. Topic and device sends use the same, so a copy of a message
 // that arrives both ways (while a device switches) replaces the first.
 func APNSCollapseID(m *model.Message) string {
 	if m.SequenceID != "" {
@@ -158,14 +158,14 @@ func APNSBackgroundConfig(data map[string]string) *messaging.APNSConfig {
 	}
 }
 
-// toTokenMessage converts a message to a Firebase message for one registered device. Unlike
+// toDeviceMessage converts a message to a Firebase message for one registered device. Unlike
 // the topic payload, it always carries the full content: the fanout checked the device user's read
-// access, and a token reaches only that one device. It returns nil for events devices don't get.
+// access, and an FID reaches only that one device. It returns nil for events devices don't get.
 //
 // Android gets the data only (as on topics). iOS gets only the APNs part, with title and message once,
 // in aps.alert, and the presentation by priority (and the topic's minimum priority), since that is what
 // iOS shows if the Notification Service Extension fails.
-func toTokenMessage(m *model.Message, t *device.Target, baseURL string) (*messaging.Message, error) {
+func toDeviceMessage(m *model.Message, t *device.Target, baseURL string) (*messaging.Message, error) {
 	var data map[string]string
 	switch m.Event {
 	case model.MessageEvent:
@@ -181,7 +181,7 @@ func toTokenMessage(m *model.Message, t *device.Target, baseURL string) (*messag
 		return nil, nil
 	}
 	if t.Platform == device.PlatformIOS {
-		return toIOSTokenMessage(m, t, data, baseURL), nil
+		return toIOSDeviceMessage(m, t, data, baseURL), nil
 	}
 	var androidConfig *messaging.AndroidConfig
 	if m.Priority >= firebaseHighPriority {
@@ -190,19 +190,19 @@ func toTokenMessage(m *model.Message, t *device.Target, baseURL string) (*messag
 		}
 	}
 	return TruncateMessage(&messaging.Message{
-		Token:   t.FCMToken,
+		Fid:     t.FID,
 		Data:    data,
 		Android: androidConfig,
 	}), nil
 }
 
-// toIOSTokenMessage builds the APNs-only message for an iOS device: a background push for message
+// toIOSDeviceMessage builds the APNs-only message for an iOS device: a background push for message
 // updates, an alert for everything else
-func toIOSTokenMessage(m *model.Message, t *device.Target, data map[string]string, baseURL string) *messaging.Message {
+func toIOSDeviceMessage(m *model.Message, t *device.Target, data map[string]string, baseURL string) *messaging.Message {
 	if m.Event == model.MessageDeleteEvent || m.Event == model.MessageClearEvent {
 		return &messaging.Message{
-			Token: t.FCMToken,
-			APNS:  APNSBackgroundConfig(data),
+			Fid:  t.FID,
+			APNS: APNSBackgroundConfig(data),
 		}
 	}
 	customData := make(map[string]any)
@@ -222,7 +222,7 @@ func toIOSTokenMessage(m *model.Message, t *device.Target, data map[string]strin
 		body = newMessageBody
 	}
 	return maybeTruncateAPNSMessage(&messaging.Message{
-		Token: t.FCMToken,
+		Fid: t.FID,
 		APNS: &messaging.APNSConfig{
 			Headers: map[string]string{
 				apnsHeaderPushType:   apnsPushTypeAlert,

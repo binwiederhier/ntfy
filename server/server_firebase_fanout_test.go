@@ -16,31 +16,31 @@ import (
 	"heckel.io/ntfy/v2/util"
 )
 
-// testFirebaseTokenSender records the token sends; the firebase package tests the results
-type testFirebaseTokenSender struct {
+// testFirebaseDeviceSender records the device sends; the firebase package tests the results
+type testFirebaseDeviceSender struct {
 	messages []*messaging.Message
 	mu       sync.Mutex
 }
 
-func (s *testFirebaseTokenSender) Send(m *messaging.Message) (string, error) {
+func (s *testFirebaseDeviceSender) Send(m *messaging.Message) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, m)
 	return firebase.ResultOK, nil
 }
 
-func (s *testFirebaseTokenSender) Tokens() []string {
+func (s *testFirebaseDeviceSender) FIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tokens := make([]string, 0, len(s.messages))
+	fids := make([]string, 0, len(s.messages))
 	for _, m := range s.messages {
-		tokens = append(tokens, m.Token)
+		fids = append(fids, m.Fid)
 	}
-	sort.Strings(tokens)
-	return tokens
+	sort.Strings(fids)
+	return fids
 }
 
-func (s *testFirebaseTokenSender) Messages() []*messaging.Message {
+func (s *testFirebaseDeviceSender) Messages() []*messaging.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append(make([]*messaging.Message, 0), s.messages...)
@@ -57,18 +57,18 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 		phil, err := s.userManager.User("phil")
 		require.Nil(t, err)
 
-		registerTestDevice(t, s, "ios-anon", "", device.DeliveryToken, "public", "_phil")
-		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryToken, "_phil")
+		registerTestDevice(t, s, "ios-anon", "", device.DeliveryDevice, "public", "_phil")
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "_phil")
 		registerTestDevice(t, s, "ios-topic", "", device.DeliveryTopic, "public") // Still on FCM topics
 
-		// Public topic: only devices that left their FCM topics get token sends
+		// Public topic: only devices that left their FCM topics get device sends
 		rr := request(t, s, "PUT", "/public", "hi everyone", nil)
 		require.Equal(t, 200, rr.Code)
 		waitFor(t, func() bool {
-			return len(sender.Tokens()) == 1
+			return len(sender.FIDs()) == 1
 		})
 		time.Sleep(100 * time.Millisecond)
-		require.Equal(t, []string{"ios-anon"}, sender.Tokens())
+		require.Equal(t, []string{"ios-anon"}, sender.FIDs())
 
 		// Protected topic: only the device of a user who can read it, with the full content
 		rr = request(t, s, "PUT", "/_phil", "door opened", map[string]string{
@@ -76,12 +76,12 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 		})
 		require.Equal(t, 200, rr.Code)
 		waitFor(t, func() bool {
-			return len(sender.Tokens()) == 2
+			return len(sender.FIDs()) == 2
 		})
-		require.Equal(t, []string{"ios-anon", "ios-phil"}, sender.Tokens())
+		require.Equal(t, []string{"ios-anon", "ios-phil"}, sender.FIDs())
 		var ios *messaging.Message
 		for _, m := range sender.Messages() {
-			if m.Token == "ios-phil" {
+			if m.Fid == "ios-phil" {
 				ios = m
 			}
 		}
@@ -89,10 +89,10 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 	})
 }
 
-func TestFirebaseFanout_NoFirebaseNoTokenSend(t *testing.T) {
+func TestFirebaseFanout_NoFirebaseNoDeviceSend(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, sender := newTestServerWithFanout(t, newTestConfigWithAuthFile(t, databaseURL))
-		registerTestDevice(t, s, "ios1", "", device.DeliveryToken, "mytopic")
+		registerTestDevice(t, s, "ios1", "", device.DeliveryDevice, "mytopic")
 		rr := request(t, s, "PUT", "/mytopic", "not to firebase", map[string]string{
 			"Firebase": "no",
 		})
@@ -109,18 +109,18 @@ func TestFirebaseFanout_NoFirebaseNoTokenSend(t *testing.T) {
 	})
 }
 
-// newTestServerWithFanout returns a server with a device registry and token delivery, sending to a fake
-func newTestServerWithFanout(t *testing.T, conf *Config) (*Server, *testFirebaseTokenSender) {
+// newTestServerWithFanout returns a server with a device registry and device delivery, sending to a fake
+func newTestServerWithFanout(t *testing.T, conf *Config) (*Server, *testFirebaseDeviceSender) {
 	s := newTestServerWithDevices(t, conf)
-	sender := &testFirebaseTokenSender{}
+	sender := &testFirebaseDeviceSender{}
 	s.firebaseFanout = firebase.NewFanout(sender, s.devices, s.userManager, conf.BaseURL)
 	t.Cleanup(s.firebaseFanout.Close)
 	return s, sender
 }
 
-func registerTestDevice(t *testing.T, s *Server, token, userID, delivery string, topics ...string) {
+func registerTestDevice(t *testing.T, s *Server, fid, userID, delivery string, topics ...string) {
 	_, _, err := s.devices.Create(&device.Device{
-		FCMToken:          token,
+		FID:               fid,
 		Platform:          device.PlatformIOS,
 		UserID:            userID,
 		RequestedDelivery: delivery,

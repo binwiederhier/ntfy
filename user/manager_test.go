@@ -2017,6 +2017,41 @@ func TestStoreUserByID(t *testing.T) {
 	})
 }
 
+func TestStoreUsersByIDs(t *testing.T) {
+	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleAdmin, false))
+		require.Nil(t, manager.AddUser("ben", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddTier(&Tier{Code: "pro", Name: "Pro"}))
+		require.Nil(t, manager.ChangeTier("ben", "pro"))
+		phil, err := manager.User("phil")
+		require.Nil(t, err)
+		ben, err := manager.User("ben")
+		require.Nil(t, err)
+
+		// Duplicates and unknown IDs are fine; unknown IDs are just missing from the result
+		users, err := manager.UsersByIDs([]string{phil.ID, ben.ID, ben.ID, "u_doesnotexist"})
+		require.Nil(t, err)
+		require.Len(t, users, 2)
+		require.Equal(t, "phil", users[phil.ID].Name)
+		require.Equal(t, RoleAdmin, users[phil.ID].Role)
+		require.Equal(t, phil.SyncTopic, users[phil.ID].SyncTopic)
+		require.Equal(t, "ben", users[ben.ID].Name)
+		require.Equal(t, "pro", users[ben.ID].Tier.Code)
+		require.False(t, users[ben.ID].Deleted)
+
+		// Soft-deleted users are returned, flagged as deleted
+		require.Nil(t, manager.MarkUserRemoved(ben))
+		users, err = manager.UsersByIDs([]string{ben.ID})
+		require.Nil(t, err)
+		require.True(t, users[ben.ID].Deleted)
+
+		// No IDs, no users
+		users, err = manager.UsersByIDs([]string{})
+		require.Nil(t, err)
+		require.Empty(t, users)
+	})
+}
+
 func TestStoreUserByToken(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
 		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
@@ -3932,6 +3967,56 @@ func checkMigrated10To11(t *testing.T, a *Manager, selectVersionQuery string) {
 	var userID, ip string
 	require.Nil(t, a.db.QueryRow(`SELECT rate_visitor_user_id, rate_visitor_ip FROM topic WHERE topic = 'upAAAAAAAAAAAA' AND updated_at >= 1793380805`).Scan(&userID, &ip))
 	require.Equal(t, []string{"u_1", "1.2.3.4"}, []string{userID, ip})
+}
+
+func TestMigrationFrom11To12SQLite(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "user.db")
+	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	testMigrationFrom11To12(t, a, `UPDATE schemaVersion SET version = 11 WHERE id = 1`)
+	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	checkMigrated11To12(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom11To12Postgres(t *testing.T) {
+	schemaDSN := dbtest.CreateTestPostgresSchema(t)
+	open := func() *Manager {
+		host, err := pg.Open(schemaDSN)
+		require.Nil(t, err)
+		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
+		require.Nil(t, err)
+		t.Cleanup(func() { a.Close() })
+		return a
+	}
+	testMigrationFrom11To12(t, open(), `UPDATE schema_version SET version = 11 WHERE store = 'user'`)
+	checkMigrated11To12(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+}
+
+// testMigrationFrom11To12 turns the manager's database back into a version 11 one, and closes it
+func testMigrationFrom11To12(t *testing.T, a *Manager, setVersionQuery string) {
+	t.Helper()
+	_, err := a.db.Exec(`DROP TABLE IF EXISTS device_topic`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(`DROP TABLE IF EXISTS device`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(setVersionQuery)
+	require.Nil(t, err)
+	require.Nil(t, a.Close())
+}
+
+// checkMigrated11To12 checks that the migration created the device tables
+func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
+	t.Helper()
+	var version int
+	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
+	require.Equal(t, latestSchemaVersion, version)
+	_, err := a.db.Exec(`INSERT INTO device (id, fcm_token, platform, version, last_ip, requested_delivery, delivery, created_at, updated_at) VALUES ('d_1', 'token1', 'ios', '1.9.0', '1.2.3.0', 'topic', 'topic', 1793380800, 1793380800)`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(`INSERT INTO device_topic (device_id, topic) VALUES ('d_1', 'alerts')`)
+	require.Nil(t, err)
+	var token string
+	require.Nil(t, a.db.QueryRow(`SELECT d.fcm_token FROM device_topic t JOIN device d ON d.id = t.device_id WHERE t.topic = 'alerts'`).Scan(&token))
+	require.Equal(t, "token1", token)
 }
 
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it

@@ -21,6 +21,9 @@ func (s *Server) execManager() {
 		s.pruneAndNotifyWebPushSubscriptions()
 	}
 
+	// Device count, for the registry limit
+	s.countDevices()
+
 	// Message count
 	messagesCached, err := s.messageCache.MessagesCount()
 	if err != nil {

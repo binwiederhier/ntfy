@@ -439,8 +439,38 @@ const (
 	`
 )
 
+// The device tables are the registry for token-based Firebase delivery (see package device, which reads and writes them)
+const (
+	sqliteCreateDeviceTablesQuery = `
+		CREATE TABLE IF NOT EXISTS device (
+			id TEXT PRIMARY KEY,
+			fcm_token TEXT NOT NULL,
+			platform TEXT NOT NULL,
+			version TEXT NOT NULL,
+			user_id TEXT NOT NULL DEFAULT '',
+			last_ip TEXT NOT NULL,
+			requested_delivery TEXT NOT NULL,
+			delivery TEXT NOT NULL,
+			created_at INT NOT NULL,
+			updated_at INT NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_device_fcm_token ON device (fcm_token);
+		CREATE INDEX IF NOT EXISTS idx_device_user_id ON device (user_id);
+		CREATE TABLE IF NOT EXISTS device_topic (
+			device_id TEXT NOT NULL,
+			topic TEXT NOT NULL,
+			PRIMARY KEY (device_id, topic),
+			FOREIGN KEY (device_id) REFERENCES device (id) ON DELETE CASCADE
+		);
+		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+	`
+
+	// 11 -> 12: The device tables
+	sqliteMigrate11To12UpdateQueries = sqliteCreateDeviceTablesQuery
+)
+
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.

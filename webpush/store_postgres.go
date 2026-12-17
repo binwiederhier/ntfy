@@ -25,13 +25,15 @@ const (
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (endpoint)
 		DO UPDATE SET key_auth = excluded.key_auth, key_p256dh = excluded.key_p256dh, user_id = excluded.user_id, subscriber_ip = excluded.subscriber_ip, updated_at = excluded.updated_at, warned_at = excluded.warned_at
+		WHERE webpush_subscription.key_auth = excluded.key_auth OR (webpush_subscription.user_id <> '' AND webpush_subscription.user_id = excluded.user_id)
 		RETURNING id
 	`
-	postgresUpdateSubscriptionWarningSentQuery = `UPDATE webpush_subscription SET warned_at = $1 WHERE id = $2`
-	postgresUpdateSubscriptionUpdatedAtQuery   = `UPDATE webpush_subscription SET updated_at = $1 WHERE endpoint = $2`
-	postgresDeleteSubscriptionByEndpointQuery  = `DELETE FROM webpush_subscription WHERE endpoint = $1`
-	postgresDeleteSubscriptionByUserIDQuery    = `DELETE FROM webpush_subscription WHERE user_id = $1`
-	postgresDeleteSubscriptionByAgeQuery       = `DELETE FROM webpush_subscription WHERE updated_at <= $1`
+	postgresUpdateSubscriptionWarningSentQuery        = `UPDATE webpush_subscription SET warned_at = $1 WHERE id = $2`
+	postgresUpdateSubscriptionUpdatedAtQuery          = `UPDATE webpush_subscription SET updated_at = $1 WHERE endpoint = $2`
+	postgresDeleteSubscriptionByEndpointQuery         = `DELETE FROM webpush_subscription WHERE endpoint = $1`
+	postgresDeleteSubscriptionByEndpointAndOwnerQuery = `DELETE FROM webpush_subscription WHERE endpoint = $1 AND (key_auth = $2 OR (user_id <> '' AND user_id = $3))`
+	postgresDeleteSubscriptionByUserIDQuery           = `DELETE FROM webpush_subscription WHERE user_id = $1`
+	postgresDeleteSubscriptionByAgeQuery              = `DELETE FROM webpush_subscription WHERE updated_at <= $1`
 
 	postgresInsertSubscriptionTopicQuery                    = `INSERT INTO webpush_subscription_topic (subscription_id, topic) VALUES ($1, $2)`
 	postgresDeleteSubscriptionTopicAllQuery                 = `DELETE FROM webpush_subscription_topic WHERE subscription_id = $1`
@@ -79,6 +81,7 @@ func NewPostgresStore(d *db.DB) (*Store, error) {
 			updateSubscriptionWarningSent:              postgresUpdateSubscriptionWarningSentQuery,
 			updateSubscriptionUpdatedAt:                postgresUpdateSubscriptionUpdatedAtQuery,
 			deleteSubscriptionByEndpoint:               postgresDeleteSubscriptionByEndpointQuery,
+			deleteSubscriptionByEndpointAndOwner:       postgresDeleteSubscriptionByEndpointAndOwnerQuery,
 			deleteSubscriptionByUserID:                 postgresDeleteSubscriptionByUserIDQuery,
 			deleteSubscriptionByAge:                    postgresDeleteSubscriptionByAgeQuery,
 			insertSubscriptionTopic:                    postgresInsertSubscriptionTopicQuery,

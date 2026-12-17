@@ -10,12 +10,15 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
+	"heckel.io/ntfy/v2/util"
 	vis "heckel.io/ntfy/v2/visitor" // Aliased: the server has its own visitor type
 	wpush "heckel.io/ntfy/v2/webpush"
 )
@@ -40,26 +43,48 @@ const (
 // swap in a client with a shorter timeout
 var webPushHTTPClient = &http.Client{
 	Timeout: webPushRequestTimeout,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse // Push services do not redirect, and a redirect could lead outside the allow-list
+	},
 }
 
-// webPushAllowedEndpointsRegexes is the host-level allow-list of web push services ntfy
-// will deliver to. Each regex anchors the scheme and matches the stable service host,
-// followed by the authority/path boundary "/". Instance-specific labels (e.g. the
-// "wns2-<region>" prefix on Windows Notification Service hosts) are wildcarded with
-// a single-label pattern ([^/]+) that cannot span into the path.
-// See GHSA-w9hq-5jg7-q4j7 for why wildcarding the entire host is insufficient.
-var webPushAllowedEndpointsRegexes = []*regexp.Regexp{
-	regexp.MustCompile(`^https://fcm\.googleapis\.com/`),
-	regexp.MustCompile(`^https://jmt17\.google\.com/`),
-	regexp.MustCompile(`^https://updates\.push\.services\.mozilla\.com/`),
-	regexp.MustCompile(`^https://[^/]+\.mozaws\.net/`),
-	regexp.MustCompile(`^https://web\.push\.apple\.com/`),
-	regexp.MustCompile(`^https://[^/]+\.notify\.windows\.com/`),
-}
+// webPushSendAllowed checks endpoints again at send time, so subscriptions stored before the allow-list
+// was tightened get no requests; a var so tests can deliver to local push services
+var webPushSendAllowed = webPushEndpointAllowed
+
+// Host-level allow-list of web push services ntfy will deliver to. Hosts are compared against
+// the parsed URL's hostname (the host Go actually dials), never against the raw string, so '?',
+// '#' or '@' cannot end the authority early. Suffixes cover instance-specific labels (e.g. the
+// "wns2-<region>" prefix on Windows Notification Service hosts). See GHSA-w9hq-5jg7-q4j7 for why
+// wildcarding the entire host is insufficient.
+var (
+	webPushAllowedEndpointHosts = []string{
+		"fcm.googleapis.com",
+		"jmt17.google.com",
+		"updates.push.services.mozilla.com",
+		"web.push.apple.com",
+	}
+	webPushAllowedEndpointHostSuffixes = []string{
+		".mozaws.net",
+		".notify.windows.com",
+	}
+
+	// webPushEndpointHostRegex allows ASCII DNS labels only (no empty labels or trailing dot). Non-ASCII
+	// is rejected before lowercasing, since e.g. U+0130 lowercases to "i" but is dialed as punycode.
+	webPushEndpointHostRegex = regexp.MustCompile(`^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*$`)
+)
 
 func webPushEndpointAllowed(endpoint string) bool {
-	for _, re := range webPushAllowedEndpointsRegexes {
-		if re.MatchString(endpoint) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || !webPushEndpointHostRegex.MatchString(u.Hostname()) {
+		return false
+	}
+	hostname := strings.ToLower(u.Hostname())
+	if slices.Contains(webPushAllowedEndpointHosts, hostname) {
+		return true
+	}
+	for _, suffix := range webPushAllowedEndpointHostSuffixes {
+		if strings.HasSuffix(hostname, suffix) {
 			return true
 		}
 	}
@@ -90,18 +115,23 @@ func (s *Server) handleWebPushUpdate(w http.ResponseWriter, r *http.Request, v *
 	}
 	// Store the masked IP, so the per-subscriber cap covers a whole prefix like all other limits
 	subscriberIP := vis.Mask(v.IP(), v.env.limitsConfig)
-	if err := s.webPush.UpsertSubscription(req.Endpoint, req.Auth, req.P256dh, v.MaybeUserID(), subscriberIP, req.Topics); err != nil {
+	if err := s.webPush.UpsertSubscription(req.Endpoint, req.Auth, req.P256dh, v.MaybeUserID(), subscriberIP, req.Topics); errors.Is(err, wpush.ErrWebPushSubscriptionNotOwned) {
+		logvr(v, r).Tag(tagWebPush).Debug("Web push subscription for endpoint belongs to another browser or user")
+		return errHTTPForbidden
+	} else if err != nil {
 		return err
 	}
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-func (s *Server) handleWebPushDelete(w http.ResponseWriter, r *http.Request, _ *visitor) error {
+func (s *Server) handleWebPushDelete(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	req, err := readJSONWithLimit[apiWebPushUpdateSubscriptionRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil || req.Endpoint == "" {
 		return errHTTPBadRequestWebPushSubscriptionInvalid
 	}
-	if err := s.webPush.RemoveSubscriptionsByEndpoint(req.Endpoint); err != nil {
+	// Only the browser (auth key) or the owning user may delete; the endpoint URL alone is not a secret.
+	// A non-matching request succeeds without deleting anything, so it reveals nothing.
+	if err := s.webPush.RemoveSubscription(req.Endpoint, req.Auth, v.MaybeUserID()); err != nil {
 		return err
 	}
 	return s.writeJSON(w, newSuccessResponse())
@@ -119,11 +149,48 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
 		return
 	}
+	authorized := s.webPushAuthorizations(v, m, subscriptions)
 	for _, subscription := range subscriptions {
+		if authorized != nil && !authorized[subscription.UserID] {
+			log.Tag(tagWebPush).With(v, m, subscription).Debug("Not authorized to read topic, skipping web push subscription")
+			continue
+		}
 		if err := s.sendWebPushNotification(subscription, payload, v, m); err != nil {
 			log.Tag(tagWebPush).Err(err).With(v, m, subscription).Warn("Unable to publish web push message")
 		}
 	}
+}
+
+// webPushAuthorizations re-checks read access at send time, since access may have been revoked (ACL reset,
+// reservation, user deleted) after the subscription was registered. It returns read access by user ID ("" is
+// anonymous), looking up all users in one query, or nil if auth is disabled. Denied subscriptions are skipped,
+// not deleted, so they recover by themselves if access is granted again.
+func (s *Server) webPushAuthorizations(v *visitor, m *model.Message, subscriptions []*wpush.Subscription) map[string]bool {
+	if s.userManager == nil {
+		return nil
+	}
+
+	// Look up all users in one query
+	userIDs := make([]string, 0)
+	for _, subscription := range subscriptions {
+		if subscription.UserID != "" {
+			userIDs = append(userIDs, subscription.UserID)
+		}
+	}
+	users, err := s.userManager.UsersByIDs(util.Dedup(userIDs))
+	if err != nil {
+		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to look up web push subscription users, skipping their subscriptions")
+		users = make(map[string]*user.User)
+	}
+
+	// Check read access once per user; unknown or deleted users (or a failed lookup) are never treated as anonymous
+	authorized := map[string]bool{
+		"": s.userManager.Authorize(nil, m.Topic, user.PermissionRead) == nil,
+	}
+	for userID, u := range users {
+		authorized[userID] = !u.Deleted && s.userManager.Authorize(u, m.Topic, user.PermissionRead) == nil
+	}
+	return authorized
 }
 
 func (s *Server) pruneAndNotifyWebPushSubscriptions() {
@@ -170,6 +237,13 @@ func (s *Server) pruneAndNotifyWebPushSubscriptionsInternal() error {
 
 func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte, contexters ...log.Contexter) error {
 	log.Tag(tagWebPush).With(sub).With(contexters...).Debug("Sending web push message")
+	if !webPushSendAllowed(sub.Endpoint) {
+		log.Tag(tagWebPush).With(sub).With(contexters...).Debug("Web push endpoint not allowed, removing endpoint")
+		if err := s.webPush.RemoveSubscriptionsByEndpoint(sub.Endpoint); err != nil {
+			return err
+		}
+		return errHTTPBadRequestWebPushEndpointUnknown
+	}
 	payload := &webpush.Subscription{
 		Endpoint: sub.Endpoint,
 		Keys: webpush.Keys{

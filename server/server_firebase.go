@@ -225,6 +225,7 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 			"event":       m.Event,
 			"topic":       m.Topic,
 			"sequence_id": m.SequenceID,
+			"priority":    fmt.Sprintf("%d", m.Priority),
 		}
 		apnsConfig = createAPNSBackgroundConfig(data)
 	case model.MessageEvent:

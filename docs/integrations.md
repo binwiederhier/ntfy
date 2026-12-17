@@ -219,6 +219,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [pingaling](https://www.threeluckystars.com/pingaling) - iPhone and iPad app that watches headscale, Tailscale and NetBird networks and websites; with pingaling Pro it forwards alerts to an ntfy topic and takes ntfy-style Title/Priority posts (commercial, Swift)
 - [Hostim](https://hostim.dev/docs/templates/ntfy/) - One-click ntfy server on Hostim, with users and messages in PostgreSQL, an admin user made at start and anonymous access denied
 - [Nightshift Lite](https://github.com/UtkuBuba/nightshift-lite) - Cosmos and EVM node monitor with ntfy alerts, built for recurring problems on the author’s own nodes
+- [Nodecode](https://nodecode.ai/agent) - Open-source coding agent with an [ntfy-approval cell](https://nodecode.ai/cells/ntfy-approval) that pauses risky shell commands and pushes Approve once / Approve for session / Deny action buttons via ntfy with reply-topic polling and fail-closed timeouts (Common Lisp, MIT)
 
 ## Blog + forum posts
 

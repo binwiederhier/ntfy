@@ -85,16 +85,31 @@ const SingleSubscriptionList = (props) => {
   if (notifications.length === 0) {
     return <NoNotifications subscription={subscription} />;
   }
-  return <NotificationList id={subscription.id} notifications={notifications} messageBar />;
+  return <NotificationList key={subscription.id} id={subscription.id} notifications={notifications} messageBar />;
 };
 
 const NotificationList = (props) => {
   const { t } = useTranslation();
   const pageSize = 20;
   const { notifications } = props;
+  const { notificationSearch: query } = useOutletContext();
   const [snackOpen, setSnackOpen] = useState(false);
   const [maxCount, setMaxCount] = useState(pageSize);
-  const count = Math.min(notifications.length, maxCount);
+  const search = query.trim().toLowerCase();
+  const filteredNotifications = useMemo(
+    () =>
+      search
+        ? notifications.filter((notification) =>
+            [notification.title ?? "", notification.message ?? "", ...(notification.tags ?? [])].some((text) =>
+              text.toLowerCase().includes(search),
+            ),
+          )
+        : notifications,
+    [notifications, search],
+  );
+  const count = Math.min(filteredNotifications.length, maxCount);
+
+  useEffect(() => setMaxCount(pageSize), [query]);
 
   useEffect(
     () => () => {
@@ -108,36 +123,46 @@ const NotificationList = (props) => {
   );
 
   return (
-    <InfiniteScroll
-      dataLength={count}
-      next={() => setMaxCount((prev) => prev + pageSize)}
-      hasMore={count < notifications.length}
-      loader={<>Loading ...</>}
-      scrollThreshold={0.7}
-      scrollableTarget="main"
-    >
-      <Container
-        maxWidth="md"
-        role="list"
-        aria-label={t("notifications_list")}
-        sx={{
-          marginTop: 3,
-          marginBottom: props.messageBar ? "100px" : 3, // Hack to avoid hiding notifications behind the message bar
-        }}
+    <>
+      {filteredNotifications.length === 0 && (
+        <Container maxWidth="md" sx={{ marginTop: 3 }}>
+          <Typography role="status" color="text.secondary">
+            {t("notifications_search_no_results")}
+          </Typography>
+        </Container>
+      )}
+      <InfiniteScroll
+        key={search}
+        dataLength={count}
+        next={() => setMaxCount((prev) => prev + pageSize)}
+        hasMore={count < filteredNotifications.length}
+        loader={<>Loading ...</>}
+        scrollThreshold={0.7}
+        scrollableTarget="main"
       >
-        <Stack spacing={3}>
-          {notifications.slice(0, count).map((notification) => (
-            <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
-          ))}
-          <Snackbar
-            open={snackOpen}
-            autoHideDuration={3000}
-            onClose={() => setSnackOpen(false)}
-            message={t("notifications_copied_to_clipboard")}
-          />
-        </Stack>
-      </Container>
-    </InfiniteScroll>
+        <Container
+          maxWidth="md"
+          role="list"
+          aria-label={t("notifications_list")}
+          sx={{
+            marginTop: 3,
+            marginBottom: props.messageBar ? "100px" : 3, // Hack to avoid hiding notifications behind the message bar
+          }}
+        >
+          <Stack spacing={3}>
+            {filteredNotifications.slice(0, count).map((notification) => (
+              <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
+            ))}
+            <Snackbar
+              open={snackOpen}
+              autoHideDuration={3000}
+              onClose={() => setSnackOpen(false)}
+              message={t("notifications_copied_to_clipboard")}
+            />
+          </Stack>
+        </Container>
+      </InfiniteScroll>
+    </>
   );
 };
 

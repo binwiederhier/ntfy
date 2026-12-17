@@ -50,6 +50,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Spooky Particles](https://spookyparticles.com/docs/check-ins) - Monitoring for Vercel apps and scheduled jobs: failed deploys, down sites and missed cron runs
 - [Oh Dear](https://ohdear.app/docs/notifications/ntfy) - Website monitoring: uptime, certificates, broken links, cron jobs and DNS
 - [FastHook](https://www.fasthook.io/apps/ntfy/integrations) - Workflow automation for publishing ntfy notifications and triggering workflows from incoming ntfy messages
+- [RealUptime](https://realuptime.io/kb/send-alerts-to-ntfy) - Uptime and server monitoring with status pages; sends monitor down and recovery alerts, and error alerts, to an ntfy topic
 
 ## Integration via HTTP/SMTP/etc.
 

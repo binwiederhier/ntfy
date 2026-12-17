@@ -63,15 +63,19 @@ func reloadLogLevel(inputSource altsrc.InputSourceContext) error {
 	if err != nil {
 		return err
 	}
-	log.ResetLevelOverrides()
+	// A config file without log-level must not reset a level that came from the command
+	// line or NTFY_LOG_LEVEL; keep the running level in that case.
 	if err := applyLogLevelOverrides(overrides); err != nil {
 		return err
 	}
-	log.SetLevel(log.ToLevel(newLevelStr))
+	if newLevelStr != "" {
+		log.SetLevel(log.ToLevel(newLevelStr))
+	}
+	level := log.CurrentLevel()
 	if len(overrides) > 0 {
-		log.Info("Log level is %v, %d override(s) in place", newLevelStr, len(overrides))
+		log.Info("Log level is %v, %d override(s) in place", level, len(overrides))
 	} else {
-		log.Info("Log level is %v", newLevelStr)
+		log.Info("Log level is %v", level)
 	}
 	return nil
 }

@@ -127,32 +127,57 @@ func TestFanout_ProjectQuotaPauses(t *testing.T) {
 	f := newTestFanout(t, newTestSender())
 	now := time.Now()
 	f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, now)
-	until := f.pausedUntilTime()
-	require.GreaterOrEqual(t, until.Sub(now), fanoutPauseMin)
-	require.Less(t, until.Sub(now), 2*fanoutPauseMin)
+	require.Equal(t, now.Add(fanoutPause), f.pausedUntilTime())
 
-	f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, now)
-	require.GreaterOrEqual(t, f.pausedUntilTime().Sub(now), 2*fanoutPauseMin) // Doubled
-
-	for i := 0; i < 10; i++ {
-		f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, now)
-	}
-	require.Less(t, f.pausedUntilTime().Sub(now), fanoutPauseMax+fanoutPauseMax/4) // Capped, plus jitter
-
-	f.handleResult(newTestJob("t1", now), ResultOK, nil, now)
-	f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, now)
-	require.Less(t, f.pausedUntilTime().Sub(now), 2*fanoutPauseMin) // Reset by a success
+	later := now.Add(time.Second)
+	f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, later)
+	require.Equal(t, later.Add(fanoutPause), f.pausedUntilTime()) // Fixed, not doubled
 }
 
-func TestFanout_DeviceQuotaSkipsDevice(t *testing.T) {
-	sender := newTestSender()
-	f := newTestFanout(t, sender)
+func TestFanout_DeviceQuotaDoesNotPause(t *testing.T) {
+	f := newTestFanout(t, newTestSender())
 	now := time.Now()
 	f.handleResult(newTestJob("t1", now), ResultDeviceQuotaExceeded, nil, now)
-	require.True(t, f.skipped("d_t1", now))
-	require.False(t, f.skipped("d_t2", now))
-	require.False(t, f.skipped("d_t1", now.Add(fanoutDeviceSkip)))
 	require.True(t, f.pausedUntilTime().IsZero()) // Other devices are not affected
+}
+
+func TestFanout_ExpiresAfterPause(t *testing.T) {
+	sender := newTestSender()
+	f := newTestFanout(t, sender)
+	f.mu.Lock()
+	f.pausedUntil = time.Now().Add(300 * time.Millisecond)
+	f.mu.Unlock()
+	f.enqueue(newTestJob("stale", time.Now().Add(-fanoutJobTTL+100*time.Millisecond))) // Expires during the pause
+	f.enqueue(newTestJob("fresh", time.Now()))
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) >= 1
+	})
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, []string{"fresh"}, sender.FIDs())
+}
+
+func TestFanout_BuildsPayloadOncePerPlatform(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	f := NewFanout(sender, store, nil, testBaseURL)
+	t.Cleanup(f.Close)
+	registerTestDevice(t, store, "ios1", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "ios2", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
+
+	f.Send(model.NewDefaultMessage("mytopic", "hi"))
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 3
+	})
+	require.Equal(t, []string{"android1", "ios1", "ios2"}, sender.FIDs())
+	var ios []*messaging.Message
+	for _, m := range sender.Messages() {
+		if m.APNS != nil {
+			ios = append(ios, m)
+		}
+	}
+	require.Len(t, ios, 2)
+	require.Same(t, ios[0].APNS, ios[1].APNS) // Built once, sent with each device's FID
 }
 
 func TestFanout_ExpiredJobDropped(t *testing.T) {

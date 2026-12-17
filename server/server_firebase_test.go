@@ -368,7 +368,7 @@ func TestFirebaseSendError_Context(t *testing.T) {
 }
 
 func TestToFirebaseMessage_APNSCollapseIDMatchesTokenPath(t *testing.T) {
-	// While a device switches between topic and token delivery it can get a message both ways; the same
+	// While a device switches between topic and device delivery it can get a message both ways; the same
 	// collapse ID makes the second alert replace the first
 	m := model.NewDefaultMessage("mytopic", "this is a message")
 	fbm, err := toFirebaseMessage(m, nil)

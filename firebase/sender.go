@@ -45,8 +45,8 @@ func NewSender(credentialsFile string) (Sender, error) {
 }
 
 // Send sends the message and classifies the result, see Result*
-func (c *deviceSender) Send(m *messaging.Message) (string, error) {
-	_, err := c.client.Send(context.Background(), m)
+func (s *deviceSender) Send(m *messaging.Message) (string, error) {
+	_, err := s.client.Send(context.Background(), m)
 	return classifyError(err), err
 }
 

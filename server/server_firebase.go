@@ -232,24 +232,18 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 		}
 		apnsConfig = createAPNSAlertConfig(m, data, collapseID)
 	}
-	var androidConfig *messaging.AndroidConfig
-	if m.Priority >= 4 {
-		androidConfig = &messaging.AndroidConfig{
-			Priority: "high",
-		}
-	}
 	return firebase.TruncateMessage(&messaging.Message{
 		Topic:   m.Topic,
 		Data:    data,
-		Android: androidConfig,
+		Android: firebase.AndroidConfig(m),
 		APNS:    apnsConfig,
 	}), nil
 }
 
 // createAPNSAlertConfig creates an APNS config for iOS notifications that show up as an alert (only relevant for iOS).
 // We must set the Alert struct ("alert"), and we need to set MutableContent ("mutable-content"), so the Notification Service
-// Extension in iOS can modify the message. The collapse ID is the token path's, so a device that switches
-// between topic and token delivery and gets a message both ways sees the second replace the first.
+// Extension in iOS can modify the message. The collapse ID is the device path's, so a device that switches
+// between topic and device delivery and gets a message both ways sees the second replace the first.
 func createAPNSAlertConfig(m *model.Message, data map[string]string, collapseID string) *messaging.APNSConfig {
 	apnsData := make(map[string]any)
 	for k, v := range data {

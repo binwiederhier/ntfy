@@ -13,7 +13,8 @@ import (
 	"heckel.io/ntfy/v2/model"
 )
 
-// APNs header values and presentation of device sends to iOS, see the plan's "iOS presentation" table
+// APNs header values and presentation of device sends to iOS, see "iOS presentation" in
+// https://github.com/binwiederhier/ntfy/issues/2251
 const (
 	apnsHeaderPushType      = "apns-push-type"
 	apnsHeaderPriority      = "apns-priority"
@@ -158,14 +159,24 @@ func APNSBackgroundConfig(data map[string]string) *messaging.APNSConfig {
 	}
 }
 
-// toDeviceMessage converts a message to a Firebase message for one registered device. Unlike
-// the topic payload, it always carries the full content: the fanout checked the device user's read
-// access, and an FID reaches only that one device. It returns nil for events devices don't get.
+// AndroidConfig returns the Android config of a message: high priority from priority 4 on, else none
+func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
+	if m.Priority < firebaseHighPriority {
+		return nil
+	}
+	return &messaging.AndroidConfig{
+		Priority: fcmAndroidPriorityHigh,
+	}
+}
+
+// toDeviceMessage converts a message to a Firebase message for the devices of a platform, without the FID
+// (see withFID); the FCM payload limit does not count the target. Unlike the topic payload, it always carries
+// the full content: the fanout checked each device user's read access, and an FID reaches only that one device.
 //
 // Android gets the data only (as on topics). iOS gets only the APNs part, with title and message once,
 // in aps.alert, and the presentation by priority (and the topic's minimum priority), since that is what
 // iOS shows if the Notification Service Extension fails.
-func toDeviceMessage(m *model.Message, t *device.Target, baseURL string) (*messaging.Message, error) {
+func toDeviceMessage(m *model.Message, platform, baseURL string) (*messaging.Message, error) {
 	var data map[string]string
 	switch m.Event {
 	case model.MessageEvent:
@@ -178,30 +189,40 @@ func toDeviceMessage(m *model.Message, t *device.Target, baseURL string) (*messa
 	case model.MessageDeleteEvent, model.MessageClearEvent:
 		data = ActionData(m)
 	default:
-		return nil, nil
+		return nil, fmt.Errorf("unexpected event %s", m.Event)
 	}
-	if t.Platform == device.PlatformIOS {
-		return toIOSDeviceMessage(m, t, data, baseURL), nil
-	}
-	var androidConfig *messaging.AndroidConfig
-	if m.Priority >= firebaseHighPriority {
-		androidConfig = &messaging.AndroidConfig{
-			Priority: fcmAndroidPriorityHigh,
-		}
+	if platform == device.PlatformIOS {
+		return toIOSDeviceMessage(m, data, baseURL), nil
 	}
 	return TruncateMessage(&messaging.Message{
-		Fid:     t.FID,
 		Data:    data,
-		Android: androidConfig,
+		Android: AndroidConfig(m),
 	}), nil
+}
+
+// isDeviceEvent returns true for the events that devices get
+func isDeviceEvent(event string) bool {
+	switch event {
+	case model.MessageEvent, model.PollRequestEvent, model.MessageDeleteEvent, model.MessageClearEvent:
+		return true
+	default:
+		return false
+	}
+}
+
+// withFID returns a copy of the message addressed to the given FID; the copies share the rest, which no
+// one changes once built
+func withFID(m *messaging.Message, fid string) *messaging.Message {
+	c := *m
+	c.Fid = fid
+	return &c
 }
 
 // toIOSDeviceMessage builds the APNs-only message for an iOS device: a background push for message
 // updates, an alert for everything else
-func toIOSDeviceMessage(m *model.Message, t *device.Target, data map[string]string, baseURL string) *messaging.Message {
+func toIOSDeviceMessage(m *model.Message, data map[string]string, baseURL string) *messaging.Message {
 	if m.Event == model.MessageDeleteEvent || m.Event == model.MessageClearEvent {
 		return &messaging.Message{
-			Fid:  t.FID,
 			APNS: APNSBackgroundConfig(data),
 		}
 	}
@@ -222,7 +243,6 @@ func toIOSDeviceMessage(m *model.Message, t *device.Target, data map[string]stri
 		body = newMessageBody
 	}
 	return maybeTruncateAPNSMessage(&messaging.Message{
-		Fid: t.FID,
 		APNS: &messaging.APNSConfig{
 			Headers: map[string]string{
 				apnsHeaderPushType:   apnsPushTypeAlert,

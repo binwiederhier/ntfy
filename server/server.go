@@ -74,7 +74,7 @@ type Server struct {
 	ban               *ban.Service   // Abuse ban-feed; nil when the feature is disabled (no ban file)
 	firebaseClient    *firebaseClient
 	devices           *device.Store    // Devices registered for per-device Firebase delivery; nil if disabled
-	firebaseFanout    *firebase.Fanout // Sends to the registered devices; nil unless token delivery is on
+	firebaseFanout    *firebase.Fanout // Sends to the registered devices; nil without a device registry
 	devicesCount      atomic.Int64     // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)

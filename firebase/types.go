@@ -25,7 +25,7 @@ const (
 	ResultOther               = "other"
 	ResultDropped             = "dropped" // Not sent: the worker's queue was full
 	ResultExpired             = "expired" // Not sent: queued for longer than fanoutJobTTL
-	ResultSkipped             = "skipped" // Not sent: the device is waiting out a 429, or the fanout closed while paused
+	ResultSkipped             = "skipped" // Not sent: the fanout closed during a project-wide pause
 )
 
 // Users looks up the user of a device and checks its access to a topic; user.Manager implements it

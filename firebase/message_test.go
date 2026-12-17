@@ -23,9 +23,9 @@ func TestToDeviceMessage_Android(t *testing.T) {
 	m := model.NewDefaultMessage("_phil", "Front door opened")
 	m.Title = "Door"
 	m.Priority = 4
-	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformAndroid), testBaseURL)
+	fbm, err := toDeviceMessage(m, device.PlatformAndroid, testBaseURL)
 	require.Nil(t, err)
-	require.Equal(t, "fid1", fbm.Fid)
+	require.Equal(t, "", fbm.Fid) // Set per device, see withFID
 	require.Equal(t, "", fbm.Topic)
 	require.Nil(t, fbm.APNS)
 	require.Equal(t, &messaging.AndroidConfig{
@@ -42,9 +42,9 @@ func TestToDeviceMessage_IOS(t *testing.T) {
 	m.Title = "Disk full"
 	m.Priority = 5
 	m.SequenceID = "seq1"
-	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
+	fbm, err := toDeviceMessage(m, device.PlatformIOS, testBaseURL)
 	require.Nil(t, err)
-	require.Equal(t, "fid1", fbm.Fid)
+	require.Equal(t, "", fbm.Fid) // Set per device, see withFID
 	require.Nil(t, fbm.Android)
 	require.Nil(t, fbm.Data)
 	require.Equal(t, map[string]string{
@@ -88,7 +88,7 @@ func TestToDeviceMessage_IOSPresentation(t *testing.T) {
 	} {
 		m := model.NewDefaultMessage("mytopic", "hi")
 		m.Priority = tc.priority
-		fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
+		fbm, err := toDeviceMessage(m, device.PlatformIOS, testBaseURL)
 		require.Nil(t, err)
 		aps := fbm.APNS.Payload.Aps
 		name := fmt.Sprintf("priority %d", tc.priority)
@@ -101,7 +101,7 @@ func TestToDeviceMessage_IOSPresentation(t *testing.T) {
 
 func TestToDeviceMessage_IOSTruncated(t *testing.T) {
 	m := model.NewDefaultMessage("mytopic", strings.Repeat("x", 5000))
-	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
+	fbm, err := toDeviceMessage(m, device.PlatformIOS, testBaseURL)
 	require.Nil(t, err)
 	b, err := json.Marshal(fbm)
 	require.Nil(t, err)
@@ -112,7 +112,7 @@ func TestToDeviceMessage_IOSTruncated(t *testing.T) {
 
 func TestToDeviceMessage_AndroidTruncated(t *testing.T) {
 	m := model.NewDefaultMessage("mytopic", strings.Repeat("x", 5000))
-	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformAndroid), testBaseURL)
+	fbm, err := toDeviceMessage(m, device.PlatformAndroid, testBaseURL)
 	require.Nil(t, err)
 	b, err := json.Marshal(fbm)
 	require.Nil(t, err)
@@ -122,12 +122,12 @@ func TestToDeviceMessage_AndroidTruncated(t *testing.T) {
 
 func TestToDeviceMessage_Delete(t *testing.T) {
 	m := model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1")
-	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformAndroid), testBaseURL)
+	fbm, err := toDeviceMessage(m, device.PlatformAndroid, testBaseURL)
 	require.Nil(t, err)
 	require.Equal(t, "message_delete", fbm.Data["event"])
 	require.Equal(t, "seq1", fbm.Data["sequence_id"])
 
-	fbm, err = toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
+	fbm, err = toDeviceMessage(m, device.PlatformIOS, testBaseURL)
 	require.Nil(t, err)
 	require.Equal(t, "background", fbm.APNS.Headers["apns-push-type"])
 	require.True(t, fbm.APNS.Payload.Aps.ContentAvailable)
@@ -140,7 +140,7 @@ func TestToDeviceMessage_PollRequest(t *testing.T) {
 	// A poll request forwarded from a self-hosted server: the topic is already sha256(topic URL)
 	topic := fmt.Sprintf("%x", sha256.Sum256([]byte("https://ntfy.example.com/mytopic")))
 	m := model.NewPollRequestMessage(topic, "poll1")
-	fbm, err := toDeviceMessage(m, newTestTarget(device.PlatformIOS), testBaseURL)
+	fbm, err := toDeviceMessage(m, device.PlatformIOS, testBaseURL)
 	require.Nil(t, err)
 	require.Equal(t, topic, fbm.APNS.Payload.Aps.ThreadID)
 	require.Equal(t, "New message", fbm.APNS.Payload.Aps.Alert.Body)
@@ -148,10 +148,10 @@ func TestToDeviceMessage_PollRequest(t *testing.T) {
 	require.Equal(t, "poll1", fbm.APNS.Payload.CustomData["poll_id"])
 }
 
-func TestToDeviceMessage_IgnoresOtherEvents(t *testing.T) {
-	fbm, err := toDeviceMessage(model.NewKeepaliveMessage("mytopic"), newTestTarget(device.PlatformIOS), testBaseURL)
-	require.Nil(t, err)
-	require.Nil(t, fbm)
+func TestToDeviceMessage_RejectsOtherEvents(t *testing.T) {
+	require.False(t, isDeviceEvent(model.KeepaliveEvent))
+	_, err := toDeviceMessage(model.NewKeepaliveMessage("mytopic"), device.PlatformIOS, testBaseURL)
+	require.NotNil(t, err)
 }
 
 func TestTruncateMessage(t *testing.T) {
@@ -209,12 +209,4 @@ func TestTruncateMessage_NotTooLong(t *testing.T) {
 	require.Equal(t, origMessageLength, notTruncatedMessageLength)
 	require.Equal(t, len(serializedOrigFCMMessage), len(serializedNotTruncatedFCMMessage))
 	require.Equal(t, "", notTruncatedFCMMessage.Data["truncated"])
-}
-
-func newTestTarget(platform string) *device.Target {
-	return &device.Target{
-		DeviceID: "d_abcdefghijklmnopqrstuvwx",
-		FID:      "fid1",
-		Platform: platform,
-	}
 }

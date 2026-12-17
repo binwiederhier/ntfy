@@ -4,7 +4,6 @@ package firebase
 
 import (
 	"hash/fnv"
-	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -21,10 +20,7 @@ const (
 	fanoutQueueLimit   = 100_000 // Across all workers
 	fanoutJobTTL       = 10 * time.Minute
 	fanoutDrainTimeout = 5 * time.Second // Within the server's stopTimeout, before the databases close
-	fanoutPauseMin     = time.Minute
-	fanoutPauseMax     = 10 * time.Minute
-	fanoutPauseJitter  = 5 // Up to 1/5 of the pause is added, so the nodes don't all resume at once
-	fanoutDeviceSkip   = time.Minute
+	fanoutPause        = time.Minute     // After a project-wide 429, all workers wait this long
 	guardWindow        = time.Minute
 	guardMinSends      = 100 // Below this many sends in a window, the guard never trips
 	guardPercent       = 5   // Permanent failures above this share of a window's sends stop deletes
@@ -58,12 +54,9 @@ type Fanout struct {
 	wg          sync.WaitGroup
 	closeChan   chan struct{}
 	closed      bool
-	closeMu     sync.RWMutex // Protects closed and the queues against sends to closed channels
-	pause       time.Duration
 	pausedUntil time.Time
-	skipUntil   map[string]time.Time // Device ID -> end of its 429 skip
 	guard       *deleteGuard
-	mu          sync.Mutex // Protects pause, pausedUntil, skipUntil and guard
+	mu          sync.Mutex // Protects closed (and so the queues against sends after close), pausedUntil and guard
 }
 
 // NewFanout creates a fanout and starts its workers; users is nil without auth
@@ -75,7 +68,6 @@ func NewFanout(sender Sender, devices *device.Store, users Users, baseURL string
 		baseURL:   baseURL,
 		queues:    make([]chan *sendJob, fanoutWorkers),
 		closeChan: make(chan struct{}),
-		skipUntil: make(map[string]time.Time),
 		guard:     &deleteGuard{},
 	}
 	for i := range f.queues {
@@ -89,6 +81,9 @@ func NewFanout(sender Sender, devices *device.Store, users Users, baseURL string
 // Send queues the message for every device registered for its topic that gets it. It reads from a
 // replica; a device that registered a moment ago may miss a message, which its first poll covers.
 func (f *Fanout) Send(m *model.Message) {
+	if !isDeviceEvent(m.Event) {
+		return
+	}
 	targets, err := f.devices.TargetsForTopic(m.Topic)
 	if err != nil {
 		log.Tag(tag).With(m).Err(err).Warn("Unable to look up devices for topic")
@@ -97,22 +92,24 @@ func (f *Fanout) Send(m *model.Message) {
 		return
 	}
 	now := time.Now()
-	users := make(map[string]*user.User) // Users of this fanout, looked up once each
+	users := make(map[string]*user.User)            // Users of this fanout, looked up once each
+	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
 	for _, target := range targets {
 		if !f.allowed(m, target, users) {
 			continue
 		}
-		fbm, err := toDeviceMessage(m, target, f.baseURL)
-		if err != nil {
-			log.Tag(tag).With(m).Err(err).Warn("Unable to build Firebase message")
-			return
-		} else if fbm == nil {
-			return // Not an event that devices get
+		fbm, ok := messages[target.Platform]
+		if !ok {
+			if fbm, err = toDeviceMessage(m, target.Platform, f.baseURL); err != nil {
+				log.Tag(tag).With(m).Err(err).Warn("Unable to build Firebase message")
+				return
+			}
+			messages[target.Platform] = fbm
 		}
 		job := &sendJob{
 			target:  target,
-			message: fbm,
+			message: withFID(fbm, target.FID),
 			queued:  now,
 		}
 		if f.enqueue(job) {
@@ -127,9 +124,9 @@ func (f *Fanout) Send(m *model.Message) {
 // Close stops accepting sends and gives the queued ones up to fanoutDrainTimeout to go out; what
 // is left is recovered by the apps' polls. It is idempotent.
 func (f *Fanout) Close() {
-	f.closeMu.Lock()
+	f.mu.Lock()
 	if f.closed {
-		f.closeMu.Unlock()
+		f.mu.Unlock()
 		return
 	}
 	f.closed = true
@@ -137,7 +134,7 @@ func (f *Fanout) Close() {
 	for _, queue := range f.queues {
 		close(queue)
 	}
-	f.closeMu.Unlock()
+	f.mu.Unlock()
 	done := make(chan struct{})
 	go func() {
 		f.wg.Wait()
@@ -177,8 +174,8 @@ func (f *Fanout) user(userID string, users map[string]*user.User) *user.User {
 
 // enqueue queues the job on its device's worker, or returns false if that queue is full or the fanout closed
 func (f *Fanout) enqueue(job *sendJob) bool {
-	f.closeMu.RLock()
-	defer f.closeMu.RUnlock()
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.closed {
 		return false
 	}
@@ -197,17 +194,14 @@ func (f *Fanout) runWorker(queue chan *sendJob) {
 	}
 }
 
-// process sends one job, unless it is too old, its device is waiting out a 429, or everyone is
+// process sends one job once a project-wide pause is over, unless it is too old by then
 func (f *Fanout) process(job *sendJob) {
 	platform := job.target.Platform
-	if time.Since(job.queued) > fanoutJobTTL {
+	if !f.waitUnpaused() {
+		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultSkipped).Inc()
+		return
+	} else if time.Since(job.queued) > fanoutJobTTL {
 		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultExpired).Inc()
-		return
-	} else if f.skipped(job.target.DeviceID, time.Now()) {
-		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultSkipped).Inc()
-		return
-	} else if !f.waitUnpaused() {
-		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultSkipped).Inc()
 		return
 	}
 	result, err := f.sender.Send(job.message)
@@ -228,22 +222,16 @@ func (f *Fanout) waitUnpaused() bool {
 	}
 }
 
-// handleResult counts the result and acts on it: deletes dead FIDs, and pauses everyone (project 429)
-// or only this device (device 429)
+// handleResult counts the result and acts on it: deletes dead FIDs, and pauses everyone on a project 429.
+// A device 429 only drops that send.
 func (f *Fanout) handleResult(job *sendJob, result string, err error, now time.Time) {
 	metrics.FirebaseDeviceSends.WithLabelValues(job.target.Platform, result).Inc()
 	permanent := result == ResultUnregistered || result == ResultInvalidFID
 	f.mu.Lock()
 	f.guard.Record(permanent, now)
 	deleteAllowed := f.guard.DeleteAllowed(now)
-	switch result {
-	case ResultOK:
-		f.pause = 0
-	case ResultQuotaExceeded:
-		f.pause = min(max(2*f.pause, fanoutPauseMin), fanoutPauseMax)
-		f.pausedUntil = now.Add(f.pause + rand.N(f.pause/fanoutPauseJitter))
-	case ResultDeviceQuotaExceeded:
-		f.skipUntil[job.target.DeviceID] = now.Add(fanoutDeviceSkip)
+	if result == ResultQuotaExceeded {
+		f.pausedUntil = now.Add(fanoutPause)
 	}
 	f.mu.Unlock()
 	ev := log.Tag(tag).With(job.target)
@@ -271,20 +259,6 @@ func (f *Fanout) pausedUntilTime() time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.pausedUntil
-}
-
-// skipped returns true if the device is waiting out a device-level 429
-func (f *Fanout) skipped(deviceID string, now time.Time) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	until, ok := f.skipUntil[deviceID]
-	if !ok {
-		return false
-	} else if !now.Before(until) {
-		delete(f.skipUntil, deviceID)
-		return false
-	}
-	return true
 }
 
 // workerIndex returns the worker of a device, the same one every time

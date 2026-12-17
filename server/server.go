@@ -73,7 +73,7 @@ type Server struct {
 	topicService      *tp.Service    // Cluster-wide topic state: subscriber activity and rate visitors of the UnifiedPush topics
 	ban               *ban.Service   // Abuse ban-feed; nil when the feature is disabled (no ban file)
 	firebaseClient    *firebaseClient
-	devices           *device.Store    // Devices registered for token-based Firebase delivery; nil if disabled
+	devices           *device.Store    // Devices registered for per-device Firebase delivery; nil if disabled
 	firebaseFanout    *firebase.Fanout // Sends to the registered devices; nil unless token delivery is on
 	devicesCount      atomic.Int64     // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
@@ -674,7 +674,7 @@ func (s *Server) stop() {
 		s.cluster.Close() // After the listeners, so its last round of buckets has all they used; before the databases, so it can deregister the node
 	}
 	if s.firebaseFanout != nil {
-		s.firebaseFanout.Close() // Drains the queued token sends, which may delete dead tokens, before the databases close
+		s.firebaseFanout.Close() // Drains the queued device sends, which may delete dead FIDs, before the databases close
 	}
 	s.limiter.Close()      // Writes the unflushed daily counts, before the databases close under it
 	s.topicService.Close() // Likewise, the changed topics

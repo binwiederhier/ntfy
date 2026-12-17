@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	fcmErrorRegistrationToken = "registration token" // FCM's wording for a bad target; unverified for FIDs, so both are matched
+	fcmErrorRegistrationToken = "registration token" // FCM's wording for a bad send target, to be checked against real FID responses
 	fcmErrorInstallationID    = "installation id"
 	fcmErrorDevice            = "device"
 )

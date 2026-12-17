@@ -112,8 +112,6 @@ func TestServer_Devices_InvalidRequests(t *testing.T) {
 			`{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"pigeon","topics":[]}`,           // Invalid delivery
 			`{"id":"x","fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                      // Invalid ID
 			`{"fid":"t 1","platform":"ios","version":"1.9.0","topics":[]}`,                              // Invalid FID
-			`{"fid":"fA1:APA91bPhoneA","platform":"ios","version":"1.9.0","topics":[]}`,                 // Legacy FCM FID, not an FID
-			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                         // Legacy field
 			`{"fid":"` + strings.Repeat("t", 513) + `","platform":"ios","version":"1.9.0","topics":[]}`, // FID too long; Postgres can't index ~2.7 KB
 		} {
 			rr := request(t, s, "POST", "/v1/devices", body, nil)

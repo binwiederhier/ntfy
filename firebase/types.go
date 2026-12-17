@@ -14,7 +14,7 @@ const (
 const (
 	ResultOK                  = "ok"
 	ResultUnregistered        = "unregistered"     // 404 UNREGISTERED: the app is gone
-	ResultInvalidFID          = "invalid_fid"      // 400 INVALID_ARGUMENT naming the FID (or registration token)
+	ResultInvalidFID          = "invalid_fid"      // 400 INVALID_ARGUMENT naming the send target
 	ResultInvalidArgument     = "invalid_argument" // 400 INVALID_ARGUMENT otherwise: a bug in our payload
 	ResultSenderIDMismatch    = "sender_id_mismatch"
 	ResultQuotaExceeded       = "quota_exceeded"        // Project-wide 429: everyone pauses

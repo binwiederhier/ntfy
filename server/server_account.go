@@ -215,12 +215,10 @@ func (s *Server) handleAccountDelete(w http.ResponseWriter, r *http.Request, v *
 	req, err := readJSONWithLimit[apiAccountDeleteRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil {
 		return err
-	} else if req.Password == "" {
-		return errHTTPBadRequest
 	}
 	u := v.User()
-	if _, err := s.userManager.Authenticate(u.Name, req.Password); err != nil {
-		return errHTTPBadRequestIncorrectPasswordConfirmation
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
 	}
 	if err := s.userManager.CanChangeUser(u.Name); err != nil {
 		if errors.Is(err, user.ErrProvisionedUserChange) {
@@ -254,12 +252,12 @@ func (s *Server) handleAccountPasswordChange(w http.ResponseWriter, r *http.Requ
 	req, err := readJSONWithLimit[apiAccountPasswordChangeRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil {
 		return err
-	} else if req.Password == "" || req.NewPassword == "" {
+	} else if req.NewPassword == "" {
 		return errHTTPBadRequest
 	}
 	u := v.User()
-	if _, err := s.userManager.Authenticate(u.Name, req.Password); err != nil {
-		return errHTTPBadRequestIncorrectPasswordConfirmation
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
 	}
 	logvr(v, r).Tag(tagAccount).Debug("Changing password for user %s", u.Name)
 	if err := s.userManager.ChangePassword(u.Name, req.NewPassword, false); err != nil {
@@ -687,6 +685,22 @@ func (s *Server) handleAccountPhoneNumberDelete(w http.ResponseWriter, r *http.R
 	return s.writeJSON(w, newSuccessResponse())
 }
 
+// reauthenticateCurrentPassword re-checks the caller's current password, so a leaked access token
+// alone cannot make a sensitive account change (GHSA-p5hf-29w6-882v).
+func (s *Server) reauthenticateCurrentPassword(v *visitor, u *user.User, password string) error {
+	if password == "" {
+		return errHTTPBadRequest
+	}
+	if d := v.AuthAllowed(); !d.OK {
+		return errHTTPTooManyRequestsLimitAuthFailure.WithLimitDecision(d)
+	}
+	if _, err := s.userManager.Authenticate(u.Name, password); err != nil {
+		v.AuthFailed()
+		return errHTTPBadRequestIncorrectPasswordConfirmation
+	}
+	return nil
+}
+
 // handleAccountEmailAdd starts email verification (PUT /v1/account/email): it generates a
 // magic-link token, stores a pending verification, and emails the link. The address is NOT
 // added to the verified list until the user clicks the link (handleAccountEmailVerify).
@@ -703,6 +717,10 @@ func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v
 		return errHTTPUnauthorized
 	} else if u.IsUser() && u.Tier == nil && s.config.VisitorEmailLimitBurst == 0 {
 		return errHTTPUnauthorized
+	}
+	// Checked after the tier gate, so the e-mail limit still answers first
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
 	}
 	// Reject if already verified on this account (pending re-requests are fine -- they replace)
 	emails, err := s.userManager.Emails(u.ID)
@@ -756,6 +774,9 @@ func (s *Server) handleAccountEmailDelete(w http.ResponseWriter, r *http.Request
 	} else if !emailAddressRegex.MatchString(req.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
 	}
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
+	}
 	logvr(v, r).Tag(tagAccount).Field("email", req.Email).Debug("Deleting email (verified or pending)")
 	if err := s.userManager.RemoveEmail(u.ID, req.Email); err != nil {
 		return err
@@ -776,6 +797,9 @@ func (s *Server) handleAccountEmailSetPrimary(w http.ResponseWriter, r *http.Req
 		return err
 	} else if !emailAddressRegex.MatchString(req.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
+	}
+	if err := s.reauthenticateCurrentPassword(v, u, req.Password); err != nil {
+		return err
 	}
 	logvr(v, r).Tag(tagAccount).Field("email", req.Email).Info("Setting primary email")
 	err = s.userManager.SetPrimaryEmail(u.ID, req.Email)

@@ -6,11 +6,30 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 | Component        | Version | Release date  |
 |------------------|---------|---------------|
-| ntfy server      | v2.38.3 | Nov 27, 2026  |
+| ntfy server      | v2.38.4 | Dec 8, 2026   |
 | ntfy Android app | v1.25.2 | July 23, 2026 |
 | ntfy iOS app     | v1.7.0  | May 30, 2026  |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
+
+## ntfy server v2.38.4
+Released December 8, 2026
+
+This is a security release. Web push subscriptions now stop receiving messages as soon as read access to the topic
+is revoked, and only their own browser or user can change or delete them. It also fixes header injection in e-mail
+notifications and rate limits e-mail publishers by their own IP address. Upgrading is recommended, especially if you
+enable web push or e-mail.
+
+**Security:**
+
+* E-mail notifications: fill in the email template in a single pass, so a title like `{message}` can no longer pull the message body (and any line breaks in it) into the email headers, and reject header values containing line breaks ([GHSA-7xx5-g7x3-8c3r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-7xx5-g7x3-8c3r), thanks to [@setiabudhi21](https://github.com/setiabudhi21) for reporting)
+* E-mail publishing: rate limit each sender by its own IP address instead of putting all senders into one shared visitor (0.0.0.0) when `behind-proxy` is off, so one sender can no longer use up the e-mail publishing limits of everyone else (thanks to Nikita Bakutov of [Sandboxer](https://sandboxer.ru) for reporting)
+* Web push: only the browser that created a web push subscription (proven by its secret `auth` key) or the user it belongs to can change or delete it. Before, knowing the subscription's endpoint URL was enough to delete it or to replace its keys and topics, silently stopping notifications to that browser. Web app tabs opened before the upgrade need a reload before turning off notifications works there without being logged in ([GHSA-c8r6-45rw-g75r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c8r6-45rw-g75r), thanks to [@leediay153](https://github.com/leediay153) for reporting)
+* Web push: check read access to the topic again before every web push notification, so a subscription stops receiving messages once access is revoked (ACL reset, topic reserved, account deleted). Before, it kept receiving them until it expired, up to 60 days later. Access granted again resumes delivery without re-subscribing ([GHSA-c7vj-j428-357f](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c7vj-j428-357f), [GHSA-76j2-55xc-h6qr](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-76j2-55xc-h6qr), [GHSA-xx95-qxxg-mxcp](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-xx95-qxxg-mxcp); thanks to [@xIllunight](https://github.com/xIllunight), [@haxowl](https://github.com/haxowl), [@mega-wave-inc](https://github.com/mega-wave-inc), Ugur Celik ([ucsurf](https://uc.surf)) and Dickson Wu of SEAL & CertiK for reporting)
+
+**Bug fixes + maintenance:**
+
+* Update Go and web app dependencies
 
 ## ntfy server v2.38.3
 Released November 27, 2026
@@ -2452,11 +2471,18 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy iOS app v1.8.0 (UNRELEASED)
+### ntfy iOS app v1.9.0 (UNRELEASED)
+
+This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
+which break through silent mode and Focus. Critical alerts can be turned on for all subscriptions in the settings,
+or per subscription from the topic's menu.
 
 **Features:**
 
-* Deliver priority 5 (max/urgent) notifications as critical alerts that bypass silent mode and Do Not Disturb ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Add display names for subscriptions, shown in the subscription list and as the topic title, and set via "Rename" in the topic's menu ([ntfy-ios#63](https://github.com/binwiederhier/ntfy-ios/pull/63), [ntfy-ios#50](https://github.com/binwiederhier/ntfy-ios/pull/50), [#1314](https://github.com/binwiederhier/ntfy/issues/1314), thanks to [@patricksthannon](https://github.com/patricksthannon) for reporting, and [@williamwmy](https://github.com/williamwmy) and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Deliver max priority (priority 5) notifications as critical alerts that bypass silent mode and Focus, opt-in via the new "Critical alerts for max priority" setting ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), [ntfy-ios#46](https://github.com/binwiederhier/ntfy-ios/pull/46), [#1235](https://github.com/binwiederhier/ntfy/issues/1235), thanks to [@miklos-szel](https://github.com/miklos-szel) for reporting, and [@am7590](https://github.com/am7590) for the contribution)
+* Override the critical alerts setting per subscription (use global, on or off) from the topic's menu ([ntfy-ios#66](https://github.com/binwiederhier/ntfy-ios/pull/66), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Ask for critical alert permission at first launch, together with the notification permission ([ntfy-ios#70](https://github.com/binwiederhier/ntfy-ios/pull/70), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 * Apply the attachment auto-download size setting to all attachment types, not just images ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 
 **Bug fixes + maintenance:**
@@ -2464,6 +2490,9 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Restore the native swipe-to-go-back gesture in the topic detail view ([ntfy-ios#45](https://github.com/binwiederhier/ntfy-ios/pull/45), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Fix saved attachments being left "in use" so they couldn't be deleted in the Files app ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Improve poll request subscription matching for protected topics so notifications resolve to the real message content, with better logging ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
 ### ntfy Android v1.26.0 (UNRELEASED)
 

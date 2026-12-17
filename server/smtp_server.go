@@ -9,10 +9,10 @@ import (
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"net/netip"
 	"regexp"
 	"strings"
 	"sync"
@@ -201,10 +201,10 @@ func (s *smtpSession) Data(r io.Reader) error {
 }
 
 func (s *smtpSession) publishMessage(m *model.Message) error {
-	// Extract remote address (for rate limiting)
-	remoteAddr, _, err := net.SplitHostPort(s.conn.Conn().RemoteAddr().String())
+	// Extract remote address (for rate limiting); a TCP connection always has one
+	remoteAddr, err := netip.ParseAddrPort(s.conn.Conn().RemoteAddr().String())
 	if err != nil {
-		remoteAddr = s.conn.Conn().RemoteAddr().String()
+		return err
 	}
 	// Call HTTP handler with fake HTTP request
 	url := fmt.Sprintf("%s/%s", s.backend.config.BaseURL, m.Topic)
@@ -212,9 +212,9 @@ func (s *smtpSession) publishMessage(m *model.Message) error {
 	if err != nil {
 		return err
 	}
-	req.RequestURI = "/" + m.Topic                                    // just for the logs
-	req.RemoteAddr = remoteAddr                                       // rate limiting!!
-	req.Header.Set(s.backend.config.ProxyForwardedHeader, remoteAddr) // Set X-Forwarded-For header
+	req.RequestURI = "/" + m.Topic                                                    // just for the logs
+	req.RemoteAddr = remoteAddr.String()                                              // rate limiting!! (needs ip:port, see extractIPAddress)
+	req.Header.Set(s.backend.config.ProxyForwardedHeader, remoteAddr.Addr().String()) // Set X-Forwarded-For header
 	if m.Title != "" {
 		req.Header.Set("Title", m.Title)
 	}

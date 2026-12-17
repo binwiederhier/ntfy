@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -202,7 +201,7 @@ func (a *Manager) addUserTx(tx *sql.Tx, username, hash string, role Role, provis
 	syncTopic := util.RandomStringPrefix(syncTopicPrefix, syncTopicLength)
 	now := time.Now().Unix()
 	if _, err := tx.Exec(a.queries.insertUser, userID, username, hash, string(role), syncTopic, provisioned, now); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrUserExists
 		}
 		return err
@@ -503,6 +502,31 @@ func (a *Manager) UserByStripeCustomer(customerID string) (*User, error) {
 	return a.readUser(rows)
 }
 
+// UsersByIDs returns the users with the given IDs in a single query, keyed by user ID. Unknown IDs
+// are left out. Like UserByID, it reads from the primary, so a just-deleted or demoted user is seen.
+func (a *Manager) UsersByIDs(ids []string) (map[string]*User, error) {
+	usersByID := make(map[string]*User)
+	if len(ids) == 0 {
+		return usersByID, nil
+	}
+	idsJSON, err := json.Marshal(ids) // One fixed query for any number of IDs, see the query
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.db.Query(a.queries.selectUsersByIDs, string(idsJSON))
+	if err != nil {
+		return nil, err
+	}
+	users, err := a.readUsers(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		usersByID[u.ID] = u
+	}
+	return usersByID, nil
+}
+
 // Users returns a list of users. It loads all users in a single query
 // rather than one query per user to avoid N+1 performance issues.
 func (a *Manager) Users() ([]*User, error) {
@@ -551,6 +575,9 @@ func (a *Manager) readUsers(rows *sql.Rows) ([]*User, error) {
 			return nil, err
 		}
 		users = append(users, user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return users, nil
 }
@@ -1405,7 +1432,7 @@ func (a *Manager) PhoneNumbers(userID string) ([]string, error) {
 // AddPhoneNumber adds a phone number to the user with the given user ID
 func (a *Manager) AddPhoneNumber(userID, phoneNumber string) error {
 	if _, err := a.db.Exec(a.queries.insertPhoneNumber, userID, phoneNumber); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrPhoneNumberExists
 		}
 		return err
@@ -1458,7 +1485,7 @@ func (a *Manager) Emails(userID string) (Emails, error) {
 // AddEmail adds a verified email address to the user with the given user ID
 func (a *Manager) AddEmail(userID, email string) error {
 	if _, err := a.db.Exec(a.queries.insertEmail, userID, email); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrEmailExists
 		}
 		return err
@@ -1536,7 +1563,7 @@ func (a *Manager) SetPrimaryEmail(userID, email string) error {
 		}
 		res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, email)
 		if err != nil {
-			if isUniqueConstraintError(err) {
+			if db.IsUniqueConstraintError(err) {
 				return ErrEmailPrimaryElsewhere
 			}
 			return err
@@ -1925,10 +1952,4 @@ func (a *Manager) Close() error {
 		}
 	}
 	return a.db.Close()
-}
-
-// isUniqueConstraintError checks if the error is a unique constraint violation for both SQLite and PostgreSQL
-func isUniqueConstraintError(err error) bool {
-	errStr := err.Error()
-	return strings.Contains(errStr, "UNIQUE constraint failed") || strings.Contains(errStr, "23505")
 }

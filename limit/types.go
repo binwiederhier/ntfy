@@ -16,16 +16,18 @@ type Kind uint8
 
 // The kinds of usage a key is limited on
 const (
-	KindRequests  Kind = iota // Requests of (almost) any type, including publishes
-	KindMessages              // Published messages
-	KindEmails                // Emails sent on behalf of the key
-	KindCalls                 // Phone calls made on behalf of the key
-	KindBandwidth             // Attachment and poll bytes, up and down
-	KindTopics                // Topics created in the server's in-memory topic map
-	KindAccount               // Account actions: signups and password reset requests
-	KindAuth                  // Failed authentication attempts
-	KindFirebase              // Firebase sends, paused for a while after Firebase reports the quota exceeded
-	numKinds                  // Sentinel, keep last
+	KindRequests      Kind = iota // Requests of (almost) any type, including publishes
+	KindMessages                  // Published messages
+	KindEmails                    // Emails sent on behalf of the key
+	KindCalls                     // Phone calls made on behalf of the key
+	KindBandwidth                 // Attachment and poll bytes, up and down
+	KindTopics                    // Topics created in the server's in-memory topic map
+	KindAccount                   // Account actions: signups and password reset requests
+	KindAuth                      // Failed authentication attempts
+	KindFirebase                  // Firebase sends, paused for a while after Firebase reports the quota exceeded
+	KindDevices                   // New device registrations for token-based Firebase delivery
+	KindDeviceChanges             // Registrations of an existing device, keyed by device ID
+	numKinds                      // Sentinel, keep last
 )
 
 const (
@@ -34,7 +36,7 @@ const (
 
 // kindNames are the stable names of the kinds, used in the usage table and on the wire; they
 // must never change once released
-var kindNames = [numKinds]string{"requests", "messages", "emails", "calls", "bandwidth", "topics", "account", "auth", "firebase"}
+var kindNames = [numKinds]string{"requests", "messages", "emails", "calls", "bandwidth", "topics", "account", "auth", "firebase", "devices", "device_changes"}
 
 // Rule says how much of a kind a key may use: a token bucket of Burst tokens refilling one token
 // per Refill, a Daily cap, or both. A zero Rule allows everything.

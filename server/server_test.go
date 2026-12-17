@@ -3971,6 +3971,48 @@ func TestServer_UpstreamBaseURL_DoNotForwardUnifiedPush(t *testing.T) {
 	})
 }
 
+func TestServer_UpstreamBaseURL_DoNotForwardIfDisabled(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		t.Parallel()
+		var received atomic.Int32
+		upstreamServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			received.Add(1)
+		}))
+		defer upstreamServer.Close()
+
+		c := newTestConfigWithAuthFile(t, databaseURL)
+		c.BaseURL = "http://myserver.internal"
+		c.UpstreamBaseURL = upstreamServer.URL
+		s := newTestServer(t, c)
+
+		// Messages with upstream disabled (via header, alias, query param, or JSON) must not be forwarded
+		for _, r := range []struct {
+			path    string
+			headers map[string]string
+		}{
+			{"/mytopic", map[string]string{"X-Upstream": "no"}},
+			{"/mytopic", map[string]string{"Upstream": "no"}},
+			{"/mytopic?upstream=0", nil},
+		} {
+			response := request(t, s, "PUT", r.path, `hi there`, r.headers)
+			require.Equal(t, 200, response.Code)
+		}
+		response := request(t, s, "PUT", "/", `{"topic":"mytopic","message":"hi there","upstream":"no"}`, nil)
+		require.Equal(t, 200, response.Code)
+
+		// Forwarding is done asynchronously, so wait a bit.
+		time.Sleep(500 * time.Millisecond)
+		require.Equal(t, int32(0), received.Load())
+
+		// Messages are still forwarded by default, and with an explicit "yes"
+		response = request(t, s, "PUT", "/mytopic", `hi there`, map[string]string{"X-Upstream": "yes"})
+		require.Equal(t, 200, response.Code)
+		waitFor(t, func() bool {
+			return received.Load() == 1
+		})
+	})
+}
+
 func TestServer_MessageTemplate(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		t.Parallel()

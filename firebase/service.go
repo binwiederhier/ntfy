@@ -92,11 +92,10 @@ func (f *Fanout) Send(m *model.Message) {
 		return
 	}
 	now := time.Now()
-	users := make(map[string]*user.User)            // Users of this fanout, looked up once each
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
 	for _, target := range targets {
-		if !f.allowed(m, target, users) {
+		if !f.allowed(m, target) {
 			continue
 		}
 		fbm, ok := messages[target.Platform]
@@ -149,27 +148,26 @@ func (f *Fanout) Close() {
 
 // allowed returns true if the device's user (or everyone, for anonymous devices) can read the topic,
 // checked at send time like web push, so revoked access applies within the ACL cache delay
-func (f *Fanout) allowed(m *model.Message, target *device.Target, users map[string]*user.User) bool {
+func (f *Fanout) allowed(m *model.Message, target *device.Target) bool {
 	if f.users == nil {
 		return true
 	}
-	return f.users.Authorize(f.user(target.UserID, users), m.Topic, user.PermissionRead) == nil
+	return f.users.Authorize(targetUser(target), m.Topic, user.PermissionRead) == nil
 }
 
-// user returns the device's user, or nil for anonymous devices; a user that can't be found (deleted, or a
-// database error) makes the device anonymous, which can only reduce what it gets
-func (f *Fanout) user(userID string, users map[string]*user.User) *user.User {
-	if userID == "" {
+// targetUser returns the device's user with the fields read access depends on, read along with the
+// target, or nil for anonymous devices; a deleted or unknown user makes the device anonymous, which
+// can only reduce what it gets
+func targetUser(target *device.Target) *user.User {
+	if target.UserName == "" {
 		return nil
-	} else if u, ok := users[userID]; ok {
-		return u
 	}
-	u, err := f.users.UserByID(userID)
-	if err != nil {
-		u = nil
+	return &user.User{
+		ID:        target.UserID,
+		Name:      target.UserName,
+		Role:      user.Role(target.UserRole),
+		SyncTopic: target.UserSyncTopic,
 	}
-	users[userID] = u
-	return u
 }
 
 // enqueue queues the job on its device's worker, or returns false if that queue is full or the fanout closed

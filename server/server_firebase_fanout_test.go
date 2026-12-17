@@ -89,6 +89,34 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 	})
 }
 
+func TestFirebaseFanout_DeletedUserIsAnonymous(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.AuthDefault = user.PermissionDenyAll
+		s, sender := newTestServerWithFanout(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AllowAccess("phil", "_phil", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "_phil", user.PermissionWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
+		phil, err := s.userManager.User("phil")
+		require.Nil(t, err)
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "_phil", "public")
+		require.Nil(t, s.userManager.MarkUserRemoved(phil)) // Deleted, but the row stays for a while
+
+		rr := request(t, s, "PUT", "/_phil", "door opened", nil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "PUT", "/public", "hi everyone", nil)
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) >= 1
+		})
+		time.Sleep(200 * time.Millisecond)
+		messages := sender.Messages()
+		require.Len(t, messages, 1) // Only what everyone can read
+		require.Equal(t, "hi everyone", messages[0].APNS.Payload.Aps.Alert.Body)
+	})
+}
+
 func TestFirebaseFanout_NoFirebaseNoDeviceSend(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, sender := newTestServerWithFanout(t, newTestConfigWithAuthFile(t, databaseURL))

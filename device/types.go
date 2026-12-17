@@ -37,12 +37,16 @@ type Device struct {
 	Topics            []string
 }
 
-// Target is a device registered for a topic, as read by the fanout
+// Target is a device registered for a topic, as read by the fanout. The user fields are those that read
+// access depends on; they are empty for anonymous devices, and for devices whose user is gone or deleted.
 type Target struct {
-	DeviceID string
-	FID      string
-	Platform string
-	UserID   string
+	DeviceID      string
+	FID           string
+	Platform      string
+	UserID        string
+	UserName      string
+	UserRole      string
+	UserSyncTopic string
 }
 
 // Context returns the logging context for the device; the ID and FID are secrets, so only prefixes are logged

@@ -24,19 +24,26 @@ func forEachBackend(t *testing.T, f func(t *testing.T, store *device.Store)) {
 
 // forEachBackendWithDB is forEachBackend, plus the database for checks the store can't make
 func forEachBackendWithDB(t *testing.T, f func(t *testing.T, store *device.Store, d *db.DB)) {
+	forEachBackendWithUsers(t, func(t *testing.T, store *device.Store, d *db.DB, _ *user.Manager) {
+		f(t, store, d)
+	})
+}
+
+// forEachBackendWithUsers is forEachBackendWithDB, plus the user manager that created the tables
+func forEachBackendWithUsers(t *testing.T, f func(t *testing.T, store *device.Store, d *db.DB, manager *user.Manager)) {
 	t.Run("sqlite", func(t *testing.T) {
 		d, err := user.OpenSQLite(filepath.Join(t.TempDir(), "user.db"))
 		require.Nil(t, err)
 		manager, err := user.NewSQLiteManager(d, "", &user.Config{}) // Creates the device tables
 		require.Nil(t, err)
 		t.Cleanup(func() { manager.Close() })
-		f(t, device.NewSQLiteStore(d), d)
+		f(t, device.NewSQLiteStore(d), d, manager)
 	})
 	t.Run("postgres", func(t *testing.T) {
 		d := dbtest.CreateTestPostgres(t)
-		_, err := user.NewPostgresManager(d, &user.Config{}) // Creates the device tables
+		manager, err := user.NewPostgresManager(d, &user.Config{}) // Creates the device tables
 		require.Nil(t, err)
-		f(t, device.NewPostgresStore(d), d)
+		f(t, device.NewPostgresStore(d), d, manager)
 	})
 }
 
@@ -111,6 +118,44 @@ func TestStoreCreate(t *testing.T) {
 		count, err := store.Count()
 		require.Nil(t, err)
 		require.Equal(t, 1, count)
+	})
+}
+
+func TestStoreTargetsCarryUser(t *testing.T) {
+	forEachBackendWithUsers(t, func(t *testing.T, store *device.Store, _ *db.DB, manager *user.Manager) {
+		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false))
+		phil, err := manager.User("phil")
+		require.Nil(t, err)
+		ben, err := manager.User("ben")
+		require.Nil(t, err)
+		users := map[string]string{
+			"fid-phil": phil.ID,
+			"fid-ben":  ben.ID,
+			"fid-gone": "u_doesnotexist",
+			"fid-anon": "",
+		}
+		for fid, userID := range users {
+			d := newTestDevice(fid, "news")
+			d.UserID = userID
+			register(t, store, d)
+		}
+		require.Nil(t, manager.MarkUserRemoved(ben))
+
+		targets, err := store.TargetsForTopic("news")
+		require.Nil(t, err)
+		require.Len(t, targets, 4)
+		byFID := make(map[string]*device.Target)
+		for _, target := range targets {
+			byFID[target.FID] = target
+		}
+		require.Equal(t, "phil", byFID["fid-phil"].UserName)
+		require.Equal(t, string(user.RoleAdmin), byFID["fid-phil"].UserRole)
+		require.Equal(t, phil.SyncTopic, byFID["fid-phil"].UserSyncTopic)
+		for _, fid := range []string{"fid-ben", "fid-gone", "fid-anon"} {
+			require.Equal(t, "", byFID[fid].UserName, fid) // Deleted, unknown and anonymous devices read as anonymous
+			require.Equal(t, "", byFID[fid].UserRole, fid)
+		}
 	})
 }
 

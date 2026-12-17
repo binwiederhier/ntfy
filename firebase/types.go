@@ -28,8 +28,7 @@ const (
 	ResultSkipped             = "skipped" // Not sent: the fanout closed during a project-wide pause
 )
 
-// Users looks up the user of a device and checks its access to a topic; user.Manager implements it
+// Users checks a device user's access to a topic; user.Manager implements it
 type Users interface {
-	UserByID(id string) (*user.User, error)
 	Authorize(u *user.User, topic string, perm user.Permission) error
 }

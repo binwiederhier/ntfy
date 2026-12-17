@@ -150,7 +150,7 @@ func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	targets := make([]*Target, 0)
 	for rows.Next() {
 		t := &Target{}
-		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID); err != nil {
+		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID, &t.UserName, &t.UserRole, &t.UserSyncTopic); err != nil {
 			return nil, err
 		}
 		targets = append(targets, t)

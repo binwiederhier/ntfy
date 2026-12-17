@@ -978,6 +978,12 @@ func TestServer_PollWithQueryFilters(t *testing.T) {
 			messages := toMessages(t, response.Body.String())
 			require.Equal(t, 0, len(messages), "Query failed: "+query)
 		}
+
+		response = request(t, s, "GET", "/mytopic/json?poll=1", "", map[string]string{
+			"Priority": "i",
+		})
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, 2, len(toMessages(t, response.Body.String())))
 	})
 }
 

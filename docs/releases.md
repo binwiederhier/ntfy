@@ -2471,6 +2471,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.38.5 (UNRELEASED)
+
+**Security:**
+
+* Require the current password to add, remove, or set the primary account e-mail address, so an access token alone can no longer swap the recovery address and take over an account via password reset ([GHSA-p5hf-29w6-882v](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-p5hf-29w6-882v), thanks to [@Yanchon918s](https://github.com/Yanchon918s) for reporting)
+
 ### ntfy iOS app v1.8.0 (UNRELEASED)
 
 **Features:**

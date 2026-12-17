@@ -220,6 +220,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Hostim](https://hostim.dev/docs/templates/ntfy/) - One-click ntfy server on Hostim, with users and messages in PostgreSQL, an admin user made at start and anonymous access denied
 - [Nightshift Lite](https://github.com/UtkuBuba/nightshift-lite) - Cosmos and EVM node monitor with ntfy alerts, built for recurring problems on the author’s own nodes
 - [Nodecode](https://nodecode.ai/agent) - Open-source coding agent with an [ntfy-approval cell](https://nodecode.ai/cells/ntfy-approval) that pauses risky shell commands and pushes Approve once / Approve for session / Deny action buttons via ntfy with reply-topic polling and fail-closed timeouts (Common Lisp, MIT)
+- [Herald](https://github.com/iwinties/herald) - Shows ntfy messages as cards over whatever is playing on Android TV and Google TV, with icons from tags and optional speech for priority 5 (Java)
 
 ## Blog + forum posts
 

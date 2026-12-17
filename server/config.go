@@ -149,7 +149,7 @@ type Config struct {
 	ClusterDrainDuration                 time.Duration // On shutdown, how long an active node takes to close its streams so they reconnect to other nodes; 0 disables
 	FirebaseKeyFile                      string
 	FirebaseLimit                        *FirebaseLimits // Limit Firebase messages per visitor and topic, against FCM's topic fanout limit; goes away with token-based delivery
-	FirebaseDefaultDelivery              string          // Delivery the server wants for newly registered devices: "topic" or "token" (see device.Delivery*)
+	FirebaseDefaultDelivery              string          // Delivery the server wants for newly registered devices: "topic" or "device" (see device.Delivery*)
 	CacheFile                            string
 	CacheDuration                        time.Duration
 	CacheStartupQueries                  string

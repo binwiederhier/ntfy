@@ -345,3 +345,6 @@ the revised Terms. If you do not agree to the new Terms, please stop using the S
 
 If you have any questions about these Terms, please see our [contact page](contact.md) or email us at 
 [support@mail.ntfy.sh](mailto:support@mail.ntfy.sh).
+
+The ntfy Android app is published on Google Play by Philipp C. Heckel, the sole member of ntfy LLC. ntfy LLC 
+operates the ntfy.sh service.

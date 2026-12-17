@@ -388,9 +388,13 @@
 # - upstream-base-url is the base URL of the upstream server. Should be "https://ntfy.sh".
 # - upstream-access-token is the token used to authenticate with the upstream server. This is only required
 #   if you exceed the upstream rate limits, or the upstream server requires authentication.
+# - upstream-topic-key is a random value that is mixed into the upstream topic hash. Without it, servers with the
+#   same base-url and topic share an upstream topic, and their iOS users get each other's poll requests.
+#   It is not a secret (it is visible in /v1/config). Generate one with "openssl rand -hex 16".
 #
 # upstream-base-url:
 # upstream-access-token:
+# upstream-topic-key:
 
 # Configures message-specific limits
 #

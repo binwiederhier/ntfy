@@ -112,7 +112,8 @@ sequenceDiagram
 ```
 
 `firebaseTopic` uses the plain topic name for the app's home server (`APP_BASE_URL`, `https://ntfy.sh`) and
-`sha256("<baseUrl>/<topic>")` for any other server. Topics are subscribed in `didReceiveRegistrationToken`; a failed
+`sha256("<baseUrl>/<topic>")` for any other server, or `sha256("<baseUrl>/<topic>/<key>")` if the server sets
+`upstream-topic-key` (read from its `/v1/config`, cached per base URL). Topics are subscribed in `didReceiveRegistrationToken`; a failed
 subscribe is logged.
 
 ### Message on the home (ntfy.sh) server: content is in the push

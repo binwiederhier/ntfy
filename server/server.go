@@ -1365,10 +1365,20 @@ func (s *Server) sendEmail(v *visitor, m *model.Message, email string) {
 	metrics.EmailsPublishedSuccess.Inc()
 }
 
+// upstreamTopic returns the topic on the upstream server that poll requests for the given topic are forwarded to.
+// It is the hex SHA-256 of "<base-url>/<topic>", or of "<base-url>/<topic>/<upstream-topic-key>" if a key is set.
+// Without a key, servers with the same base-url and topic share the upstream topic (see #2275). The iOS app
+// computes the same value (it reads the key from /v1/config), so the format must not change.
+func (s *Server) upstreamTopic(topic string) string {
+	topicURL := fmt.Sprintf("%s/%s", s.config.BaseURL, topic)
+	if s.config.UpstreamTopicKey != "" {
+		topicURL = fmt.Sprintf("%s/%s", topicURL, s.config.UpstreamTopicKey)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(topicURL)))
+}
+
 func (s *Server) forwardPollRequest(v *visitor, m *model.Message) {
-	topicURL := fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic)
-	topicHash := fmt.Sprintf("%x", sha256.Sum256([]byte(topicURL)))
-	forwardURL := fmt.Sprintf("%s/%s", s.config.UpstreamBaseURL, topicHash)
+	forwardURL := fmt.Sprintf("%s/%s", s.config.UpstreamBaseURL, s.upstreamTopic(m.Topic))
 	logvm(v, m).Debug("Publishing poll request to %s", forwardURL)
 	req, err := http.NewRequest("POST", forwardURL, strings.NewReader(""))
 	if err != nil {

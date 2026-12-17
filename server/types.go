@@ -434,6 +434,7 @@ type apiConfigResponse struct {
 	BillingContact      string   `json:"billing_contact"`
 	WebPushPublicKey    string   `json:"web_push_public_key"`
 	DisallowedTopics    []string `json:"disallowed_topics"`
+	UpstreamTopicKey    string   `json:"upstream_topic_key,omitempty"` // Not a secret, the iOS app needs it to compute the upstream topic
 	ConfigHash          string   `json:"config_hash"`
 }
 

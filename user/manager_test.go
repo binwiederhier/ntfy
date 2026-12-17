@@ -23,7 +23,7 @@ import (
 
 const (
 	minBcryptTimingMillis = int64(40) // Ideally should be >100ms, but this should also run on a Raspberry Pi without massive resources
-	latestSchemaVersion   = 12        // The user schema's version after all migrations; bump with every migration
+	latestSchemaVersion   = 13        // The user schema's version after all migrations; bump with every migration
 )
 
 // newManagerFunc creates a Manager with the given config. Calling it multiple
@@ -3819,10 +3819,10 @@ func TestMigrationFrom10To11SQLite(t *testing.T) {
 	checkMigratedSqliteSchema(t, filename)
 }
 
-// Version 11 could hold one address in several casings, because the primary-address index is
-// case-sensitive. The 11 -> 12 migration stores addresses lowercase, so it has to fold those rows
+// Version 12 could still hold one address in several casings, because the primary-address index is
+// case-sensitive. The 12 -> 13 migration stores addresses lowercase, so it has to fold those rows
 // together first: one row per account and address, and one account keeping the address as primary.
-func TestMigrationFrom11To12SQLite(t *testing.T) {
+func TestMigrationFrom12To13SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
@@ -3843,7 +3843,7 @@ func TestMigrationFrom11To12SQLite(t *testing.T) {
 	require.Nil(t, err)
 	_, err = a.db.Exec(`INSERT INTO user_email (user_id, email, is_primary) VALUES (?, 'PHIL@example.com', 1)`, ben.ID)
 	require.Nil(t, err)
-	_, err = a.db.Exec(`UPDATE schemaVersion SET version = 11 WHERE id = 1`)
+	_, err = a.db.Exec(`UPDATE schemaVersion SET version = 12 WHERE id = 1`)
 	require.Nil(t, err)
 	require.Nil(t, a.Close())
 
@@ -3876,10 +3876,10 @@ func TestMigrationFrom11To12SQLite(t *testing.T) {
 	}, actual)
 }
 
-// Same as TestMigrationFrom11To12SQLite, on PostgreSQL: the DELETE ... USING and the row-value
+// Same as TestMigrationFrom12To13SQLite, on PostgreSQL: the DELETE ... USING and the row-value
 // UPDATE have to fold the duplicate casings before the addresses are lowered, or the partial
 // unique index rejects the migration at startup.
-func TestMigrationFrom11To12Postgres(t *testing.T) {
+func TestMigrationFrom12To13Postgres(t *testing.T) {
 	schemaDSN := dbtest.CreateTestPostgresSchema(t)
 	open := func() *Manager {
 		host, err := pg.Open(schemaDSN)
@@ -3904,7 +3904,7 @@ func TestMigrationFrom11To12Postgres(t *testing.T) {
 	require.Nil(t, err)
 	_, err = a.db.Exec(`INSERT INTO user_email (user_id, email, is_primary) VALUES ($1, 'PHIL@example.com', TRUE)`, ben.ID)
 	require.Nil(t, err)
-	_, err = a.db.Exec(`UPDATE schema_version SET version = 11 WHERE store = 'user'`)
+	_, err = a.db.Exec(`UPDATE schema_version SET version = 12 WHERE store = 'user'`)
 	require.Nil(t, err)
 	require.Nil(t, a.Close())
 

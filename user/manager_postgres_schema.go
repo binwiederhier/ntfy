@@ -163,12 +163,12 @@ const (
 	// 10 -> 11: The topic table
 	postgresMigrate10To11UpdateQueries = postgresCreateTopicTableQuery
 
-	// 11 -> 12: Email addresses are stored lowercase, so a lookup can be a plain equality against
+	// 12 -> 13: Email addresses are stored lowercase, so a lookup can be a plain equality against
 	// idx_user_email_primary_addr. That index sits on the raw column, so comparing LOWER(email)
 	// cannot use it and turned every login and every password reset by email into a full scan of
 	// user_email. Two rows can currently hold one address in different casings, because the index
 	// is case-sensitive, so those are resolved before the addresses are lowered.
-	postgresMigrate11To12UpdateQueries = `
+	postgresMigrate12To13UpdateQueries = `
 		-- Same account, one address in two casings: keep the primary row, else the smaller address
 		DELETE FROM user_email a
 		USING user_email b
@@ -235,5 +235,6 @@ var (
 		{From: 9, To: 10}:  schema.Query(postgresMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
+		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
 	}
 )

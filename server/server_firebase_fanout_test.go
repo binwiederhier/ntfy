@@ -52,13 +52,13 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 		conf.AuthDefault = user.PermissionDenyAll
 		s, sender := newTestServerWithFanout(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
-		require.Nil(t, s.userManager.AllowAccess("phil", "_phil", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
 		phil, err := s.userManager.User("phil")
 		require.Nil(t, err)
 
-		registerTestDevice(t, s, "ios-anon", "", device.DeliveryDevice, "public", "_phil")
-		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "_phil")
+		registerTestDevice(t, s, "ios-anon", "", device.DeliveryDevice, "public", "private-alerts")
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "private-alerts")
 		registerTestDevice(t, s, "ios-topic", "", device.DeliveryTopic, "public") // Still on FCM topics
 
 		// Public topic: only devices that left their FCM topics get device sends
@@ -71,7 +71,7 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 		require.Equal(t, []string{"ios-anon"}, sender.FIDs())
 
 		// Protected topic: only the device of a user who can read it, with the full content
-		rr = request(t, s, "PUT", "/_phil", "door opened", map[string]string{
+		rr = request(t, s, "PUT", "/private-alerts", "door opened", map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
 		})
 		require.Equal(t, 200, rr.Code)
@@ -95,15 +95,15 @@ func TestFirebaseFanout_DeletedUserIsAnonymous(t *testing.T) {
 		conf.AuthDefault = user.PermissionDenyAll
 		s, sender := newTestServerWithFanout(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
-		require.Nil(t, s.userManager.AllowAccess("phil", "_phil", user.PermissionReadWrite))
-		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "_phil", user.PermissionWrite))
+		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "private-alerts", user.PermissionWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
 		phil, err := s.userManager.User("phil")
 		require.Nil(t, err)
-		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "_phil", "public")
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "private-alerts", "public")
 		require.Nil(t, s.userManager.MarkUserRemoved(phil)) // Deleted, but the row stays for a while
 
-		rr := request(t, s, "PUT", "/_phil", "door opened", nil)
+		rr := request(t, s, "PUT", "/private-alerts", "door opened", nil)
 		require.Equal(t, 200, rr.Code)
 		rr = request(t, s, "PUT", "/public", "hi everyone", nil)
 		require.Equal(t, 200, rr.Code)

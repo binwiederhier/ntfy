@@ -20,7 +20,7 @@ const (
 )
 
 func TestToDeviceMessage_Android(t *testing.T) {
-	m := model.NewDefaultMessage("_phil", "Front door opened")
+	m := model.NewDefaultMessage("private-alerts", "Front door opened")
 	m.Title = "Door"
 	m.Priority = 4
 	fbm, err := toDeviceMessage(m, device.PlatformAndroid, testBaseURL)

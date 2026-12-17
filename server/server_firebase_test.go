@@ -296,7 +296,7 @@ func TestToFirebaseMessage_PollRequest(t *testing.T) {
 }
 
 func TestToFirebaseMessage_ProtectedContentNeverInTopicPayload(t *testing.T) {
-	m := model.NewDefaultMessage("_phil", "secret message")
+	m := model.NewDefaultMessage("private-alerts", "secret message")
 	m.Title = "secret title"
 	m.Tags = []string{"secret-tag"}
 	fbm, err := toFirebaseMessage(m, &testAuther{Allow: false})

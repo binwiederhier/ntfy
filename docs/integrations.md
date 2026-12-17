@@ -48,6 +48,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [SolidPing](https://docs.solidping.io/docs/configuration/notifications#ntfy) - Uptime and synthetic monitoring
 - [Expiro](https://expiro.io/integrations) - Contract renewal reminders: alerts before every renewal and notice deadline, sent to ntfy, email, Slack, Teams and more
 - [Spooky Particles](https://spookyparticles.com/docs/check-ins) - Monitoring for Vercel apps and scheduled jobs: failed deploys, down sites and missed cron runs
+- [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Free, open-source Mac command center for indie makers running Apple apps and websites, with App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
 
 ## Integration via HTTP/SMTP/etc.
 

@@ -422,6 +422,7 @@ type apiAccountReservationRequest struct {
 type apiConfigResponse struct {
 	BaseURL             string   `json:"base_url"`
 	AppRoot             string   `json:"app_root"`
+	Version             string   `json:"version,omitempty"`
 	EnableLogin         bool     `json:"enable_login"`
 	RequireLogin        bool     `json:"require_login"`
 	EnableSignup        bool     `json:"enable_signup"`

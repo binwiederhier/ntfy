@@ -75,6 +75,8 @@ func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request, _ *visitor) 
 
 func (s *Server) configResponse() *apiConfigResponse {
 	response := newConfigResponse(s.config)
+	// The version is public (baked into every binary and shown in the web app); commit/date stay admin-only on /v1/version.
+	response.Version = s.config.BuildVersion
 	response.ConfigHash = s.config.Hash()
 	return response
 }

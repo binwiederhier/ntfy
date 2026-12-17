@@ -50,6 +50,7 @@ import { ReserveAddDialog, ReserveDeleteDialog, ReserveEditDialog } from "./Rese
 import { UnauthorizedError } from "../app/errors";
 import { subscribeTopic } from "./SubscribeDialog";
 import notifier from "../app/Notifier";
+import config from "../app/config";
 import { useIsLaunchedPWA, useNotificationPermissionListener } from "./hooks";
 import { usePrefCache } from "./PrefCache";
 
@@ -74,9 +75,23 @@ const Preferences = () => (
       <Reservations />
       <Users />
       <Appearance />
+      <Version />
     </Stack>
   </Container>
 );
+
+const Version = () => {
+  const { t } = useTranslation();
+  const version = config.version;
+  if (!version) {
+    return null;
+  }
+  return (
+    <Typography variant="body2" color="text.secondary" align="center">
+      {t("prefs_version", { version })}
+    </Typography>
+  );
+};
 
 const Notifications = () => {
   const { t } = useTranslation();

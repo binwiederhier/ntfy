@@ -1,0 +1,51 @@
+package device
+
+import (
+	"heckel.io/ntfy/v2/db"
+)
+
+// Queries on the device tables, which are part of the user schema (see package user)
+const (
+	postgresSelectDeviceIDByIDQuery    = `SELECT id FROM device WHERE id = $1`
+	postgresSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = $1`
+	postgresSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
+	postgresSelectTargetsForTopicQuery = `
+		SELECT d.id, d.fid, d.platform, d.user_id
+		FROM device_topic t
+		JOIN device d ON d.id = t.device_id
+		WHERE t.topic = $1 AND d.delivery = $2
+	`
+	postgresInsertDeviceQuery = `
+		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`
+	postgresUpdateDeviceQuery = `
+		UPDATE device
+		SET fid = $1, platform = $2, version = $3, user_id = $4, last_ip = $5, delivery = $6, updated_at = $7
+		WHERE id = $8
+		RETURNING requested_delivery
+	`
+	postgresDeleteDeviceQuery              = `DELETE FROM device WHERE id = $1`
+	postgresDeleteOtherDevicesWithFIDQuery = `DELETE FROM device WHERE fid = $1 AND id <> $2 RETURNING id`
+	postgresInsertDeviceTopicQuery         = `INSERT INTO device_topic (device_id, topic) VALUES ($1, $2)`
+	postgresDeleteDeviceTopicAllQuery      = `DELETE FROM device_topic WHERE device_id = $1`
+)
+
+// NewPostgresStore creates a device store on the shared PostgreSQL pool, whose user schema holds the device tables
+func NewPostgresStore(d *db.DB) *Store {
+	return &Store{
+		db: d,
+		queries: queries{
+			selectDeviceIDByID:        postgresSelectDeviceIDByIDQuery,
+			selectDeviceIDByFID:       postgresSelectDeviceIDByFIDQuery,
+			selectDeviceCount:         postgresSelectDeviceCountQuery,
+			selectTargetsForTopic:     postgresSelectTargetsForTopicQuery,
+			insertDevice:              postgresInsertDeviceQuery,
+			updateDevice:              postgresUpdateDeviceQuery,
+			deleteDevice:              postgresDeleteDeviceQuery,
+			deleteOtherDevicesWithFID: postgresDeleteOtherDevicesWithFIDQuery,
+			insertDeviceTopic:         postgresInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:      postgresDeleteDeviceTopicAllQuery,
+		},
+	}
+}

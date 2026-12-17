@@ -273,10 +273,19 @@ func ParseSize(s string) (int64, error) {
 		}
 		return int64(value) * 1024 * 1024 * 1024 * 1024, nil
 	case "G":
+		if int64(value) > math.MaxInt64/(1024*1024*1024) {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
 		return int64(value) * 1024 * 1024 * 1024, nil
 	case "M":
+		if int64(value) > math.MaxInt64/(1024*1024) {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
 		return int64(value) * 1024 * 1024, nil
 	case "K":
+		if int64(value) > math.MaxInt64/1024 {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
 		return int64(value) * 1024, nil
 	default:
 		return int64(value), nil

@@ -1654,7 +1654,7 @@ experimental-firebase-limit: "visitor-burst=5,visitor-refill=1m,topic-burst=10,t
 ```
 
 !!! warning
-    This option is experimental and will go away in the future, once ntfy delivers to device tokens instead of FCM
+    This option is experimental and will go away in the future, once ntfy delivers to each device (by Firebase installation ID) instead of FCM
     topics (see [#2249](https://github.com/binwiederhier/ntfy/issues/2249)).
 
 ## iOS instant notifications

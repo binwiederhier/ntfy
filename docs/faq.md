@@ -19,6 +19,11 @@ blips and some HTTP 500 spikes, it has been rock solid.
 There is a [status page](https://ntfy.statuspage.io/) which is updated based on some automated checks via the amazingly 
 awesome [healthchecks.io](https://healthchecks.io/) (_no affiliation, just a fan_).
 
+## Why can't my website publish to ntfy.sh anymore?
+Due to abuse, ntfy.sh blocks publishing from web pages on other websites (HTTP 403, or a CORS error in the browser console). 
+Subscribing still works, and self-hosted servers are not affected. See [publishing from a website](publish.md#publishing-from-a-website)
+for details and workarounds.
+
 ## What happens if there are multiple subscribers to the same topic?
 As per usual with pub-sub, all subscribers receive notifications if they are subscribed to a topic.
 

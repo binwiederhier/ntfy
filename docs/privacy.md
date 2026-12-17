@@ -1,8 +1,8 @@
 # Privacy policy
 
-**Last updated:** June 15, 2026
+**Last updated:** December 15, 2026
 
-This privacy policy describes how ntfy ("we", "us", or "our") collects, uses, and handles your information
+This privacy policy describes how ntfy LLC ("ntfy", "we", "us", or "our") collects, uses, and handles your information
 when you use the ntfy.sh service, web app, and mobile applications (Android and iOS).
 
 ## Our commitment to privacy
@@ -30,13 +30,18 @@ You can use ntfy without creating an account. Anonymous usage is fully supported
 
 - **Message content** - Messages you publish are temporarily cached on our servers (default: 12 hours) to support 
   message polling and to overcome client network disruptions. Messages are deleted after the cache duration expires.
+  Cached messages may also be contained in our database backups, which are deleted after 14 days (see
+  [Logs and backups](#logs-and-backups)).
 - **Attachments** - File attachments are temporarily stored (default: 3 hours) and then automatically deleted.
 - **Topic names** - The topic names you publish to or subscribe to are processed by our servers.
 
 ### Technical information
 
-- **IP addresses** - Used for rate limiting to prevent abuse. May be temporarily logged for debugging purposes,
-  though this is typically turned off.
+- **IP addresses and server logs** - Used for rate limiting and to detect and investigate abuse. Our servers log
+  each request, including your IP address, the time, the requested URL (which includes the topic name and any
+  query parameters), the response status, and your client's user agent. Our server logs also record events such
+  as published messages (sender IP address, topic, username if logged in, message ID and size, but not the
+  message text) and the recipient address of email notifications. See [Logs and backups](#logs-and-backups).
 - **Access tokens** - If you create access tokens, we store the token value, an optional label, last access time, 
   and the IP address of the last access.
 - **Web push subscriptions** - If you enable browser notifications, we store your browser's push subscription 
@@ -138,6 +143,28 @@ The ntfy web app is a static website that stores all data locally in your browse
 
 No cookies are used for tracking. The web app does not have a backend beyond the ntfy API.
 
+## Logs and backups
+
+We keep server logs and backups to secure the service, to detect, investigate and prevent abuse (such as spam,
+phishing, malware delivery and attacks on the service), and to restore the service after a failure. For users in
+the EU/EEA and UK, our legal basis for this is our legitimate interest in operating a secure, abuse-free service
+(Art. 6(1)(f) GDPR).
+
+- **Server logs** (described [above](#technical-information)) are kept for up to 60 days, including in backups,
+  and then deleted.
+- **Database backups** (accounts, access tokens, and the message cache) are taken hourly and kept for up to
+  14 days, and then deleted.
+- **Deletion and backups**: when you delete your account or data, it is removed from our live systems right away.
+  Copies in backups are not edited individually; they are deleted when the backup expires. Backups are
+  encrypted, access to them is restricted, and they are used only to restore the service or to investigate abuse.
+- **Legal preservation**: when we receive a valid legal request (for example, a preservation request from law
+  enforcement), or when needed to investigate a specific abuse case, we may preserve specific data beyond
+  these periods for as long as that request or case requires.
+
+You have the right to object to this processing on grounds relating to your particular situation (see
+[Your rights](#your-rights)). Because the logs serve to protect the service and other users against abuse, we
+may continue to keep them where we have compelling legitimate grounds to do so.
+
 ## Data retention
 
 | Data type              | Retention period                                  |
@@ -149,7 +176,8 @@ No cookies are used for tracking. The web app does not have a backend beyond the
 | Email addresses        | Until you remove them or delete your account      |
 | Phone numbers          | Until you remove them or delete your account      |
 | Web push subscriptions | 60 days of inactivity, then automatically removed |
-| Server logs            | Varies; debugging logs are typically temporary    |
+| Server logs (IP, URL)  | Up to 60 days, including backups                  |
+| Database backups       | Up to 14 days                                     |
 
 ## Self-hosting
 
@@ -171,15 +199,19 @@ The server and all apps are fully open source:
 - All connections to ntfy.sh are encrypted using TLS/HTTPS
 - Passwords are hashed using bcrypt before storage
 - Access tokens are generated using cryptographically secure random values
-- The server does not log message content by default
+- Server logs do not contain the text of messages sent in the request body. Messages published via URL query
+  parameters (e.g. `?message=...`) appear in the request logs as part of the URL; publish in the body to avoid this
 
 ## Your rights
 
 You have the right to:
 
 - **Access** - View your account information and data
-- **Delete** - Delete your account and associated data via the web app
+- **Delete** - Delete your account and associated data via the web app (copies in backups expire as described
+  in [Logs and backups](#logs-and-backups))
 - **Export** - Your messages are available via the API while cached
+- **Object** - Object to processing based on our legitimate interests, such as logging for abuse prevention
+  (see [Logs and backups](#logs-and-backups))
 
 To delete your account, use the account settings in the web app or contact us.
 
@@ -192,6 +224,9 @@ For significant changes, we may provide additional notice on Discord/Matrix or t
 [announcements](https://ntfy.sh/announcements) ntfy topic.
 
 ## Contact
+
+ntfy LLC operates the ntfy.sh service and is the data controller for the personal information described in this
+policy. The ntfy Android app is published on Google Play by Philipp C. Heckel, the sole member of ntfy LLC.
 
 For privacy-related inquiries, please email [privacy@mail.ntfy.sh](mailto:privacy@mail.ntfy.sh).
 

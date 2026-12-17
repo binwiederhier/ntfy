@@ -39,10 +39,13 @@ func readBoolParam(r *http.Request, defaultValue bool, names ...string) bool {
 }
 
 func isBoolValue(value string) bool {
+	value = strings.ToLower(value)
 	return value == "1" || value == "yes" || value == "true" || value == "0" || value == "no" || value == "false"
 }
 
+// toBool is case-insensitive, since some callers (e.g. X-Email, X-Call) pass the raw parameter value
 func toBool(value string) bool {
+	value = strings.ToLower(value)
 	return value == "1" || value == "yes" || value == "true"
 }
 

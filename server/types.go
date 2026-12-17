@@ -499,6 +499,31 @@ type apiStripeSubscriptionDeletedEvent struct {
 	Customer string `json:"customer"`
 }
 
+type apiDeviceRequest struct {
+	ID       string            `json:"id,omitempty"`
+	FCMToken string            `json:"fcm_token"`
+	Platform string            `json:"platform"`
+	Version  string            `json:"version"`
+	Delivery string            `json:"delivery,omitempty"` // What the app does: "topic" (default) or "token"
+	Topics   []*apiDeviceTopic `json:"topics"`
+}
+
+type apiDeviceTopic struct {
+	Topic string `json:"topic"`
+}
+
+type apiDeviceResponse struct {
+	Success           bool                      `json:"success"`
+	ID                string                    `json:"id"`
+	RequestedDelivery string                    `json:"requested_delivery"` // What the server wants: "topic" or "token"
+	Rejected          []*apiDeviceRejectedTopic `json:"rejected"`
+}
+
+type apiDeviceRejectedTopic struct {
+	Topic string `json:"topic"`
+	Code  int    `json:"code"`
+}
+
 type apiWebPushUpdateSubscriptionRequest struct {
 	Endpoint string   `json:"endpoint"`
 	Auth     string   `json:"auth"`

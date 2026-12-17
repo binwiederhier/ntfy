@@ -1,6 +1,10 @@
 # Terms of Service
 
-**Last updated:** November 24, 2026
+**Last updated:** December 13, 2026
+
+*The December 13, 2026 update clarifies the scope of these Terms and corrects the description of the open source 
+licenses. It introduces no new obligations, does not change the dispute resolution provisions, and does not 
+affect any existing arbitration opt-out period.*
 
 Please read these Terms of Service ("Terms") carefully before using the ntfy.sh website and service (the "Service") 
 operated by ntfy LLC ("us", "we", or "our").
@@ -21,8 +25,19 @@ notifications to your phone or desktop via scripts from any computer, using a RE
 - The ntfy mobile applications (Android and iOS)
 - The ntfy command-line interface (CLI)
 
-The server software and mobile applications are open source and can be [self-hosted](install.md). These Terms 
-apply specifically to the ntfy.sh hosted service.
+The ntfy server software and client applications are open source and can be used independently of the ntfy.sh 
+hosted service, for example with a [self-hosted](install.md) server. These Terms apply to the ntfy.sh hosted 
+service, including when you use it through the ntfy mobile applications (Android and iOS), web application, or 
+CLI, whether or not you have an account.
+
+These Terms do not govern independently operated ntfy servers, or your use of the client applications solely 
+with such servers; those servers may be subject to their operators' own terms. Where an independently operated 
+server uses functionality provided by ntfy.sh (for example, to deliver iOS push notifications), these Terms 
+apply to that functionality.
+
+The software itself is licensed under its open source licenses, which include their own warranty disclaimers 
+and limitations of liability. Nothing in these Terms restricts the rights granted under those licenses (see 
+[Intellectual property](#intellectual-property)).
 
 ## Subscriptions and billing
 
@@ -131,9 +146,11 @@ For reserved topics and access control features, consider subscribing to a paid 
 
 ### Open source software
 
-The ntfy server, web application, and mobile applications are open source software, dual-licensed under the 
+The ntfy server, web application, and CLI are open source software, dual-licensed under the 
 [Apache License 2.0](https://github.com/binwiederhier/ntfy/blob/main/LICENSE) and 
-[GPLv2](https://github.com/binwiederhier/ntfy/blob/main/LICENSE.GPLv2). You are free to use, modify, and 
+[GPLv2](https://github.com/binwiederhier/ntfy/blob/main/LICENSE.GPLv2). The Android app is licensed under the 
+[Apache License 2.0](https://github.com/binwiederhier/ntfy-android/blob/main/LICENSE), and the iOS app under the 
+[MIT License](https://github.com/binwiederhier/ntfy-ios/blob/main/LICENSE). You are free to use, modify, and 
 distribute the software in accordance with these licenses.
 
 ### Trademarks
@@ -328,3 +345,6 @@ the revised Terms. If you do not agree to the new Terms, please stop using the S
 
 If you have any questions about these Terms, please see our [contact page](contact.md) or email us at 
 [support@mail.ntfy.sh](mailto:support@mail.ntfy.sh).
+
+The ntfy Android app is published on Google Play by Philipp C. Heckel, the sole member of ntfy LLC. ntfy LLC 
+operates the ntfy.sh service.

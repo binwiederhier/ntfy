@@ -77,7 +77,7 @@ func (s *Service) Send(m *model.Message) {
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
 	for _, target := range targets {
-		if !s.allowed(m, target) {
+		if !deviceGets(target.Platform, m.Event) || !s.allowed(m, target) {
 			continue
 		}
 		fbm, ok := messages[target.Platform]

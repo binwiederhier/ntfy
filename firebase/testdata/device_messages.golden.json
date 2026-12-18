@@ -9,24 +9,7 @@
     }
   },
   "clear/android/body_hex_tail": "0:",
-  "clear/ios": {
-    "apns": {
-      "headers": {
-        "apns-priority": "5",
-        "apns-push-type": "background"
-      },
-      "payload": {
-        "aps": {
-          "content-available": 1
-        },
-        "event": "message_clear",
-        "id": "msgid0000001",
-        "sequence_id": "seq-1",
-        "time": "1700000000",
-        "topic": "mytopic"
-      }
-    }
-  },
+  "clear/ios": "error: unexpected event message_clear for platform ios",
   "clear/is_device_event": true,
   "clear_full/android": {
     "data": {
@@ -41,24 +24,7 @@
     }
   },
   "clear_full/android/body_hex_tail": "0:",
-  "clear_full/ios": {
-    "apns": {
-      "headers": {
-        "apns-priority": "5",
-        "apns-push-type": "background"
-      },
-      "payload": {
-        "aps": {
-          "content-available": 1
-        },
-        "event": "message_clear",
-        "id": "msgid0000001",
-        "sequence_id": "seq-1",
-        "time": "1700000000",
-        "topic": "mytopic"
-      }
-    }
-  },
+  "clear_full/ios": "error: unexpected event message_clear for platform ios",
   "clear_full/is_device_event": true,
   "delete/android": {
     "data": {
@@ -70,24 +36,7 @@
     }
   },
   "delete/android/body_hex_tail": "0:",
-  "delete/ios": {
-    "apns": {
-      "headers": {
-        "apns-priority": "5",
-        "apns-push-type": "background"
-      },
-      "payload": {
-        "aps": {
-          "content-available": 1
-        },
-        "event": "message_delete",
-        "id": "msgid0000001",
-        "sequence_id": "seq-1",
-        "time": "1700000000",
-        "topic": "mytopic"
-      }
-    }
-  },
+  "delete/ios": "error: unexpected event message_delete for platform ios",
   "delete/is_device_event": true,
   "delete_full/android": {
     "data": {
@@ -102,24 +51,7 @@
     }
   },
   "delete_full/android/body_hex_tail": "0:",
-  "delete_full/ios": {
-    "apns": {
-      "headers": {
-        "apns-priority": "5",
-        "apns-push-type": "background"
-      },
-      "payload": {
-        "aps": {
-          "content-available": 1
-        },
-        "event": "message_delete",
-        "id": "msgid0000001",
-        "sequence_id": "seq-1",
-        "time": "1700000000",
-        "topic": "mytopic"
-      }
-    }
-  },
+  "delete_full/ios": "error: unexpected event message_delete for platform ios",
   "delete_full/is_device_event": true,
   "keepalive/android": "error: unexpected event keepalive",
   "keepalive/ios": "error: unexpected event keepalive",

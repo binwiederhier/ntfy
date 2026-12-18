@@ -130,13 +130,11 @@ func TestToDeviceMessage_Delete(t *testing.T) {
 	require.Equal(t, "message_delete", fbm.Data["event"])
 	require.Equal(t, "seq1", fbm.Data["sequence_id"])
 
-	fbm, err = toDeviceMessage(m, device.PlatformIOS, testBaseURL)
-	require.Nil(t, err)
-	require.Equal(t, "background", fbm.APNS.Headers["apns-push-type"])
-	require.True(t, fbm.APNS.Payload.Aps.ContentAvailable)
-	require.Nil(t, fbm.APNS.Payload.Aps.Alert)
-	require.Equal(t, "message_delete", fbm.APNS.Payload.CustomData["event"])
-	require.Equal(t, "seq1", fbm.APNS.Payload.CustomData["sequence_id"])
+	// The iOS app ignores deletes and clears, so there is no payload for it
+	require.True(t, deviceGets(device.PlatformAndroid, m.Event))
+	require.False(t, deviceGets(device.PlatformIOS, m.Event))
+	_, err = toDeviceMessage(m, device.PlatformIOS, testBaseURL)
+	require.NotNil(t, err)
 }
 
 func TestToDeviceMessage_PollRequest(t *testing.T) {

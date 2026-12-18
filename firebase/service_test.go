@@ -101,6 +101,24 @@ func TestService_DeadFIDs(t *testing.T) {
 	require.Equal(t, unavailableBefore+1, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable)))
 }
 
+func TestService_DeletesAndClearsSkipIOS(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "ios1", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
+
+	// The iOS app ignores deletes and clears, so only Android gets them
+	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"))
+	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"))
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) >= 2
+	})
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, []string{"android1", "android1"}, sender.FIDs())
+}
+
 func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 	sender := newTestSender()
 	store := newTestStore(t)

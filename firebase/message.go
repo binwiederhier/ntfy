@@ -179,24 +179,20 @@ func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
 // (see withFID); the FCM payload limit does not count the target. Unlike the topic payload, it always carries
 // the full content: the service checked each device user's read access, and an FID reaches only that one device.
 //
-// Android gets the data only (as on topics). iOS gets only the APNs part: a silent background push for
-// deletes and clears, an alert for everything else.
+// Android gets the data only (as on topics). iOS gets only the APNs part, always an alert.
 func toDeviceMessage(m *model.Message, platform, baseURL string) (*messaging.Message, error) {
 	data, err := deviceData(m)
 	if err != nil {
 		return nil, err
 	}
-	silent := m.Event == model.MessageDeleteEvent || m.Event == model.MessageClearEvent
 	switch {
+	case !deviceGets(platform, m.Event):
+		return nil, fmt.Errorf("unexpected event %s for platform %s", m.Event, platform)
 	case platform == device.PlatformAndroid:
 		return TruncateMessage(&messaging.Message{
 			Data:    data,
 			Android: AndroidConfig(m),
 		}), nil
-	case platform == device.PlatformIOS && silent:
-		return &messaging.Message{
-			APNS: APNSBackgroundConfig(data),
-		}, nil
 	case platform == device.PlatformIOS:
 		return toIOSAlertMessage(m, data, baseURL), nil
 	default:
@@ -212,6 +208,13 @@ func isDeviceEvent(event string) bool {
 	default:
 		return false
 	}
+}
+
+// deviceGets returns true if the devices of a platform get an event. The iOS app ignores deletes and
+// clears, and silent pushes for them would only use up Apple's budget for background pushes.
+func deviceGets(platform, event string) bool {
+	silent := event == model.MessageDeleteEvent || event == model.MessageClearEvent
+	return isDeviceEvent(event) && (platform != device.PlatformIOS || !silent)
 }
 
 // deviceData returns the data fields of a device event (see isDeviceEvent)

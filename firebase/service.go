@@ -5,6 +5,7 @@ package firebase
 import (
 	"hash/fnv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"firebase.google.com/go/v4/messaging"
@@ -33,24 +34,27 @@ type sendJob struct {
 // read access, and queues one send per device on a pool of workers. A device's sends always
 // go to the same worker, so they leave this node in order.
 type Service struct {
-	sender  Sender
-	devices *device.Store
-	users   Users // Nil without auth: everyone can read everything
-	baseURL string
-	queues  []chan *sendJob
-	wg      sync.WaitGroup
-	closed  bool
-	mu      sync.Mutex // Protects closed, and so the queues against sends after close
+	sender       Sender
+	devices      *device.Store
+	users        Users // Nil without auth: everyone can read everything
+	baseURL      string
+	queues       []chan *sendJob
+	drainTimeout time.Duration
+	stopped      atomic.Bool // Set when the drain timed out: workers send nothing more and leave the database alone
+	closed       bool
+	wg           sync.WaitGroup
+	mu           sync.Mutex // Protects closed, and so the queues against sends after close
 }
 
 // NewService creates a service and starts its workers; users is nil without auth
 func NewService(sender Sender, devices *device.Store, users Users, baseURL string) *Service {
 	s := &Service{
-		sender:  sender,
-		devices: devices,
-		users:   users,
-		baseURL: baseURL,
-		queues:  make([]chan *sendJob, workerCount),
+		sender:       sender,
+		devices:      devices,
+		users:        users,
+		baseURL:      baseURL,
+		queues:       make([]chan *sendJob, workerCount),
+		drainTimeout: drainTimeout,
 	}
 	for i := range s.queues {
 		s.queues[i] = make(chan *sendJob, queueLimit/workerCount)
@@ -63,7 +67,7 @@ func NewService(sender Sender, devices *device.Store, users Users, baseURL strin
 // Send queues the message for every device registered for its topic that gets it. It reads from a
 // replica; a device that registered a moment ago may miss a message, which its first poll covers.
 func (s *Service) Send(m *model.Message) {
-	if !isDeviceEvent(m.Event) {
+	if !isDeviceEvent(m.Event) || s.isClosed() {
 		return
 	}
 	targets, err := s.devices.TargetsForTopic(m.Topic)
@@ -122,9 +126,17 @@ func (s *Service) Close() {
 	}()
 	select {
 	case <-done:
-	case <-time.After(drainTimeout):
-		log.Tag(tag).Warn("Firebase device sends did not drain within %v, dropping the rest", drainTimeout)
+	case <-time.After(s.drainTimeout):
+		s.stopped.Store(true)
+		log.Tag(tag).Warn("Firebase device sends did not drain within %v, dropping the rest", s.drainTimeout)
 	}
+}
+
+// isClosed returns true once Close was called
+func (s *Service) isClosed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
 }
 
 // allowed returns true if the device's user (or everyone, for anonymous devices) can read the topic,
@@ -169,12 +181,15 @@ func (s *Service) enqueue(job *sendJob) bool {
 func (s *Service) runWorker(queue chan *sendJob) {
 	defer s.wg.Done()
 	for job := range queue {
+		if s.stopped.Load() {
+			return
+		}
 		s.process(job)
 	}
 }
 
-// process sends one job, unless it is too old, counts the result and deletes dead FIDs. Nothing is
-// retried: the apps' polls recover lost sends.
+// process sends one job, unless it is too old, counts the result and deletes dead FIDs. A failed send
+// is not queued again: the apps' polls recover lost sends.
 func (s *Service) process(job *sendJob) {
 	platform := job.target.Platform
 	if time.Since(job.queued) > jobTTL {
@@ -183,7 +198,7 @@ func (s *Service) process(job *sendJob) {
 	}
 	result, err := s.sender.Send(job.message)
 	metrics.FirebaseDeviceSends.WithLabelValues(platform, result).Inc()
-	if err == nil {
+	if err == nil || s.stopped.Load() {
 		return
 	}
 	switch result {

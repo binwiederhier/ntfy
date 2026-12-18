@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	fbapp "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
@@ -45,6 +46,27 @@ func TestSender_ClassifiesErrors(t *testing.T) {
 	}
 }
 
+func TestSender_TimesOut(t *testing.T) {
+	stall := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-stall
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		close(stall)
+	})
+	sender := newTestFCMSenderWithURL(t, server.URL)
+	sender.timeout = 200 * time.Millisecond
+
+	start := time.Now()
+	result, err := sender.Send(&messaging.Message{
+		Fid: "fid1",
+	})
+	require.NotNil(t, err)
+	require.Equal(t, ResultTimeout, result)
+	require.Less(t, time.Since(start), 5*time.Second)
+}
+
 // newTestFCMSender returns a deviceSender talking to a fake FCM endpoint that always answers with the given error
 func newTestFCMSender(t *testing.T, status int, errorCode, message string) *deviceSender {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,14 +79,20 @@ func newTestFCMSender(t *testing.T, status int, errorCode, message string) *devi
 		fmt.Fprintf(w, `{"error":{"code":%d,"message":%q,"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":%q}]}}`, status, message, errorCode)
 	}))
 	t.Cleanup(server.Close)
+	return newTestFCMSenderWithURL(t, server.URL)
+}
+
+// newTestFCMSenderWithURL returns a deviceSender talking to the FCM endpoint at the given URL
+func newTestFCMSenderWithURL(t *testing.T, url string) *deviceSender {
 	conf := &fbapp.Config{
 		ProjectID: "test",
 	}
-	app, err := fbapp.NewApp(context.Background(), conf, option.WithEndpoint(server.URL), option.WithoutAuthentication())
+	app, err := fbapp.NewApp(context.Background(), conf, option.WithEndpoint(url), option.WithoutAuthentication())
 	require.Nil(t, err)
 	client, err := app.Messaging(context.Background())
 	require.Nil(t, err)
 	return &deviceSender{
-		client: client,
+		client:  client,
+		timeout: sendTimeout,
 	}
 }

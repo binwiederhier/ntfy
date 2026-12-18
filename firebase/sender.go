@@ -4,10 +4,16 @@ package firebase
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	fbapp "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
+)
+
+const (
+	sendTimeout = 10 * time.Second // For one send, including the SDK's retries
 )
 
 // Sender sends a message to one device (by FID) and classifies the result (Result*).
@@ -19,7 +25,8 @@ type Sender interface {
 // deviceSender is a Sender that talks to Firebase, with its own client, so that the
 // topic path's 429s and retries never affect device sends
 type deviceSender struct {
-	client *messaging.Client
+	client  *messaging.Client
+	timeout time.Duration
 }
 
 // NewSender creates a Sender that talks to Firebase with the given service account credentials
@@ -33,13 +40,17 @@ func NewSender(credentialsFile string) (Sender, error) {
 		return nil, err
 	}
 	return &deviceSender{
-		client: client,
+		client:  client,
+		timeout: sendTimeout,
 	}, nil
 }
 
-// Send sends the message and classifies the result, see Result*
+// Send sends the message and classifies the result, see Result*. The client retries network errors
+// and 503s on its own; the timeout covers all of that, so a stalled send cannot hold up its worker.
 func (s *deviceSender) Send(m *messaging.Message) (string, error) {
-	_, err := s.client.Send(context.Background(), m)
+	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
+	defer cancel()
+	_, err := s.client.Send(ctx, m)
 	return classifyError(err), err
 }
 
@@ -48,6 +59,8 @@ func classifyError(err error) string {
 	switch {
 	case err == nil:
 		return ResultOK
+	case errors.Is(err, context.DeadlineExceeded):
+		return ResultTimeout
 	case messaging.IsUnregistered(err):
 		return ResultUnregistered
 	case messaging.IsInvalidArgument(err):

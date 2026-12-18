@@ -13,12 +13,13 @@ import (
 	"heckel.io/ntfy/v2/model"
 )
 
+// Constants of the Firebase payloads (the comment covers the exported one for golint)
 const (
 	// Limits and defaults
-	messageLimit            = 4000          // Bytes of a serialized FCM message, see TruncateMessage
-	newMessageBody          = "New message" // Alert body of poll requests
-	firebaseDefaultPriority = 3
-	firebaseHighPriority    = 4 // From here on, Android gets a high priority message
+	messageLimit    = 4000          // Bytes of a serialized FCM message, see TruncateMessage
+	newMessageBody  = "New message" // Alert body of poll requests
+	defaultPriority = 3
+	highPriority    = 4 // From here on, Android gets a high priority message
 
 	// FCM data fields and Android
 	fcmDataTitle           = "title"
@@ -64,8 +65,8 @@ func MessageData(m *model.Message) (map[string]string, error) {
 		"tags":         strings.Join(m.Tags, ","),
 		"click":        m.Click,
 		"icon":         m.Icon,
-		"title":        m.Title,
-		"message":      m.Message,
+		fcmDataTitle:   m.Title,
+		fcmDataMessage: m.Message,
 		"content_type": m.ContentType,
 		"encoding":     m.Encoding,
 	}
@@ -92,12 +93,12 @@ func MessageData(m *model.Message) (map[string]string, error) {
 // PollRequestData returns the data fields of a poll request
 func PollRequestData(m *model.Message) map[string]string {
 	return map[string]string{
-		"id":      m.ID,
-		"time":    fmt.Sprintf("%d", m.Time),
-		"event":   m.Event,
-		"topic":   m.Topic,
-		"message": newMessageBody,
-		"poll_id": m.PollID,
+		"id":           m.ID,
+		"time":         fmt.Sprintf("%d", m.Time),
+		"event":        m.Event,
+		"topic":        m.Topic,
+		fcmDataMessage: newMessageBody,
+		"poll_id":      m.PollID,
 	}
 }
 
@@ -112,14 +113,16 @@ func ActionData(m *model.Message) map[string]string {
 	}
 }
 
-// APNSCollapseID returns the collapse ID of a message's iOS alert: the sequence ID, so an update replaces the
-// notification it updates, else the message ID. Topic and device sends use the same, so a copy of a message
-// that arrives both ways (while a device switches) replaces the first.
+// APNSCollapseID returns the collapse ID of a message's iOS alert: a hash of its topic and sequence ID, so
+// an update replaces the notification it updates, or of its message ID. The hash keeps the same sequence
+// ID on two topics apart, and does not give it away where the content is withheld. Topic and device sends
+// use the same, so a copy of a message that arrives both ways (while a device switches) replaces the first.
 func APNSCollapseID(m *model.Message) string {
+	id := m.ID
 	if m.SequenceID != "" {
-		return m.SequenceID
+		id = m.SequenceID
 	}
-	return m.ID
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s/%s", m.Topic, id))))
 }
 
 // TruncateMessage performs best-effort truncation of FCM messages.
@@ -167,7 +170,7 @@ func APNSBackgroundConfig(data map[string]string) *messaging.APNSConfig {
 
 // AndroidConfig returns the Android config of a message: high priority from priority 4 on, else none
 func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
-	if m.Priority < firebaseHighPriority {
+	if m.Priority < highPriority {
 		return nil
 	}
 	return &messaging.AndroidConfig{
@@ -251,7 +254,7 @@ func toIOSAlertMessage(m *model.Message, data map[string]string, baseURL string)
 	}
 	priority := m.Priority
 	if priority == 0 {
-		priority = firebaseDefaultPriority
+		priority = defaultPriority
 	}
 	level, sound, relevance := apnsPresentation(priority)
 	return maybeTruncateAPNSMessage(&messaging.Message{
@@ -287,7 +290,7 @@ func apnsPresentation(priority int) (level string, sound string, relevance float
 	switch {
 	case priority <= 2:
 		return apnsLevelPassive, "", relevance
-	case priority == firebaseDefaultPriority:
+	case priority == defaultPriority:
 		return apnsLevelActive, apnsSoundDefault, relevance
 	default:
 		return apnsLevelTimeSensitive, apnsSoundDefault, relevance

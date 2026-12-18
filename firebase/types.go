@@ -20,6 +20,7 @@ const (
 	ResultUnavailable      = "unavailable"
 	ResultInternal         = "internal"
 	ResultThirdPartyAuth   = "third_party_auth" // APNs credentials
+	ResultTimeout          = "timeout"          // No answer within sendTimeout
 	ResultOther            = "other"
 	ResultDropped          = "dropped" // Not sent: the worker's queue was full
 	ResultExpired          = "expired" // Not sent: queued for longer than jobTTL

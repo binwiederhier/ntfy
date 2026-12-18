@@ -53,7 +53,7 @@ func TestToDeviceMessage_IOS(t *testing.T) {
 	require.Equal(t, map[string]string{
 		"apns-push-type":   "alert",
 		"apns-priority":    "10",
-		"apns-collapse-id": "seq1",
+		"apns-collapse-id": APNSCollapseID(m),
 	}, fbm.APNS.Headers)
 	aps := fbm.APNS.Payload.Aps
 	require.Equal(t, &messaging.ApsAlert{
@@ -98,7 +98,7 @@ func TestToDeviceMessage_IOSPresentation(t *testing.T) {
 		require.Equal(t, tc.level, aps.CustomData["interruption-level"], name)
 		require.Equal(t, tc.sound, aps.Sound, name)
 		require.Equal(t, tc.relevance, aps.CustomData["relevance-score"], name)
-		require.Equal(t, m.ID, fbm.APNS.Headers["apns-collapse-id"], name) // No sequence ID: the message ID
+		require.Equal(t, APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"], name)
 	}
 }
 
@@ -387,4 +387,20 @@ func goldenMessages() map[string]*model.Message {
 func TestToDeviceMessage_RejectsOtherPlatforms(t *testing.T) {
 	_, err := toDeviceMessage(model.NewDefaultMessage("mytopic", "hi"), "windows", testBaseURL)
 	require.NotNil(t, err)
+}
+
+func TestAPNSCollapseID(t *testing.T) {
+	a := model.NewDefaultMessage("topic-a", "hi")
+	a.SequenceID = "status"
+	b := model.NewDefaultMessage("topic-b", "hi")
+	b.SequenceID = "status"
+	update := model.NewDefaultMessage("topic-a", "hi again")
+	update.SequenceID = "status"
+	other := model.NewDefaultMessage("topic-a", "hi")
+
+	require.Equal(t, APNSCollapseID(a), APNSCollapseID(update))   // An update replaces the message it updates
+	require.NotEqual(t, APNSCollapseID(a), APNSCollapseID(b))     // Not the same sequence ID on another topic
+	require.NotEqual(t, APNSCollapseID(a), APNSCollapseID(other)) // No sequence ID: by message ID
+	require.NotContains(t, APNSCollapseID(a), "status")           // Does not give away the sequence ID
+	require.Len(t, APNSCollapseID(a), 64)                         // The APNs limit
 }

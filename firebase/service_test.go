@@ -182,6 +182,20 @@ func TestService_CloseDrainsQueue(t *testing.T) {
 	s.Close()                                                // Idempotent
 }
 
+func TestService_CloseStopsWorkersAfterDrainTimeout(t *testing.T) {
+	sender := newTestSender()
+	sender.block = make(chan struct{})
+	s := newTestService(t, sender)
+	s.drainTimeout = 100 * time.Millisecond
+	for i := 0; i < 5; i++ {
+		s.enqueue(newTestJob("same-device", time.Now())) // One worker: the first send blocks, four wait
+	}
+	s.Close() // Times out
+	close(sender.block)
+	s.wg.Wait()
+	require.Len(t, sender.FIDs(), 1) // Only the send that was under way; the queued ones are not sent anymore
+}
+
 func TestService_WorkerIndexStable(t *testing.T) {
 	require.Equal(t, workerIndex("d_abc"), workerIndex("d_abc"))
 	seen := make(map[int]bool)

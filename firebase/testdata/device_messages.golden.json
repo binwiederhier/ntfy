@@ -80,7 +80,7 @@
   "message_empty/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -140,7 +140,7 @@
   "message_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -181,195 +181,195 @@
   "message_full/is_device_event": true,
   "message_long_ascii_10000/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
   "message_long_ascii_10000/android/body_hex_tail": "3779:6161616161616161",
-  "message_long_ascii_10000/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_10000/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_10000/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_10000/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_10000/is_device_event": true,
   "message_long_ascii_10000_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_10000_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_10000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_10000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_10000_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_10000_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_10000_full/is_device_event": true,
   "message_long_ascii_3000/android": "3205 bytes, sha256 f235e937bdcfd2a7873029fff582ea92e58df9d84bb26a39cf862e2758d9ff9a",
   "message_long_ascii_3000/android/body_hex_tail": "3000:6161616161616161",
-  "message_long_ascii_3000/ios": "3482 bytes, sha256 99e444de5c03a3d0463fe06c4c2c2458e22bd21135ab2aef18558b2839d2fb05",
+  "message_long_ascii_3000/ios": "3534 bytes, sha256 590acbd327f06870c722c5682e46528d96ee13e3ffa8396a7b5cf1cb9413048e",
   "message_long_ascii_3000/ios/body_hex_tail": "3000:6161616161616161",
   "message_long_ascii_3000/is_device_event": true,
   "message_long_ascii_3000_full/android": "3871 bytes, sha256 3788b42e2d82f401f37d982d447ab915064c451f7139b00a9233b1e9a3889e23",
   "message_long_ascii_3000_full/android/body_hex_tail": "3000:6161616161616161",
-  "message_long_ascii_3000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_3000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3000_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_3000_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_3000_full/is_device_event": true,
   "message_long_ascii_3500/android": "3705 bytes, sha256 e1ef755ac143e4b50449dba114884d99f3d834925343a81e9688717115daffdf",
   "message_long_ascii_3500/android/body_hex_tail": "3500:6161616161616161",
-  "message_long_ascii_3500/ios": "3982 bytes, sha256 f715a7320af78510caf9d904c5800823c048f71617fe6a2c0a28b28d489c7497",
-  "message_long_ascii_3500/ios/body_hex_tail": "3500:6161616161616161",
+  "message_long_ascii_3500/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_3500/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_3500/is_device_event": true,
   "message_long_ascii_3500_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_3500_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_3500_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_3500_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3500_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_3500_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_3500_full/is_device_event": true,
   "message_long_ascii_3700/android": "3905 bytes, sha256 f36ce2d75966ddc30fcecf2de06d6e838ae5c6d8880cec65ec4a7c5c308d8350",
   "message_long_ascii_3700/android/body_hex_tail": "3700:6161616161616161",
-  "message_long_ascii_3700/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_3700/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_3700/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_3700/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_3700/is_device_event": true,
   "message_long_ascii_3700_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_3700_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_3700_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_3700_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3700_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_3700_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_3700_full/is_device_event": true,
   "message_long_ascii_3800/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
   "message_long_ascii_3800/android/body_hex_tail": "3779:6161616161616161",
-  "message_long_ascii_3800/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_3800/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_3800/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_3800/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_3800/is_device_event": true,
   "message_long_ascii_3800_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_3800_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_3800_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_3800_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3800_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_3800_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_3800_full/is_device_event": true,
   "message_long_ascii_3900/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
   "message_long_ascii_3900/android/body_hex_tail": "3779:6161616161616161",
-  "message_long_ascii_3900/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_3900/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_3900/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_3900/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_3900/is_device_event": true,
   "message_long_ascii_3900_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_3900_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_3900_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_3900_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3900_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_3900_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_3900_full/is_device_event": true,
   "message_long_ascii_4000/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
   "message_long_ascii_4000/android/body_hex_tail": "3779:6161616161616161",
-  "message_long_ascii_4000/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_4000/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_4000/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_4000/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_4000/is_device_event": true,
   "message_long_ascii_4000_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_4000_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_4000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_4000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_4000_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_4000_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_4000_full/is_device_event": true,
   "message_long_ascii_4100/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
   "message_long_ascii_4100/android/body_hex_tail": "3779:6161616161616161",
-  "message_long_ascii_4100/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_4100/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_4100/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_4100/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_4100/is_device_event": true,
   "message_long_ascii_4100_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_4100_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_4100_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_4100_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_4100_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_4100_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_4100_full/is_device_event": true,
   "message_long_ascii_5000/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
   "message_long_ascii_5000/android/body_hex_tail": "3779:6161616161616161",
-  "message_long_ascii_5000/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
-  "message_long_ascii_5000/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_5000/ios": "4000 bytes, sha256 87ad91ee914a8cbb8825844092fc79a3fd44f163e60597d093455d030c172996",
+  "message_long_ascii_5000/ios/body_hex_tail": "3450:6161616161616161",
   "message_long_ascii_5000/is_device_event": true,
   "message_long_ascii_5000_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
   "message_long_ascii_5000_full/android/body_hex_tail": "3113:6161616161616161",
-  "message_long_ascii_5000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
-  "message_long_ascii_5000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_5000_full/ios": "4000 bytes, sha256 1de95bbd29a9660709b8ff70d8388be27359f6282f20a2a4a3df6904536f3fbe",
+  "message_long_ascii_5000_full/ios/body_hex_tail": "2797:6161616161616161",
   "message_long_ascii_5000_full/is_device_event": true,
   "message_long_click/android": "5230 bytes, sha256 9e1b1f7ab6f44ad711d44dd80e983419415fbfd14050df720a5ee37a2e7a789f",
   "message_long_click/android/body_hex_tail": "5:73686f7274",
-  "message_long_click/ios": "5509 bytes, sha256 74cecd29d6eedaa1987d95169996f8522d509f099ed1a86c0f070022e946c872",
+  "message_long_click/ios": "5561 bytes, sha256 46fb4b42c129181559da6bc16fbe56673b1ce2476397665df304288d35984855",
   "message_long_click/ios/body_hex_tail": "0:",
   "message_long_click/is_device_event": true,
   "message_long_emoji_10000/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
   "message_long_emoji_10000/android/body_hex_tail": "3779:80f09f9880f09f98",
-  "message_long_emoji_10000/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_10000/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_10000/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_10000/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_10000/is_device_event": true,
   "message_long_emoji_10000_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_10000_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_10000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_10000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_10000_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_10000_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_10000_full/is_device_event": true,
   "message_long_emoji_3000/android": "3205 bytes, sha256 7fdc8abbe06b89bed93584625cb30a5cb65da34ba1ad0b76e84868798acb0d47",
   "message_long_emoji_3000/android/body_hex_tail": "3000:f09f9880f09f9880",
-  "message_long_emoji_3000/ios": "3482 bytes, sha256 6d5a025417cf5354b706c966a492c13a4c96c5b81db762f49c2928b1a381e01d",
+  "message_long_emoji_3000/ios": "3534 bytes, sha256 8e5282ec0e2b15c7d33d23f810b583bf53557b63aa2b617ad510a8405e16d2aa",
   "message_long_emoji_3000/ios/body_hex_tail": "3000:f09f9880f09f9880",
   "message_long_emoji_3000/is_device_event": true,
   "message_long_emoji_3000_full/android": "3871 bytes, sha256 d03d92ab17bbdd51495fae750453a687a4c7369abc1be1fc66fce380efe1184e",
   "message_long_emoji_3000_full/android/body_hex_tail": "3000:f09f9880f09f9880",
-  "message_long_emoji_3000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_3000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3000_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_3000_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_3000_full/is_device_event": true,
   "message_long_emoji_3500/android": "3705 bytes, sha256 d183a347de79bd976be8af70d09fbf2d5d65f88e58db5dbd8fa94ad26ffda152",
   "message_long_emoji_3500/android/body_hex_tail": "3500:f09f9880f09f9880",
-  "message_long_emoji_3500/ios": "3982 bytes, sha256 c3de3764cb2be084f61c2c6e606b360fb3d16610bde87ea69c1704f367e7a872",
-  "message_long_emoji_3500/ios/body_hex_tail": "3500:f09f9880f09f9880",
+  "message_long_emoji_3500/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_3500/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_3500/is_device_event": true,
   "message_long_emoji_3500_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_3500_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_3500_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_3500_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3500_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_3500_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_3500_full/is_device_event": true,
   "message_long_emoji_3700/android": "3905 bytes, sha256 64fce5b435d0716979d3054b8d38690c83871e28928b859f50434d9b6e68191d",
   "message_long_emoji_3700/android/body_hex_tail": "3700:f09f9880f09f9880",
-  "message_long_emoji_3700/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_3700/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_3700/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_3700/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_3700/is_device_event": true,
   "message_long_emoji_3700_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_3700_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_3700_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_3700_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3700_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_3700_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_3700_full/is_device_event": true,
   "message_long_emoji_3800/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
   "message_long_emoji_3800/android/body_hex_tail": "3779:80f09f9880f09f98",
-  "message_long_emoji_3800/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_3800/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_3800/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_3800/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_3800/is_device_event": true,
   "message_long_emoji_3800_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_3800_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_3800_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_3800_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3800_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_3800_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_3800_full/is_device_event": true,
   "message_long_emoji_3900/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
   "message_long_emoji_3900/android/body_hex_tail": "3779:80f09f9880f09f98",
-  "message_long_emoji_3900/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_3900/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_3900/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_3900/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_3900/is_device_event": true,
   "message_long_emoji_3900_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_3900_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_3900_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_3900_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3900_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_3900_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_3900_full/is_device_event": true,
   "message_long_emoji_4000/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
   "message_long_emoji_4000/android/body_hex_tail": "3779:80f09f9880f09f98",
-  "message_long_emoji_4000/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_4000/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_4000/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_4000/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_4000/is_device_event": true,
   "message_long_emoji_4000_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_4000_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_4000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_4000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_4000_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_4000_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_4000_full/is_device_event": true,
   "message_long_emoji_4100/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
   "message_long_emoji_4100/android/body_hex_tail": "3779:80f09f9880f09f98",
-  "message_long_emoji_4100/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_4100/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_4100/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_4100/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_4100/is_device_event": true,
   "message_long_emoji_4100_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_4100_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_4100_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_4100_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_4100_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_4100_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_4100_full/is_device_event": true,
   "message_long_emoji_5000/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
   "message_long_emoji_5000/android/body_hex_tail": "3779:80f09f9880f09f98",
-  "message_long_emoji_5000/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
-  "message_long_emoji_5000/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_5000/ios": "3984 bytes, sha256 50bd283697b7c61d3b26e8d2ddbffc54804da4240f308d9bba35ac560fda62f8",
+  "message_long_emoji_5000/ios/body_hex_tail": "3430:9880f09f9880f09f",
   "message_long_emoji_5000/is_device_event": true,
   "message_long_emoji_5000_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
   "message_long_emoji_5000_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
-  "message_long_emoji_5000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
-  "message_long_emoji_5000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_5000_full/ios": "3988 bytes, sha256 ba8cfd8513dcf23f8e3f678acc97965f8639bf20ed3f3cb053520428cf6e3e8d",
+  "message_long_emoji_5000_full/ios/body_hex_tail": "2779:80f09f9880f09f98",
   "message_long_emoji_5000_full/is_device_event": true,
   "message_long_html_10000/android": "60205 bytes, sha256 d60aacd8b7d1800ebeaaad12a411d3cb2e0867cb40ac571886c2873d8f6b34fe",
   "message_long_html_10000/android/body_hex_tail": "10000:3c3c3c3c3c3c3c3c",
   "message_long_html_10000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -404,7 +404,7 @@
   "message_long_html_10000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -448,7 +448,7 @@
   "message_long_html_3000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -483,7 +483,7 @@
   "message_long_html_3000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -527,7 +527,7 @@
   "message_long_html_3500/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -562,7 +562,7 @@
   "message_long_html_3500_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -606,7 +606,7 @@
   "message_long_html_3700/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -641,7 +641,7 @@
   "message_long_html_3700_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -685,7 +685,7 @@
   "message_long_html_3800/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -720,7 +720,7 @@
   "message_long_html_3800_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -764,7 +764,7 @@
   "message_long_html_3900/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -799,7 +799,7 @@
   "message_long_html_3900_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -843,7 +843,7 @@
   "message_long_html_4000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -878,7 +878,7 @@
   "message_long_html_4000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -922,7 +922,7 @@
   "message_long_html_4100/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -957,7 +957,7 @@
   "message_long_html_4100_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1001,7 +1001,7 @@
   "message_long_html_5000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1036,7 +1036,7 @@
   "message_long_html_5000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1077,100 +1077,100 @@
   "message_long_html_5000_full/is_device_event": true,
   "message_long_newline_10000/android": "2355 bytes, sha256 55b208046ce04253d188c5b67cc2f5b432f0510b6e024c520b4d9a99ecb945c6",
   "message_long_newline_10000/android/body_hex_tail": "1779:696e650a6c696e65",
-  "message_long_newline_10000/ios": "2300 bytes, sha256 b78e3f9308966dd7d0fc2a990c939a6a3951ad32bac74a28b8515272ecf3ed1d",
-  "message_long_newline_10000/ios/body_hex_tail": "1502:0a6c696e650a6c69",
+  "message_long_newline_10000/ios": "2290 bytes, sha256 e48ad7223d5c07376bebc827b5535d595e4170ecc33dc5007a1dea35c3d3d078",
+  "message_long_newline_10000/ios/body_hex_tail": "1450:6e650a6c696e650a",
   "message_long_newline_10000/is_device_event": true,
   "message_long_newline_10000_full/android": "2222 bytes, sha256 f838531d53c9460d5a8f6d9e807e4e565c92bbab89508fce01cdb3c7edcdcb93",
   "message_long_newline_10000_full/android/body_hex_tail": "1113:6c696e650a6c696e",
-  "message_long_newline_10000_full/ios": "2171 bytes, sha256 aba31518e1538ceb3b53d00511224c2ede72b3de5854447d5fda4f3e0726ba52",
-  "message_long_newline_10000_full/ios/body_hex_tail": "856:650a6c696e650a6c",
+  "message_long_newline_10000_full/ios": "2159 bytes, sha256 c2ce792b9af18238a241253a053e903544b715b422dfbd7990b5535986574534",
+  "message_long_newline_10000_full/ios/body_hex_tail": "797:0a6c696e650a6c69",
   "message_long_newline_10000_full/is_device_event": true,
   "message_long_newline_3000/android": "3805 bytes, sha256 5184ca6b522050546218a9ebf42b4b1a8c670506eea80ce45b5d7851e385bd5a",
   "message_long_newline_3000/android/body_hex_tail": "3000:6e650a6c696e650a",
-  "message_long_newline_3000/ios": "3980 bytes, sha256 46f7a98b2f932ac72d9344230fb5a17da78247f66e0fbe98a4143f3d8d08f7ce",
-  "message_long_newline_3000/ios/body_hex_tail": "2902:0a6c696e650a6c69",
+  "message_long_newline_3000/ios": "3970 bytes, sha256 9264e8cf771dc28ac07cba4747aae0aaaaeb65b5a1d9f9b3c8dcd03d69ad7280",
+  "message_long_newline_3000/ios/body_hex_tail": "2850:6e650a6c696e650a",
   "message_long_newline_3000/is_device_event": true,
   "message_long_newline_3000_full/android": "3902 bytes, sha256 961eed9942d9a635add2c4fce1106d136fc2ecd3fe23024720dc455f10306860",
   "message_long_newline_3000_full/android/body_hex_tail": "2513:6c696e650a6c696e",
-  "message_long_newline_3000_full/ios": "3851 bytes, sha256 a192298747591fcd4ea6903b7c7d338ab6b0e920018f8d1bb3787615b366b659",
-  "message_long_newline_3000_full/ios/body_hex_tail": "2256:650a6c696e650a6c",
+  "message_long_newline_3000_full/ios": "3839 bytes, sha256 fac646bf07854a97083d099a04c94e2736e64356a9bb71ea86f8686f92cdc184",
+  "message_long_newline_3000_full/ios/body_hex_tail": "2197:0a6c696e650a6c69",
   "message_long_newline_3000_full/is_device_event": true,
   "message_long_newline_3500/android": "3915 bytes, sha256 623c3dad6a6cd23c48909e18a20192dec4ca837afd5fa78afc78d8af766075cb",
   "message_long_newline_3500/android/body_hex_tail": "3079:696e650a6c696e65",
-  "message_long_newline_3500/ios": "3860 bytes, sha256 f290b069f742e600717107ebd7c73bc5c4398411fa00a2180794e59502eb9fe3",
-  "message_long_newline_3500/ios/body_hex_tail": "2802:0a6c696e650a6c69",
+  "message_long_newline_3500/ios": "3850 bytes, sha256 15ee447a5cb9b933781515ac1ca93e20fdefbdb2b7eca4b6f07db95276d11612",
+  "message_long_newline_3500/ios/body_hex_tail": "2750:6e650a6c696e650a",
   "message_long_newline_3500/is_device_event": true,
   "message_long_newline_3500_full/android": "3782 bytes, sha256 0b1c971702d3ddbf3631f841304d3ff340d624faddfdbbde8e96c3e39dc33ddb",
   "message_long_newline_3500_full/android/body_hex_tail": "2413:6c696e650a6c696e",
-  "message_long_newline_3500_full/ios": "3731 bytes, sha256 a6703eec1472feb16d901761a960661ca351be30eafdd5216733ffbc7f7a3c2a",
-  "message_long_newline_3500_full/ios/body_hex_tail": "2156:650a6c696e650a6c",
+  "message_long_newline_3500_full/ios": "3719 bytes, sha256 915a2d3cf56b8a84d39200bb7e7daa323ba5d19ab5c47acab5f9a37ad87a62f5",
+  "message_long_newline_3500_full/ios/body_hex_tail": "2097:0a6c696e650a6c69",
   "message_long_newline_3500_full/is_device_event": true,
   "message_long_newline_3700/android": "3867 bytes, sha256 c7381be88d80247d5947f07471ef9bb8355f1ab5300e9f86cccde6cc17b13bb4",
   "message_long_newline_3700/android/body_hex_tail": "3039:696e650a6c696e65",
-  "message_long_newline_3700/ios": "3812 bytes, sha256 893572d38762af8b02f0cb4092f502cc2cec5a1d4ea776e510bba2d4c8209a41",
-  "message_long_newline_3700/ios/body_hex_tail": "2762:0a6c696e650a6c69",
+  "message_long_newline_3700/ios": "3802 bytes, sha256 831d236b2507d269cdda4b7eae9c85f09ecc1152ac2b690d47e06a5b833d102d",
+  "message_long_newline_3700/ios/body_hex_tail": "2710:6e650a6c696e650a",
   "message_long_newline_3700/is_device_event": true,
   "message_long_newline_3700_full/android": "3734 bytes, sha256 eb11d4aceaa6c34e7140777c24bc94ffd0940837ebe3beb9ff6dfac511df01f2",
   "message_long_newline_3700_full/android/body_hex_tail": "2373:6c696e650a6c696e",
-  "message_long_newline_3700_full/ios": "3683 bytes, sha256 7beec6c65d2e071a1cc0c9740fa47d32d79b07a14cee7643bc6f7cfd862e64fb",
-  "message_long_newline_3700_full/ios/body_hex_tail": "2116:650a6c696e650a6c",
+  "message_long_newline_3700_full/ios": "3671 bytes, sha256 83873557e24a31b6d659c50709e53c9a7ca28b76958ef26fe146c3da856fd4ab",
+  "message_long_newline_3700_full/ios/body_hex_tail": "2057:0a6c696e650a6c69",
   "message_long_newline_3700_full/is_device_event": true,
   "message_long_newline_3800/android": "3843 bytes, sha256 0fac5a578c20f3ec63750877f39983e09bf0a777e44544ef68914b5680cb7a6c",
   "message_long_newline_3800/android/body_hex_tail": "3019:696e650a6c696e65",
-  "message_long_newline_3800/ios": "3788 bytes, sha256 0745a3777148c1985de1495c01d117b8b5b48fa7a93e1d2a3702c24982134f2f",
-  "message_long_newline_3800/ios/body_hex_tail": "2742:0a6c696e650a6c69",
+  "message_long_newline_3800/ios": "3778 bytes, sha256 4ed5f5efa844865f7eda6f0c0727da8e5d14f0569834182899fe77f332f0eee6",
+  "message_long_newline_3800/ios/body_hex_tail": "2690:6e650a6c696e650a",
   "message_long_newline_3800/is_device_event": true,
   "message_long_newline_3800_full/android": "3710 bytes, sha256 e83305ec0bb51a6436fd5de8e58b4ec672d37ea7f5cf720b6d9179918505cc78",
   "message_long_newline_3800_full/android/body_hex_tail": "2353:6c696e650a6c696e",
-  "message_long_newline_3800_full/ios": "3659 bytes, sha256 edd6f4057d88595cb88b801b5a1300efdf480ab0cb6de11d4b11d893eae399d5",
-  "message_long_newline_3800_full/ios/body_hex_tail": "2096:650a6c696e650a6c",
+  "message_long_newline_3800_full/ios": "3647 bytes, sha256 f74e6b206a34658caadb611e09af199f9d7f74908ba73aa40a2e03c16802abb9",
+  "message_long_newline_3800_full/ios/body_hex_tail": "2037:0a6c696e650a6c69",
   "message_long_newline_3800_full/is_device_event": true,
   "message_long_newline_3900/android": "3819 bytes, sha256 24db8ee498d173595343a2660d183b75202014b909cbec4e979632d5a761bb3a",
   "message_long_newline_3900/android/body_hex_tail": "2999:696e650a6c696e65",
-  "message_long_newline_3900/ios": "3764 bytes, sha256 ce26a05fc891ba1ccc75d154982716c941e4418030ece061a80dad6e0d27d094",
-  "message_long_newline_3900/ios/body_hex_tail": "2722:0a6c696e650a6c69",
+  "message_long_newline_3900/ios": "3754 bytes, sha256 be91c03881c0bfd957780a852767605d314e1bb62e7fca4c3c428862bc4d473f",
+  "message_long_newline_3900/ios/body_hex_tail": "2670:6e650a6c696e650a",
   "message_long_newline_3900/is_device_event": true,
   "message_long_newline_3900_full/android": "3686 bytes, sha256 8574943b79293a529e5a3769ae77dde83b871399f5c67eb3789a0c16af5f131b",
   "message_long_newline_3900_full/android/body_hex_tail": "2333:6c696e650a6c696e",
-  "message_long_newline_3900_full/ios": "3635 bytes, sha256 ff2a56a09252ec355241071b1b95fe02a703fc031efad3bd487693c117dec66c",
-  "message_long_newline_3900_full/ios/body_hex_tail": "2076:650a6c696e650a6c",
+  "message_long_newline_3900_full/ios": "3623 bytes, sha256 8c5e424603686a6a01b8e00a21e5af709ecedb8f8c5dbe1b34431de62febc000",
+  "message_long_newline_3900_full/ios/body_hex_tail": "2017:0a6c696e650a6c69",
   "message_long_newline_3900_full/is_device_event": true,
   "message_long_newline_4000/android": "3795 bytes, sha256 653df949f0472ac0c2857b8adf5ddf3cda0995f8f5aa2ffc6c6a065348f9a9c4",
   "message_long_newline_4000/android/body_hex_tail": "2979:696e650a6c696e65",
-  "message_long_newline_4000/ios": "3740 bytes, sha256 35fbf9854282f3f3e7672be2d46ce35cf5c4354a6f38f0a8ff81a9cf027ecd9c",
-  "message_long_newline_4000/ios/body_hex_tail": "2702:0a6c696e650a6c69",
+  "message_long_newline_4000/ios": "3730 bytes, sha256 fa8af035a13e5709779545ec43d3b3fd6279164c5047724e5fbb70116026ea5b",
+  "message_long_newline_4000/ios/body_hex_tail": "2650:6e650a6c696e650a",
   "message_long_newline_4000/is_device_event": true,
   "message_long_newline_4000_full/android": "3662 bytes, sha256 b807e18978085e154048c6989123c9b39708a8871b2ddad34e8c851ec8a6d585",
   "message_long_newline_4000_full/android/body_hex_tail": "2313:6c696e650a6c696e",
-  "message_long_newline_4000_full/ios": "3611 bytes, sha256 4b36bba7a6ba4b1a1a87fd7d08e2047f0e8717273e1fddb1e475ac606310a4b0",
-  "message_long_newline_4000_full/ios/body_hex_tail": "2056:650a6c696e650a6c",
+  "message_long_newline_4000_full/ios": "3599 bytes, sha256 e00f106e18ac9d5a9d2df657983286029499fdf6a97f087af1dc22205c929363",
+  "message_long_newline_4000_full/ios/body_hex_tail": "1997:0a6c696e650a6c69",
   "message_long_newline_4000_full/is_device_event": true,
   "message_long_newline_4100/android": "3771 bytes, sha256 85e40dd1e0f5a462bfce4220ba122d24f42dec0c42391dcd3bf7144f9cd709ee",
   "message_long_newline_4100/android/body_hex_tail": "2959:696e650a6c696e65",
-  "message_long_newline_4100/ios": "3716 bytes, sha256 97aaf5a8b5b553bb47ac4e7b217e70e4673973265aaaf3708982bada25dce6eb",
-  "message_long_newline_4100/ios/body_hex_tail": "2682:0a6c696e650a6c69",
+  "message_long_newline_4100/ios": "3706 bytes, sha256 d4f29f93b720b52b33d07b9f856ab54d257263be2d68d99ea449e49bec3205e9",
+  "message_long_newline_4100/ios/body_hex_tail": "2630:6e650a6c696e650a",
   "message_long_newline_4100/is_device_event": true,
   "message_long_newline_4100_full/android": "3638 bytes, sha256 d3321700695594c8dff9d94faed5cc2da71a69a3c8750ca336111e3a18579023",
   "message_long_newline_4100_full/android/body_hex_tail": "2293:6c696e650a6c696e",
-  "message_long_newline_4100_full/ios": "3587 bytes, sha256 7598678095228bad0b73df953a8ec8ccb4c5a54aafdb3407a044b5940a933af8",
-  "message_long_newline_4100_full/ios/body_hex_tail": "2036:650a6c696e650a6c",
+  "message_long_newline_4100_full/ios": "3575 bytes, sha256 826f89f968910bad43ca86388211c4470cc849ed98dc1bd67d1b4884305d7cd4",
+  "message_long_newline_4100_full/ios/body_hex_tail": "1977:0a6c696e650a6c69",
   "message_long_newline_4100_full/is_device_event": true,
   "message_long_newline_5000/android": "3555 bytes, sha256 b9d96f9300a6801eabcece17f680c425a9337834555dfd5b4cf92c8bc6546b8e",
   "message_long_newline_5000/android/body_hex_tail": "2779:696e650a6c696e65",
-  "message_long_newline_5000/ios": "3500 bytes, sha256 b83c6810901047bdcf651b9137a82249bd741e2f2ada080c0b81f3138c953f7b",
-  "message_long_newline_5000/ios/body_hex_tail": "2502:0a6c696e650a6c69",
+  "message_long_newline_5000/ios": "3490 bytes, sha256 297d96658f80da0604317a4d25c755a4f33eb4f778ae89872b457fc4501f476c",
+  "message_long_newline_5000/ios/body_hex_tail": "2450:6e650a6c696e650a",
   "message_long_newline_5000/is_device_event": true,
   "message_long_newline_5000_full/android": "3422 bytes, sha256 8b7bfe5b7f4ef474f0ba1f780d7fbaaef83daff1aaf22bcf201fcdcdac50a158",
   "message_long_newline_5000_full/android/body_hex_tail": "2113:6c696e650a6c696e",
-  "message_long_newline_5000_full/ios": "3371 bytes, sha256 c5923d02528afb746c6498f828c43b4617bf3a5f1f54778d5c450e561100bce9",
-  "message_long_newline_5000_full/ios/body_hex_tail": "1856:650a6c696e650a6c",
+  "message_long_newline_5000_full/ios": "3359 bytes, sha256 24345e9a272ee47c5d447b26ed65d06a9b507c41287bdf68856496b7ce02c56d",
+  "message_long_newline_5000_full/ios/body_hex_tail": "1797:0a6c696e650a6c69",
   "message_long_newline_5000_full/is_device_event": true,
   "message_long_quotes_10000/android": "20205 bytes, sha256 e3df3b346a4e5ef530d30947e761fd2ecbf6ec8e34584f40a1b88afb2082476a",
   "message_long_quotes_10000/android/body_hex_tail": "10000:2222222222222222",
   "message_long_quotes_10000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1205,7 +1205,7 @@
   "message_long_quotes_10000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1246,8 +1246,40 @@
   "message_long_quotes_10000_full/is_device_event": true,
   "message_long_quotes_3000/android": "1779 bytes, sha256 7602f782ec602bdf1ace928668b5ed47f22e0818b08d641e374e3074b7107260",
   "message_long_quotes_3000/android/body_hex_tail": "779:2222222222222222",
-  "message_long_quotes_3000/ios": "1502 bytes, sha256 38e1894fe1643af41dd1b3d47c5598cf42490818a97408952e67d4de49c59f2c",
-  "message_long_quotes_3000/ios/body_hex_tail": "502:2222222222222222",
+  "message_long_quotes_3000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\""
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3000/ios/body_hex_tail": "450:2222222222222222",
   "message_long_quotes_3000/is_device_event": true,
   "message_long_quotes_3000_full/android": {
     "data": {
@@ -1281,7 +1313,7 @@
   "message_long_quotes_3000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1342,15 +1374,13 @@
   "message_long_quotes_3500/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
       "payload": {
         "aps": {
-          "alert": {
-            "body": "\"\""
-          },
+          "alert": {},
           "interruption-level": "active",
           "mutable-content": 1,
           "relevance-score": 0.5,
@@ -1372,14 +1402,14 @@
       }
     }
   },
-  "message_long_quotes_3500/ios/body_hex_tail": "2:2222",
+  "message_long_quotes_3500/ios/body_hex_tail": "0:",
   "message_long_quotes_3500/is_device_event": true,
   "message_long_quotes_3500_full/android": "7871 bytes, sha256 26b728de8f25806805af0e6bf4459948bdc4ef325f0c55f6b914ee732e4aadc3",
   "message_long_quotes_3500_full/android/body_hex_tail": "3500:2222222222222222",
   "message_long_quotes_3500_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1440,7 +1470,7 @@
   "message_long_quotes_3700/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1475,7 +1505,7 @@
   "message_long_quotes_3700_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1519,7 +1549,7 @@
   "message_long_quotes_3800/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1554,7 +1584,7 @@
   "message_long_quotes_3800_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1598,7 +1628,7 @@
   "message_long_quotes_3900/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1633,7 +1663,7 @@
   "message_long_quotes_3900_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1677,7 +1707,7 @@
   "message_long_quotes_4000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1712,7 +1742,7 @@
   "message_long_quotes_4000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1756,7 +1786,7 @@
   "message_long_quotes_4100/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1791,7 +1821,7 @@
   "message_long_quotes_4100_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1835,7 +1865,7 @@
   "message_long_quotes_5000/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1870,7 +1900,7 @@
   "message_long_quotes_5000_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -1911,103 +1941,103 @@
   "message_long_quotes_5000_full/is_device_event": true,
   "message_long_title/android": "5210 bytes, sha256 6823847b0ffc80da792a229e9ff555c001559bc1678a5807a28735713fc437b7",
   "message_long_title/android/body_hex_tail": "5:73686f7274",
-  "message_long_title/ios": "5499 bytes, sha256 98c4c95be190232c398e4904d66bc93e2241a496e6f652fb7dfc05813377b3d8",
+  "message_long_title/ios": "5551 bytes, sha256 bfdec493a3dac5979190c8d742842f83bc215dfe83bab36b8daf7c711b2c3200",
   "message_long_title/ios/body_hex_tail": "0:",
   "message_long_title/is_device_event": true,
   "message_long_title_and_body/android": "4000 bytes, sha256 d32cc9db90e32debd1fff5c8db4f16350dc054c15f669af903459caec73b4135",
   "message_long_title_and_body/android/body_hex_tail": "779:6d6d6d6d6d6d6d6d",
-  "message_long_title_and_body/ios": "4000 bytes, sha256 b80d0b9ca57918a4f7909ebda1320f3b57e92e83e849f554c46f41bc6b63faf7",
-  "message_long_title_and_body/ios/body_hex_tail": "491:6d6d6d6d6d6d6d6d",
+  "message_long_title_and_body/ios": "4000 bytes, sha256 35b62fcd65a608bf4d4e47566e74bdc3f3b78574aae5aff662f785c4f8740bba",
+  "message_long_title_and_body/ios/body_hex_tail": "439:6d6d6d6d6d6d6d6d",
   "message_long_title_and_body/is_device_event": true,
   "message_long_umlaut_10000/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
   "message_long_umlaut_10000/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_10000/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_10000/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_10000/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_10000/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_10000/is_device_event": true,
   "message_long_umlaut_10000_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_10000_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_10000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_10000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_10000_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_10000_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_10000_full/is_device_event": true,
   "message_long_umlaut_3000/android": "3205 bytes, sha256 e44fcf592ef1b75ce037225748aa3eea8fee9f491092bc451e4de2d1aaffa765",
   "message_long_umlaut_3000/android/body_hex_tail": "3000:c3bcc3bcc3bcc3bc",
-  "message_long_umlaut_3000/ios": "3482 bytes, sha256 70379fa0160b12bf4a60beacf43e0b56182ac382587ff59e5e061bbe1626202c",
+  "message_long_umlaut_3000/ios": "3534 bytes, sha256 1f15bb30420d9849562bcfe72c60cbb14f3116c0f5ca17f64d0fef26d716f69e",
   "message_long_umlaut_3000/ios/body_hex_tail": "3000:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_3000/is_device_event": true,
   "message_long_umlaut_3000_full/android": "3871 bytes, sha256 7c6abf6f9ecea72c3e488c9df4ccc711fe081261a97537c508ca959c80e3881e",
   "message_long_umlaut_3000_full/android/body_hex_tail": "3000:c3bcc3bcc3bcc3bc",
-  "message_long_umlaut_3000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_3000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3000_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_3000_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_3000_full/is_device_event": true,
   "message_long_umlaut_3500/android": "3705 bytes, sha256 a7cb2648f79bf55c1917ce75640c78d548efcc91c2a675b53db36324aa845064",
   "message_long_umlaut_3500/android/body_hex_tail": "3500:c3bcc3bcc3bcc3bc",
-  "message_long_umlaut_3500/ios": "3982 bytes, sha256 7bfb227f651144abeb0fcd44fc7d5483b79f8a711b869fb20bfbf747934e9432",
-  "message_long_umlaut_3500/ios/body_hex_tail": "3500:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3500/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_3500/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_3500/is_device_event": true,
   "message_long_umlaut_3500_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_3500_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_3500_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_3500_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3500_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_3500_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_3500_full/is_device_event": true,
   "message_long_umlaut_3700/android": "3905 bytes, sha256 59748a0831b8065414decd24cbaca07becf94abd22a8b623874d2aced6ba5f26",
   "message_long_umlaut_3700/android/body_hex_tail": "3700:c3bcc3bcc3bcc3bc",
-  "message_long_umlaut_3700/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_3700/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3700/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_3700/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_3700/is_device_event": true,
   "message_long_umlaut_3700_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_3700_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_3700_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_3700_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3700_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_3700_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_3700_full/is_device_event": true,
   "message_long_umlaut_3800/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
   "message_long_umlaut_3800/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_3800/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_3800/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3800/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_3800/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_3800/is_device_event": true,
   "message_long_umlaut_3800_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_3800_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_3800_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_3800_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3800_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_3800_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_3800_full/is_device_event": true,
   "message_long_umlaut_3900/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
   "message_long_umlaut_3900/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_3900/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_3900/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3900/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_3900/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_3900/is_device_event": true,
   "message_long_umlaut_3900_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_3900_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_3900_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_3900_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3900_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_3900_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_3900_full/is_device_event": true,
   "message_long_umlaut_4000/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
   "message_long_umlaut_4000/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_4000/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_4000/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4000/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_4000/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_4000/is_device_event": true,
   "message_long_umlaut_4000_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_4000_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_4000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_4000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4000_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_4000_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_4000_full/is_device_event": true,
   "message_long_umlaut_4100/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
   "message_long_umlaut_4100/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_4100/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_4100/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4100/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_4100/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_4100/is_device_event": true,
   "message_long_umlaut_4100_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_4100_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_4100_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_4100_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4100_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_4100_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_4100_full/is_device_event": true,
   "message_long_umlaut_5000/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
   "message_long_umlaut_5000/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_5000/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
-  "message_long_umlaut_5000/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_5000/ios": "4000 bytes, sha256 c5c2953aa271143f30516f18aeb4a57fd6a4394396777090d8f0ae2344d384f0",
+  "message_long_umlaut_5000/ios/body_hex_tail": "3450:c3bcc3bcc3bcc3bc",
   "message_long_umlaut_5000/is_device_event": true,
   "message_long_umlaut_5000_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
   "message_long_umlaut_5000_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
-  "message_long_umlaut_5000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
-  "message_long_umlaut_5000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_5000_full/ios": "3984 bytes, sha256 43b37031a6bfd1c37f2b989c219493dfbab1ef2608a4cdd97e720cb1b28d0af4",
+  "message_long_umlaut_5000_full/ios/body_hex_tail": "2779:bcc3bcc3bcc3bcc3",
   "message_long_umlaut_5000_full/is_device_event": true,
   "message_minimal/android": {
     "data": {
@@ -2030,7 +2060,7 @@
   "message_minimal/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2082,7 +2112,7 @@
   "message_priority_-1/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2133,7 +2163,7 @@
   "message_priority_0/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2185,7 +2215,7 @@
   "message_priority_1/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2236,7 +2266,7 @@
   "message_priority_2/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2287,7 +2317,7 @@
   "message_priority_3/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2342,7 +2372,7 @@
   "message_priority_4/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2397,7 +2427,7 @@
   "message_priority_5/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2452,7 +2482,7 @@
   "message_priority_6/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2504,7 +2534,7 @@
   "message_title_only/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2552,7 +2582,7 @@
   "poll_request/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "50b03127c69c6265bc294ca46f4b80a57a369ad080b105dee4857baff8a15505",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2591,7 +2621,7 @@
   "poll_request_empty/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2633,7 +2663,7 @@
   "poll_request_full/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "seq-1",
+        "apns-collapse-id": "5010d1fb67b539289de3f009f76ffdd0fc78420b7c7b405b673158a82eb24f23",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2673,7 +2703,7 @@
   "poll_request_priority_-1/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2711,7 +2741,7 @@
   "poll_request_priority_0/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2750,7 +2780,7 @@
   "poll_request_priority_1/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2788,7 +2818,7 @@
   "poll_request_priority_2/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2826,7 +2856,7 @@
   "poll_request_priority_3/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2868,7 +2898,7 @@
   "poll_request_priority_4/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2910,7 +2940,7 @@
   "poll_request_priority_5/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },
@@ -2952,7 +2982,7 @@
   "poll_request_priority_6/ios": {
     "apns": {
       "headers": {
-        "apns-collapse-id": "msgid0000001",
+        "apns-collapse-id": "432032efd52992c1db7375ff92d877bdbb147bafd0bd7a90b85d5fda5e64593a",
         "apns-priority": "10",
         "apns-push-type": "alert"
       },

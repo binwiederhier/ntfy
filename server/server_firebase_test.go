@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
@@ -170,7 +171,7 @@ func TestToFirebaseMessage_Message_Normal_Allowed(t *testing.T) {
 	}, fbm.Android)
 	require.Equal(t, &messaging.APNSConfig{
 		Headers: map[string]string{
-			"apns-collapse-id": m.ID,
+			"apns-collapse-id": firebase.APNSCollapseID(m),
 		},
 		Payload: &messaging.APNSPayload{
 			Aps: &messaging.Aps{
@@ -265,7 +266,7 @@ func TestToFirebaseMessage_PollRequest(t *testing.T) {
 	require.Nil(t, fbm.Android)
 	require.Equal(t, &messaging.APNSConfig{
 		Headers: map[string]string{
-			"apns-collapse-id": m.ID,
+			"apns-collapse-id": firebase.APNSCollapseID(m),
 		},
 		Payload: &messaging.APNSPayload{
 			Aps: &messaging.Aps{
@@ -373,17 +374,18 @@ func TestToFirebaseMessage_APNSCollapseIDMatchesTokenPath(t *testing.T) {
 	m := model.NewDefaultMessage("mytopic", "this is a message")
 	fbm, err := toFirebaseMessage(m, nil)
 	require.Nil(t, err)
-	require.Equal(t, m.ID, fbm.APNS.Headers["apns-collapse-id"])
+	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
 
 	m = model.NewDefaultMessage("mytopic", "updated message")
 	m.SequenceID = "seq1"
 	fbm, err = toFirebaseMessage(m, nil)
 	require.Nil(t, err)
-	require.Equal(t, "seq1", fbm.APNS.Headers["apns-collapse-id"])
+	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
 
-	// Protected topic: the poll request keeps the message's collapse ID
+	// Protected topic: the poll request keeps the message's collapse ID, which does not give away the sequence ID
 	fbm, err = toFirebaseMessage(m, &testAuther{Allow: false})
 	require.Nil(t, err)
 	require.Equal(t, "poll_request", fbm.Data["event"])
-	require.Equal(t, "seq1", fbm.APNS.Headers["apns-collapse-id"])
+	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
+	require.NotContains(t, fbm.APNS.Headers["apns-collapse-id"], "seq1")
 }

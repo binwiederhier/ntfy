@@ -10,9 +10,10 @@ const (
 	postgresSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = $1`
 	postgresSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
 	postgresSelectTargetsForTopicQuery = `
-		SELECT d.id, d.fid, d.platform, d.user_id
+		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user_name, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
+		LEFT JOIN "user" u ON u.id = d.user_id AND u.deleted IS NULL
 		WHERE t.topic = $1 AND d.delivery = $2
 	`
 	postgresInsertDeviceQuery = `
@@ -26,6 +27,7 @@ const (
 		RETURNING requested_delivery
 	`
 	postgresDeleteDeviceQuery              = `DELETE FROM device WHERE id = $1`
+	postgresDeleteDeviceWithFIDQuery       = `DELETE FROM device WHERE id = $1 AND fid = $2 RETURNING id`
 	postgresDeleteOtherDevicesWithFIDQuery = `DELETE FROM device WHERE fid = $1 AND id <> $2 RETURNING id`
 	postgresInsertDeviceTopicQuery         = `INSERT INTO device_topic (device_id, topic) VALUES ($1, $2)`
 	postgresDeleteDeviceTopicAllQuery      = `DELETE FROM device_topic WHERE device_id = $1`
@@ -43,6 +45,7 @@ func NewPostgresStore(d *db.DB) *Store {
 			insertDevice:              postgresInsertDeviceQuery,
 			updateDevice:              postgresUpdateDeviceQuery,
 			deleteDevice:              postgresDeleteDeviceQuery,
+			deleteDeviceWithFID:       postgresDeleteDeviceWithFIDQuery,
 			deleteOtherDevicesWithFID: postgresDeleteOtherDevicesWithFIDQuery,
 			insertDeviceTopic:         postgresInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:      postgresDeleteDeviceTopicAllQuery,

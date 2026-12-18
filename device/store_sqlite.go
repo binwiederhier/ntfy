@@ -11,9 +11,10 @@ const (
 	sqliteSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = ?`
 	sqliteSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
 	sqliteSelectTargetsForTopicQuery = `
-		SELECT d.id, d.fid, d.platform, d.user_id
+		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
+		LEFT JOIN user u ON u.id = d.user_id AND u.deleted IS NULL
 		WHERE t.topic = ? AND d.delivery = ?
 	`
 	sqliteInsertDeviceQuery = `
@@ -27,6 +28,7 @@ const (
 		RETURNING requested_delivery
 	`
 	sqliteDeleteDeviceQuery              = `DELETE FROM device WHERE id = ?`
+	sqliteDeleteDeviceWithFIDQuery       = `DELETE FROM device WHERE id = ? AND fid = ? RETURNING id`
 	sqliteDeleteOtherDevicesWithFIDQuery = `DELETE FROM device WHERE fid = ? AND id <> ? RETURNING id`
 	sqliteInsertDeviceTopicQuery         = `INSERT INTO device_topic (device_id, topic) VALUES (?, ?)`
 	sqliteDeleteDeviceTopicAllQuery      = `DELETE FROM device_topic WHERE device_id = ?`
@@ -44,6 +46,7 @@ func NewSQLiteStore(d *db.DB) *Store {
 			insertDevice:              sqliteInsertDeviceQuery,
 			updateDevice:              sqliteUpdateDeviceQuery,
 			deleteDevice:              sqliteDeleteDeviceQuery,
+			deleteDeviceWithFID:       sqliteDeleteDeviceWithFIDQuery,
 			deleteOtherDevicesWithFID: sqliteDeleteOtherDevicesWithFIDQuery,
 			insertDeviceTopic:         sqliteInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:      sqliteDeleteDeviceTopicAllQuery,

@@ -29,6 +29,7 @@ type queries struct {
 	insertDevice              string
 	updateDevice              string
 	deleteDevice              string
+	deleteDeviceWithFID       string
 	deleteOtherDevicesWithFID string
 	insertDeviceTopic         string
 	deleteDeviceTopicAll      string
@@ -121,6 +122,22 @@ func (s *Store) Remove(id string) error {
 	})
 }
 
+// RemoveWithFID deletes the device with the given ID and its topics, but only if it still has the given FID:
+// a dead FID must not delete a device that registered a new one since the send. The device row goes first,
+// as in Remove.
+func (s *Store) RemoveWithFID(id, fid string) error {
+	return db.ExecTx(s.db, func(tx *sql.Tx) error {
+		var deleted string
+		if err := tx.QueryRow(s.queries.deleteDeviceWithFID, id, fid).Scan(&deleted); errors.Is(err, sql.ErrNoRows) {
+			return nil // Gone, or registered a new FID since the send
+		} else if err != nil {
+			return err
+		}
+		_, err := tx.Exec(s.queries.deleteDeviceTopicAll, deleted)
+		return err
+	})
+}
+
 // TargetsForTopic returns the devices registered for the given topic that get per-device sends, read from a
 // replica. Sends follow what the app reported (delivery), not what the server wants, so a
 // device is only sent to by FID once it said it left its FCM topics.
@@ -133,7 +150,7 @@ func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	targets := make([]*Target, 0)
 	for rows.Next() {
 		t := &Target{}
-		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID); err != nil {
+		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID, &t.UserName, &t.UserRole, &t.UserSyncTopic); err != nil {
 			return nil, err
 		}
 		targets = append(targets, t)

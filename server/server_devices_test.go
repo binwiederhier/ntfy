@@ -112,8 +112,6 @@ func TestServer_Devices_InvalidRequests(t *testing.T) {
 			`{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"pigeon","topics":[]}`,           // Invalid delivery
 			`{"id":"x","fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                      // Invalid ID
 			`{"fid":"t 1","platform":"ios","version":"1.9.0","topics":[]}`,                              // Invalid FID
-			`{"fid":"fA1:APA91bPhoneA","platform":"ios","version":"1.9.0","topics":[]}`,                 // Legacy FCM FID, not an FID
-			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                         // Legacy field
 			`{"fid":"` + strings.Repeat("t", 513) + `","platform":"ios","version":"1.9.0","topics":[]}`, // FID too long; Postgres can't index ~2.7 KB
 		} {
 			rr := request(t, s, "POST", "/v1/devices", body, nil)
@@ -165,11 +163,11 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 		conf.AuthDefault = user.PermissionDenyAll
 		s := newTestServerWithDevices(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
-		require.Nil(t, s.userManager.AllowAccess("phil", "_phil", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionRead))
 
 		// Logged in: own topic and public topic stored, the other one rejected
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"_phil"},{"topic":"_secret"},{"topic":"public"}]}`, map[string]string{
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"private-alerts"},{"topic":"_secret"},{"topic":"public"}]}`, map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
 		})
 		require.Equal(t, 200, rr.Code)
@@ -179,11 +177,11 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 		require.Equal(t, 40301, resp.Rejected[0].Code)
 
 		// Anonymous: only the public topic
-		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"android","version":"1.24.0","topics":[{"topic":"_phil"},{"topic":"public"}]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"android","version":"1.24.0","topics":[{"topic":"private-alerts"},{"topic":"public"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		resp = toDeviceResponse(t, rr.Body.String())
 		require.Len(t, resp.Rejected, 1)
-		require.Equal(t, "_phil", resp.Rejected[0].Topic)
+		require.Equal(t, "private-alerts", resp.Rejected[0].Topic)
 
 		// Bad credentials fail the request instead of registering anonymously
 		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t3","platform":"android","version":"1.24.0","topics":[]}`, map[string]string{

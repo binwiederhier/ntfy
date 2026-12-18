@@ -32,7 +32,7 @@ const (
 
 var (
 	deviceIDRegex      = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
-	deviceFIDRegex     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`) // Opaque, base64url today; no ":" (legacy FCM tokens have one)
+	deviceFIDRegex     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`) // Opaque, base64url today
 	deviceCreationRule = limit.Rule{
 		Kind:   limit.KindDevices,
 		Burst:  deviceCreationLimitBurst,

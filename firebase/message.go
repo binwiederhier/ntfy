@@ -13,31 +13,37 @@ import (
 	"heckel.io/ntfy/v2/model"
 )
 
-// APNs header values and presentation of device sends to iOS, see "iOS presentation" in
-// https://github.com/binwiederhier/ntfy/issues/2251
 const (
-	apnsHeaderPushType      = "apns-push-type"
-	apnsHeaderPriority      = "apns-priority"
-	APNSHeaderCollapseID    = "apns-collapse-id"
-	apnsPushTypeAlert       = "alert"
-	apnsPushTypeBackground  = "background"
-	apnsPriorityImmediate   = "10"
-	apnsPriorityBackground  = "5"
-	apnsInterruptionLevel   = "interruption-level"
-	apnsRelevanceScore      = "relevance-score"
-	apnsLevelPassive        = "passive"
-	apnsLevelActive         = "active"
-	apnsLevelTimeSensitive  = "time-sensitive"
-	apnsSoundDefault        = "default"
-	fcmAndroidPriorityHigh  = "high"
-	fcmDataTruncated        = "truncated"
-	fcmDataTruncatedValue   = "1"
-	fcmDataTitle            = "title"
-	fcmDataMessage          = "message"
+	// Limits and defaults
 	messageLimit            = 4000          // Bytes of a serialized FCM message, see TruncateMessage
 	newMessageBody          = "New message" // Alert body of poll requests
 	firebaseDefaultPriority = 3
 	firebaseHighPriority    = 4 // From here on, Android gets a high priority message
+
+	// FCM data fields and Android
+	fcmDataTitle           = "title"
+	fcmDataMessage         = "message"
+	fcmDataTruncated       = "truncated"
+	fcmDataTruncatedValue  = "1"
+	fcmTruncatedJSON       = `,"truncated":"1"` // What marking a message as truncated adds to its JSON
+	fcmAndroidPriorityHigh = "high"
+
+	// APNs headers and their values
+	apnsHeaderPushType     = "apns-push-type"
+	apnsHeaderPriority     = "apns-priority"
+	APNSHeaderCollapseID   = "apns-collapse-id"
+	apnsPushTypeAlert      = "alert"
+	apnsPushTypeBackground = "background"
+	apnsPriorityImmediate  = "10"
+	apnsPriorityBackground = "5"
+
+	// Presentation of iOS alerts, see "iOS presentation" in https://github.com/binwiederhier/ntfy/issues/2251
+	apnsInterruptionLevel  = "interruption-level"
+	apnsRelevanceScore     = "relevance-score"
+	apnsLevelPassive       = "passive"
+	apnsLevelActive        = "active"
+	apnsLevelTimeSensitive = "time-sensitive"
+	apnsSoundDefault       = "default"
 )
 
 var (
@@ -125,11 +131,11 @@ func TruncateMessage(m *messaging.Message) *messaging.Message {
 		return m
 	}
 	if len(s) > messageLimit {
-		over := len(s) - messageLimit + 16 // = len("truncated":"1",), sigh ...
-		message, ok := m.Data["message"]
+		over := len(s) - messageLimit + len(fcmTruncatedJSON)
+		message, ok := m.Data[fcmDataMessage]
 		if ok && len(message) > over {
-			m.Data["truncated"] = "1"
-			m.Data["message"] = message[:len(message)-over]
+			m.Data[fcmDataTruncated] = fcmDataTruncatedValue
+			m.Data[fcmDataMessage] = message[:len(message)-over]
 		}
 	}
 	return m
@@ -173,31 +179,29 @@ func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
 // (see withFID); the FCM payload limit does not count the target. Unlike the topic payload, it always carries
 // the full content: the service checked each device user's read access, and an FID reaches only that one device.
 //
-// Android gets the data only (as on topics). iOS gets only the APNs part, with title and message once,
-// in aps.alert, and the presentation by priority (and the topic's minimum priority), since that is what
-// iOS shows if the Notification Service Extension fails.
+// Android gets the data only (as on topics). iOS gets only the APNs part: a silent background push for
+// deletes and clears, an alert for everything else.
 func toDeviceMessage(m *model.Message, platform, baseURL string) (*messaging.Message, error) {
-	var data map[string]string
-	switch m.Event {
-	case model.MessageEvent:
-		var err error
-		if data, err = MessageData(m); err != nil {
-			return nil, err
-		}
-	case model.PollRequestEvent:
-		data = PollRequestData(m)
-	case model.MessageDeleteEvent, model.MessageClearEvent:
-		data = ActionData(m)
+	data, err := deviceData(m)
+	if err != nil {
+		return nil, err
+	}
+	silent := m.Event == model.MessageDeleteEvent || m.Event == model.MessageClearEvent
+	switch {
+	case platform == device.PlatformAndroid:
+		return TruncateMessage(&messaging.Message{
+			Data:    data,
+			Android: AndroidConfig(m),
+		}), nil
+	case platform == device.PlatformIOS && silent:
+		return &messaging.Message{
+			APNS: APNSBackgroundConfig(data),
+		}, nil
+	case platform == device.PlatformIOS:
+		return toIOSAlertMessage(m, data, baseURL), nil
 	default:
-		return nil, fmt.Errorf("unexpected event %s", m.Event)
+		return nil, fmt.Errorf("unexpected platform %s", platform)
 	}
-	if platform == device.PlatformIOS {
-		return toIOSDeviceMessage(m, data, baseURL), nil
-	}
-	return TruncateMessage(&messaging.Message{
-		Data:    data,
-		Android: AndroidConfig(m),
-	}), nil
 }
 
 // isDeviceEvent returns true for the events that devices get
@@ -210,6 +214,20 @@ func isDeviceEvent(event string) bool {
 	}
 }
 
+// deviceData returns the data fields of a device event (see isDeviceEvent)
+func deviceData(m *model.Message) (map[string]string, error) {
+	switch m.Event {
+	case model.MessageEvent:
+		return MessageData(m)
+	case model.PollRequestEvent:
+		return PollRequestData(m), nil
+	case model.MessageDeleteEvent, model.MessageClearEvent:
+		return ActionData(m), nil
+	default:
+		return nil, fmt.Errorf("unexpected event %s", m.Event)
+	}
+}
+
 // withFID returns a copy of the message addressed to the given FID; the copies share the rest, which no
 // one changes once built
 func withFID(m *messaging.Message, fid string) *messaging.Message {
@@ -218,14 +236,10 @@ func withFID(m *messaging.Message, fid string) *messaging.Message {
 	return &c
 }
 
-// toIOSDeviceMessage builds the APNs-only message for an iOS device: a background push for message
-// updates, an alert for everything else
-func toIOSDeviceMessage(m *model.Message, data map[string]string, baseURL string) *messaging.Message {
-	if m.Event == model.MessageDeleteEvent || m.Event == model.MessageClearEvent {
-		return &messaging.Message{
-			APNS: APNSBackgroundConfig(data),
-		}
-	}
+// toIOSAlertMessage builds the alert for an iOS device. Title and message are sent once, in aps.alert and
+// not in the data, with the presentation by priority, since that is what iOS shows if the Notification
+// Service Extension fails.
+func toIOSAlertMessage(m *model.Message, data map[string]string, baseURL string) *messaging.Message {
 	customData := make(map[string]any)
 	for k, v := range data {
 		if k != fcmDataTitle && k != fcmDataMessage {
@@ -237,23 +251,18 @@ func toIOSDeviceMessage(m *model.Message, data map[string]string, baseURL string
 		priority = firebaseDefaultPriority
 	}
 	level, sound, relevance := apnsPresentation(priority)
-	collapseID := APNSCollapseID(m)
-	body := m.Message
-	if m.Event == model.PollRequestEvent {
-		body = newMessageBody
-	}
 	return maybeTruncateAPNSMessage(&messaging.Message{
 		APNS: &messaging.APNSConfig{
 			Headers: map[string]string{
 				apnsHeaderPushType:   apnsPushTypeAlert,
 				apnsHeaderPriority:   apnsPriorityImmediate,
-				APNSHeaderCollapseID: collapseID,
+				APNSHeaderCollapseID: APNSCollapseID(m),
 			},
 			Payload: &messaging.APNSPayload{
 				Aps: &messaging.Aps{
 					Alert: &messaging.ApsAlert{
 						Title: m.Title,
-						Body:  body,
+						Body:  data[fcmDataMessage], // The message, or "New message" for a poll request
 					},
 					MutableContent: true,
 					Sound:          sound,
@@ -302,7 +311,7 @@ func maybeTruncateAPNSMessage(m *messaging.Message) *messaging.Message {
 		}
 		// Escaped characters take more room in the JSON than in the body, so this may take another round
 		m.APNS.Payload.CustomData[fcmDataTruncated] = fcmDataTruncatedValue
-		over := len(s) - messageLimit + len(`,"truncated":"1"`)
+		over := len(s) - messageLimit + len(fcmTruncatedJSON)
 		alert.Body = alert.Body[:max(0, len(alert.Body)-over)]
 	}
 }

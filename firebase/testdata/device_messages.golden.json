@@ -1,0 +1,3051 @@
+{
+  "clear/android": {
+    "data": {
+      "event": "message_clear",
+      "id": "msgid0000001",
+      "sequence_id": "seq-1",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "clear/android/body_hex_tail": "0:",
+  "clear/ios": {
+    "apns": {
+      "headers": {
+        "apns-priority": "5",
+        "apns-push-type": "background"
+      },
+      "payload": {
+        "aps": {
+          "content-available": 1
+        },
+        "event": "message_clear",
+        "id": "msgid0000001",
+        "sequence_id": "seq-1",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "clear/is_device_event": true,
+  "clear_full/android": {
+    "data": {
+      "event": "message_clear",
+      "id": "msgid0000001",
+      "sequence_id": "seq-1",
+      "time": "1700000000",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "clear_full/android/body_hex_tail": "0:",
+  "clear_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-priority": "5",
+        "apns-push-type": "background"
+      },
+      "payload": {
+        "aps": {
+          "content-available": 1
+        },
+        "event": "message_clear",
+        "id": "msgid0000001",
+        "sequence_id": "seq-1",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "clear_full/is_device_event": true,
+  "delete/android": {
+    "data": {
+      "event": "message_delete",
+      "id": "msgid0000001",
+      "sequence_id": "seq-1",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "delete/android/body_hex_tail": "0:",
+  "delete/ios": {
+    "apns": {
+      "headers": {
+        "apns-priority": "5",
+        "apns-push-type": "background"
+      },
+      "payload": {
+        "aps": {
+          "content-available": 1
+        },
+        "event": "message_delete",
+        "id": "msgid0000001",
+        "sequence_id": "seq-1",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "delete/is_device_event": true,
+  "delete_full/android": {
+    "data": {
+      "event": "message_delete",
+      "id": "msgid0000001",
+      "sequence_id": "seq-1",
+      "time": "1700000000",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "delete_full/android/body_hex_tail": "0:",
+  "delete_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-priority": "5",
+        "apns-push-type": "background"
+      },
+      "payload": {
+        "aps": {
+          "content-available": 1
+        },
+        "event": "message_delete",
+        "id": "msgid0000001",
+        "sequence_id": "seq-1",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "delete_full/is_device_event": true,
+  "keepalive/android": "error: unexpected event keepalive",
+  "keepalive/ios": "error: unexpected event keepalive",
+  "keepalive/is_device_event": false,
+  "keepalive_full/android": "error: unexpected event keepalive",
+  "keepalive_full/ios": "error: unexpected event keepalive",
+  "keepalive_full/is_device_event": false,
+  "message_empty/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "",
+      "priority": "0",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_empty/android/body_hex_tail": "0:",
+  "message_empty/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_empty/ios/body_hex_tail": "0:",
+  "message_empty/is_device_event": true,
+  "message_full/android": {
+    "data": {
+      "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+      "attachment_expires": "1700007200",
+      "attachment_name": "file \"1\".jpg",
+      "attachment_size": "12345",
+      "attachment_type": "image/jpeg",
+      "attachment_url": "https://example.com/file/abc.jpg",
+      "click": "https://example.com/click?a=1\u0026b=2",
+      "content_type": "text/markdown",
+      "encoding": "base64",
+      "event": "message",
+      "icon": "https://example.com/icon.png",
+      "id": "msgid0000001",
+      "message": "Line 1\nLine 2 with \"quotes\", \u003ctags\u003e \u0026 äöü 😀",
+      "poll_id": "poll1",
+      "priority": "5",
+      "sequence_id": "seq-1",
+      "tags": "warning,skull",
+      "time": "1700000000",
+      "title": "A \"quoted\" title \u003c\u0026\u003e ü",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "message_full/android/body_hex_tail": "49:b6c3bc20f09f9880",
+  "message_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü",
+            "body": "Line 1\nLine 2 with \"quotes\", \u003ctags\u003e \u0026 äöü 😀"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_full/ios/body_hex_tail": "49:b6c3bc20f09f9880",
+  "message_full/is_device_event": true,
+  "message_long_ascii_10000/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
+  "message_long_ascii_10000/android/body_hex_tail": "3779:6161616161616161",
+  "message_long_ascii_10000/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_10000/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_10000/is_device_event": true,
+  "message_long_ascii_10000_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_10000_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_10000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_10000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_10000_full/is_device_event": true,
+  "message_long_ascii_3000/android": "3205 bytes, sha256 f235e937bdcfd2a7873029fff582ea92e58df9d84bb26a39cf862e2758d9ff9a",
+  "message_long_ascii_3000/android/body_hex_tail": "3000:6161616161616161",
+  "message_long_ascii_3000/ios": "3482 bytes, sha256 99e444de5c03a3d0463fe06c4c2c2458e22bd21135ab2aef18558b2839d2fb05",
+  "message_long_ascii_3000/ios/body_hex_tail": "3000:6161616161616161",
+  "message_long_ascii_3000/is_device_event": true,
+  "message_long_ascii_3000_full/android": "3871 bytes, sha256 3788b42e2d82f401f37d982d447ab915064c451f7139b00a9233b1e9a3889e23",
+  "message_long_ascii_3000_full/android/body_hex_tail": "3000:6161616161616161",
+  "message_long_ascii_3000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_3000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3000_full/is_device_event": true,
+  "message_long_ascii_3500/android": "3705 bytes, sha256 e1ef755ac143e4b50449dba114884d99f3d834925343a81e9688717115daffdf",
+  "message_long_ascii_3500/android/body_hex_tail": "3500:6161616161616161",
+  "message_long_ascii_3500/ios": "3982 bytes, sha256 f715a7320af78510caf9d904c5800823c048f71617fe6a2c0a28b28d489c7497",
+  "message_long_ascii_3500/ios/body_hex_tail": "3500:6161616161616161",
+  "message_long_ascii_3500/is_device_event": true,
+  "message_long_ascii_3500_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_3500_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_3500_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_3500_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3500_full/is_device_event": true,
+  "message_long_ascii_3700/android": "3905 bytes, sha256 f36ce2d75966ddc30fcecf2de06d6e838ae5c6d8880cec65ec4a7c5c308d8350",
+  "message_long_ascii_3700/android/body_hex_tail": "3700:6161616161616161",
+  "message_long_ascii_3700/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_3700/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_3700/is_device_event": true,
+  "message_long_ascii_3700_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_3700_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_3700_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_3700_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3700_full/is_device_event": true,
+  "message_long_ascii_3800/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
+  "message_long_ascii_3800/android/body_hex_tail": "3779:6161616161616161",
+  "message_long_ascii_3800/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_3800/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_3800/is_device_event": true,
+  "message_long_ascii_3800_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_3800_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_3800_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_3800_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3800_full/is_device_event": true,
+  "message_long_ascii_3900/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
+  "message_long_ascii_3900/android/body_hex_tail": "3779:6161616161616161",
+  "message_long_ascii_3900/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_3900/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_3900/is_device_event": true,
+  "message_long_ascii_3900_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_3900_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_3900_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_3900_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_3900_full/is_device_event": true,
+  "message_long_ascii_4000/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
+  "message_long_ascii_4000/android/body_hex_tail": "3779:6161616161616161",
+  "message_long_ascii_4000/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_4000/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_4000/is_device_event": true,
+  "message_long_ascii_4000_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_4000_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_4000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_4000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_4000_full/is_device_event": true,
+  "message_long_ascii_4100/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
+  "message_long_ascii_4100/android/body_hex_tail": "3779:6161616161616161",
+  "message_long_ascii_4100/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_4100/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_4100/is_device_event": true,
+  "message_long_ascii_4100_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_4100_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_4100_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_4100_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_4100_full/is_device_event": true,
+  "message_long_ascii_5000/android": "4000 bytes, sha256 7647b17f2464c2413bdb60db42a349c917fbb9a632ef43ae3be0bf067877734a",
+  "message_long_ascii_5000/android/body_hex_tail": "3779:6161616161616161",
+  "message_long_ascii_5000/ios": "4000 bytes, sha256 5c327190b9ba856fe37d1604a0a13bfd6397ebe363a9c56b1925bb9d66b2d586",
+  "message_long_ascii_5000/ios/body_hex_tail": "3502:6161616161616161",
+  "message_long_ascii_5000/is_device_event": true,
+  "message_long_ascii_5000_full/android": "4000 bytes, sha256 725e517e88068afc92c197257fd378116834f5629a741551e1406317db58ff6d",
+  "message_long_ascii_5000_full/android/body_hex_tail": "3113:6161616161616161",
+  "message_long_ascii_5000_full/ios": "4000 bytes, sha256 8830264abc908d60d98696b40d442ab4b55b63712c818364e07e485ae9cb30b7",
+  "message_long_ascii_5000_full/ios/body_hex_tail": "2856:6161616161616161",
+  "message_long_ascii_5000_full/is_device_event": true,
+  "message_long_click/android": "5230 bytes, sha256 9e1b1f7ab6f44ad711d44dd80e983419415fbfd14050df720a5ee37a2e7a789f",
+  "message_long_click/android/body_hex_tail": "5:73686f7274",
+  "message_long_click/ios": "5509 bytes, sha256 74cecd29d6eedaa1987d95169996f8522d509f099ed1a86c0f070022e946c872",
+  "message_long_click/ios/body_hex_tail": "0:",
+  "message_long_click/is_device_event": true,
+  "message_long_emoji_10000/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
+  "message_long_emoji_10000/android/body_hex_tail": "3779:80f09f9880f09f98",
+  "message_long_emoji_10000/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_10000/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_10000/is_device_event": true,
+  "message_long_emoji_10000_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_10000_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_10000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_10000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_10000_full/is_device_event": true,
+  "message_long_emoji_3000/android": "3205 bytes, sha256 7fdc8abbe06b89bed93584625cb30a5cb65da34ba1ad0b76e84868798acb0d47",
+  "message_long_emoji_3000/android/body_hex_tail": "3000:f09f9880f09f9880",
+  "message_long_emoji_3000/ios": "3482 bytes, sha256 6d5a025417cf5354b706c966a492c13a4c96c5b81db762f49c2928b1a381e01d",
+  "message_long_emoji_3000/ios/body_hex_tail": "3000:f09f9880f09f9880",
+  "message_long_emoji_3000/is_device_event": true,
+  "message_long_emoji_3000_full/android": "3871 bytes, sha256 d03d92ab17bbdd51495fae750453a687a4c7369abc1be1fc66fce380efe1184e",
+  "message_long_emoji_3000_full/android/body_hex_tail": "3000:f09f9880f09f9880",
+  "message_long_emoji_3000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_3000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3000_full/is_device_event": true,
+  "message_long_emoji_3500/android": "3705 bytes, sha256 d183a347de79bd976be8af70d09fbf2d5d65f88e58db5dbd8fa94ad26ffda152",
+  "message_long_emoji_3500/android/body_hex_tail": "3500:f09f9880f09f9880",
+  "message_long_emoji_3500/ios": "3982 bytes, sha256 c3de3764cb2be084f61c2c6e606b360fb3d16610bde87ea69c1704f367e7a872",
+  "message_long_emoji_3500/ios/body_hex_tail": "3500:f09f9880f09f9880",
+  "message_long_emoji_3500/is_device_event": true,
+  "message_long_emoji_3500_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_3500_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_3500_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_3500_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3500_full/is_device_event": true,
+  "message_long_emoji_3700/android": "3905 bytes, sha256 64fce5b435d0716979d3054b8d38690c83871e28928b859f50434d9b6e68191d",
+  "message_long_emoji_3700/android/body_hex_tail": "3700:f09f9880f09f9880",
+  "message_long_emoji_3700/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_3700/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_3700/is_device_event": true,
+  "message_long_emoji_3700_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_3700_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_3700_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_3700_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3700_full/is_device_event": true,
+  "message_long_emoji_3800/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
+  "message_long_emoji_3800/android/body_hex_tail": "3779:80f09f9880f09f98",
+  "message_long_emoji_3800/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_3800/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_3800/is_device_event": true,
+  "message_long_emoji_3800_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_3800_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_3800_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_3800_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3800_full/is_device_event": true,
+  "message_long_emoji_3900/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
+  "message_long_emoji_3900/android/body_hex_tail": "3779:80f09f9880f09f98",
+  "message_long_emoji_3900/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_3900/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_3900/is_device_event": true,
+  "message_long_emoji_3900_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_3900_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_3900_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_3900_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_3900_full/is_device_event": true,
+  "message_long_emoji_4000/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
+  "message_long_emoji_4000/android/body_hex_tail": "3779:80f09f9880f09f98",
+  "message_long_emoji_4000/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_4000/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_4000/is_device_event": true,
+  "message_long_emoji_4000_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_4000_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_4000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_4000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_4000_full/is_device_event": true,
+  "message_long_emoji_4100/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
+  "message_long_emoji_4100/android/body_hex_tail": "3779:80f09f9880f09f98",
+  "message_long_emoji_4100/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_4100/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_4100/is_device_event": true,
+  "message_long_emoji_4100_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_4100_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_4100_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_4100_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_4100_full/is_device_event": true,
+  "message_long_emoji_5000/android": "4006 bytes, sha256 3914566d2890672e33735e3c6c32d29ca9fb513a00718013f21e80a2c8b8b9af",
+  "message_long_emoji_5000/android/body_hex_tail": "3779:80f09f9880f09f98",
+  "message_long_emoji_5000/ios": "3984 bytes, sha256 20f3825d13754347ed37f8c7224eb8d272fb62aafd20bfaea2557aa1c503df8b",
+  "message_long_emoji_5000/ios/body_hex_tail": "3482:9880f09f9880f09f",
+  "message_long_emoji_5000/is_device_event": true,
+  "message_long_emoji_5000_full/android": "4002 bytes, sha256 a01b924eeaba34be48ea8576c2cda99d3c9f5882cc1043b7e6040a3b67f59f29",
+  "message_long_emoji_5000_full/android/body_hex_tail": "3113:9f9880f09f9880f0",
+  "message_long_emoji_5000_full/ios": "4000 bytes, sha256 2f227168c0586bc67e59d93f680fbbb010d21f5b65a8d9cffd508c1429ff0083",
+  "message_long_emoji_5000_full/ios/body_hex_tail": "2856:f09f9880f09f9880",
+  "message_long_emoji_5000_full/is_device_event": true,
+  "message_long_html_10000/android": "60205 bytes, sha256 d60aacd8b7d1800ebeaaad12a411d3cb2e0867cb40ac571886c2873d8f6b34fe",
+  "message_long_html_10000/android/body_hex_tail": "10000:3c3c3c3c3c3c3c3c",
+  "message_long_html_10000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_10000/ios/body_hex_tail": "0:",
+  "message_long_html_10000/is_device_event": true,
+  "message_long_html_10000_full/android": "60871 bytes, sha256 0250200b3ce8cf153031c6865a007fa6fb41a0e06aa087ecfb75b36259201ace",
+  "message_long_html_10000_full/android/body_hex_tail": "10000:3c3c3c3c3c3c3c3c",
+  "message_long_html_10000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_10000_full/ios/body_hex_tail": "0:",
+  "message_long_html_10000_full/is_device_event": true,
+  "message_long_html_3000/android": "18205 bytes, sha256 95bced7f8f3b5683002ee7d4cacae0ec4e80ae59be4f034b69a83af5438ec3fd",
+  "message_long_html_3000/android/body_hex_tail": "3000:3c3c3c3c3c3c3c3c",
+  "message_long_html_3000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3000/ios/body_hex_tail": "0:",
+  "message_long_html_3000/is_device_event": true,
+  "message_long_html_3000_full/android": "18871 bytes, sha256 0a132a697478b686a62fc78094c9ca4728ea987c66866c723d7f5f20f71d7c24",
+  "message_long_html_3000_full/android/body_hex_tail": "3000:3c3c3c3c3c3c3c3c",
+  "message_long_html_3000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3000_full/ios/body_hex_tail": "0:",
+  "message_long_html_3000_full/is_device_event": true,
+  "message_long_html_3500/android": "21205 bytes, sha256 bbe887bb949941cf2a38997b7cce8e808bf85e58e40121149fe0eb8c960dd986",
+  "message_long_html_3500/android/body_hex_tail": "3500:3c3c3c3c3c3c3c3c",
+  "message_long_html_3500/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3500/ios/body_hex_tail": "0:",
+  "message_long_html_3500/is_device_event": true,
+  "message_long_html_3500_full/android": "21871 bytes, sha256 136897e9197e7cb342f03630f0901af406f8be6fe5664d430f0bbb824b23eacb",
+  "message_long_html_3500_full/android/body_hex_tail": "3500:3c3c3c3c3c3c3c3c",
+  "message_long_html_3500_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3500_full/ios/body_hex_tail": "0:",
+  "message_long_html_3500_full/is_device_event": true,
+  "message_long_html_3700/android": "22405 bytes, sha256 96017973dfd387752c55a271fce77d9866219c7db72f69b983c9891459e588c4",
+  "message_long_html_3700/android/body_hex_tail": "3700:3c3c3c3c3c3c3c3c",
+  "message_long_html_3700/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3700/ios/body_hex_tail": "0:",
+  "message_long_html_3700/is_device_event": true,
+  "message_long_html_3700_full/android": "23071 bytes, sha256 dd114c362d2ca59e404fa6e1a293830679d8da935af57d356c53f0cd6dfb6d69",
+  "message_long_html_3700_full/android/body_hex_tail": "3700:3c3c3c3c3c3c3c3c",
+  "message_long_html_3700_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3700_full/ios/body_hex_tail": "0:",
+  "message_long_html_3700_full/is_device_event": true,
+  "message_long_html_3800/android": "23005 bytes, sha256 542cd3f5e834751a9723ad6d9d83f0c293f18f1c15c05042258d841d4a052e7c",
+  "message_long_html_3800/android/body_hex_tail": "3800:3c3c3c3c3c3c3c3c",
+  "message_long_html_3800/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3800/ios/body_hex_tail": "0:",
+  "message_long_html_3800/is_device_event": true,
+  "message_long_html_3800_full/android": "23671 bytes, sha256 fe558502e3bae7fa18413fe6f354ec9574fce05b81cccc9746cb2a0cb6af9b2d",
+  "message_long_html_3800_full/android/body_hex_tail": "3800:3c3c3c3c3c3c3c3c",
+  "message_long_html_3800_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3800_full/ios/body_hex_tail": "0:",
+  "message_long_html_3800_full/is_device_event": true,
+  "message_long_html_3900/android": "23605 bytes, sha256 f916530b5f009f05d5eb31a5c281ec511ef0fed646414af48c1c0188fbc31452",
+  "message_long_html_3900/android/body_hex_tail": "3900:3c3c3c3c3c3c3c3c",
+  "message_long_html_3900/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3900/ios/body_hex_tail": "0:",
+  "message_long_html_3900/is_device_event": true,
+  "message_long_html_3900_full/android": "24271 bytes, sha256 362fc7f1405ff72bf1c3243fe248f7b57d6b39203c594076f9b872f78e76e3ab",
+  "message_long_html_3900_full/android/body_hex_tail": "3900:3c3c3c3c3c3c3c3c",
+  "message_long_html_3900_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_3900_full/ios/body_hex_tail": "0:",
+  "message_long_html_3900_full/is_device_event": true,
+  "message_long_html_4000/android": "24205 bytes, sha256 46014b900f099836701a11cb9f168ca0c03bdafb57cec6c8ef3d378f6fcfc511",
+  "message_long_html_4000/android/body_hex_tail": "4000:3c3c3c3c3c3c3c3c",
+  "message_long_html_4000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_4000/ios/body_hex_tail": "0:",
+  "message_long_html_4000/is_device_event": true,
+  "message_long_html_4000_full/android": "24871 bytes, sha256 c4812c5eb0899017b51860c7ba92c03ad46d5b5108ae53b9b122e59b3d3f31c8",
+  "message_long_html_4000_full/android/body_hex_tail": "4000:3c3c3c3c3c3c3c3c",
+  "message_long_html_4000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_4000_full/ios/body_hex_tail": "0:",
+  "message_long_html_4000_full/is_device_event": true,
+  "message_long_html_4100/android": "24805 bytes, sha256 0da4510d7dc32132bdec0fe8a199d59971c333f7b43cdc832788d4f87cdb820c",
+  "message_long_html_4100/android/body_hex_tail": "4100:3c3c3c3c3c3c3c3c",
+  "message_long_html_4100/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_4100/ios/body_hex_tail": "0:",
+  "message_long_html_4100/is_device_event": true,
+  "message_long_html_4100_full/android": "25471 bytes, sha256 30d9414a5d6907fdca7db884e27b2fbcf6ade7f0a950a6cb770abf95d2d8a037",
+  "message_long_html_4100_full/android/body_hex_tail": "4100:3c3c3c3c3c3c3c3c",
+  "message_long_html_4100_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_4100_full/ios/body_hex_tail": "0:",
+  "message_long_html_4100_full/is_device_event": true,
+  "message_long_html_5000/android": "30205 bytes, sha256 426f958652986e3990dfb5e64fec5bfefaf60f3a71afa044600bf6dfbdc85de9",
+  "message_long_html_5000/android/body_hex_tail": "5000:3c3c3c3c3c3c3c3c",
+  "message_long_html_5000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_5000/ios/body_hex_tail": "0:",
+  "message_long_html_5000/is_device_event": true,
+  "message_long_html_5000_full/android": "30871 bytes, sha256 b936e3dbb736ee233f99f44136582726c2735440810bfe9de4334ce89524f8e8",
+  "message_long_html_5000_full/android/body_hex_tail": "5000:3c3c3c3c3c3c3c3c",
+  "message_long_html_5000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_html_5000_full/ios/body_hex_tail": "0:",
+  "message_long_html_5000_full/is_device_event": true,
+  "message_long_newline_10000/android": "2355 bytes, sha256 55b208046ce04253d188c5b67cc2f5b432f0510b6e024c520b4d9a99ecb945c6",
+  "message_long_newline_10000/android/body_hex_tail": "1779:696e650a6c696e65",
+  "message_long_newline_10000/ios": "2300 bytes, sha256 b78e3f9308966dd7d0fc2a990c939a6a3951ad32bac74a28b8515272ecf3ed1d",
+  "message_long_newline_10000/ios/body_hex_tail": "1502:0a6c696e650a6c69",
+  "message_long_newline_10000/is_device_event": true,
+  "message_long_newline_10000_full/android": "2222 bytes, sha256 f838531d53c9460d5a8f6d9e807e4e565c92bbab89508fce01cdb3c7edcdcb93",
+  "message_long_newline_10000_full/android/body_hex_tail": "1113:6c696e650a6c696e",
+  "message_long_newline_10000_full/ios": "2171 bytes, sha256 aba31518e1538ceb3b53d00511224c2ede72b3de5854447d5fda4f3e0726ba52",
+  "message_long_newline_10000_full/ios/body_hex_tail": "856:650a6c696e650a6c",
+  "message_long_newline_10000_full/is_device_event": true,
+  "message_long_newline_3000/android": "3805 bytes, sha256 5184ca6b522050546218a9ebf42b4b1a8c670506eea80ce45b5d7851e385bd5a",
+  "message_long_newline_3000/android/body_hex_tail": "3000:6e650a6c696e650a",
+  "message_long_newline_3000/ios": "3980 bytes, sha256 46f7a98b2f932ac72d9344230fb5a17da78247f66e0fbe98a4143f3d8d08f7ce",
+  "message_long_newline_3000/ios/body_hex_tail": "2902:0a6c696e650a6c69",
+  "message_long_newline_3000/is_device_event": true,
+  "message_long_newline_3000_full/android": "3902 bytes, sha256 961eed9942d9a635add2c4fce1106d136fc2ecd3fe23024720dc455f10306860",
+  "message_long_newline_3000_full/android/body_hex_tail": "2513:6c696e650a6c696e",
+  "message_long_newline_3000_full/ios": "3851 bytes, sha256 a192298747591fcd4ea6903b7c7d338ab6b0e920018f8d1bb3787615b366b659",
+  "message_long_newline_3000_full/ios/body_hex_tail": "2256:650a6c696e650a6c",
+  "message_long_newline_3000_full/is_device_event": true,
+  "message_long_newline_3500/android": "3915 bytes, sha256 623c3dad6a6cd23c48909e18a20192dec4ca837afd5fa78afc78d8af766075cb",
+  "message_long_newline_3500/android/body_hex_tail": "3079:696e650a6c696e65",
+  "message_long_newline_3500/ios": "3860 bytes, sha256 f290b069f742e600717107ebd7c73bc5c4398411fa00a2180794e59502eb9fe3",
+  "message_long_newline_3500/ios/body_hex_tail": "2802:0a6c696e650a6c69",
+  "message_long_newline_3500/is_device_event": true,
+  "message_long_newline_3500_full/android": "3782 bytes, sha256 0b1c971702d3ddbf3631f841304d3ff340d624faddfdbbde8e96c3e39dc33ddb",
+  "message_long_newline_3500_full/android/body_hex_tail": "2413:6c696e650a6c696e",
+  "message_long_newline_3500_full/ios": "3731 bytes, sha256 a6703eec1472feb16d901761a960661ca351be30eafdd5216733ffbc7f7a3c2a",
+  "message_long_newline_3500_full/ios/body_hex_tail": "2156:650a6c696e650a6c",
+  "message_long_newline_3500_full/is_device_event": true,
+  "message_long_newline_3700/android": "3867 bytes, sha256 c7381be88d80247d5947f07471ef9bb8355f1ab5300e9f86cccde6cc17b13bb4",
+  "message_long_newline_3700/android/body_hex_tail": "3039:696e650a6c696e65",
+  "message_long_newline_3700/ios": "3812 bytes, sha256 893572d38762af8b02f0cb4092f502cc2cec5a1d4ea776e510bba2d4c8209a41",
+  "message_long_newline_3700/ios/body_hex_tail": "2762:0a6c696e650a6c69",
+  "message_long_newline_3700/is_device_event": true,
+  "message_long_newline_3700_full/android": "3734 bytes, sha256 eb11d4aceaa6c34e7140777c24bc94ffd0940837ebe3beb9ff6dfac511df01f2",
+  "message_long_newline_3700_full/android/body_hex_tail": "2373:6c696e650a6c696e",
+  "message_long_newline_3700_full/ios": "3683 bytes, sha256 7beec6c65d2e071a1cc0c9740fa47d32d79b07a14cee7643bc6f7cfd862e64fb",
+  "message_long_newline_3700_full/ios/body_hex_tail": "2116:650a6c696e650a6c",
+  "message_long_newline_3700_full/is_device_event": true,
+  "message_long_newline_3800/android": "3843 bytes, sha256 0fac5a578c20f3ec63750877f39983e09bf0a777e44544ef68914b5680cb7a6c",
+  "message_long_newline_3800/android/body_hex_tail": "3019:696e650a6c696e65",
+  "message_long_newline_3800/ios": "3788 bytes, sha256 0745a3777148c1985de1495c01d117b8b5b48fa7a93e1d2a3702c24982134f2f",
+  "message_long_newline_3800/ios/body_hex_tail": "2742:0a6c696e650a6c69",
+  "message_long_newline_3800/is_device_event": true,
+  "message_long_newline_3800_full/android": "3710 bytes, sha256 e83305ec0bb51a6436fd5de8e58b4ec672d37ea7f5cf720b6d9179918505cc78",
+  "message_long_newline_3800_full/android/body_hex_tail": "2353:6c696e650a6c696e",
+  "message_long_newline_3800_full/ios": "3659 bytes, sha256 edd6f4057d88595cb88b801b5a1300efdf480ab0cb6de11d4b11d893eae399d5",
+  "message_long_newline_3800_full/ios/body_hex_tail": "2096:650a6c696e650a6c",
+  "message_long_newline_3800_full/is_device_event": true,
+  "message_long_newline_3900/android": "3819 bytes, sha256 24db8ee498d173595343a2660d183b75202014b909cbec4e979632d5a761bb3a",
+  "message_long_newline_3900/android/body_hex_tail": "2999:696e650a6c696e65",
+  "message_long_newline_3900/ios": "3764 bytes, sha256 ce26a05fc891ba1ccc75d154982716c941e4418030ece061a80dad6e0d27d094",
+  "message_long_newline_3900/ios/body_hex_tail": "2722:0a6c696e650a6c69",
+  "message_long_newline_3900/is_device_event": true,
+  "message_long_newline_3900_full/android": "3686 bytes, sha256 8574943b79293a529e5a3769ae77dde83b871399f5c67eb3789a0c16af5f131b",
+  "message_long_newline_3900_full/android/body_hex_tail": "2333:6c696e650a6c696e",
+  "message_long_newline_3900_full/ios": "3635 bytes, sha256 ff2a56a09252ec355241071b1b95fe02a703fc031efad3bd487693c117dec66c",
+  "message_long_newline_3900_full/ios/body_hex_tail": "2076:650a6c696e650a6c",
+  "message_long_newline_3900_full/is_device_event": true,
+  "message_long_newline_4000/android": "3795 bytes, sha256 653df949f0472ac0c2857b8adf5ddf3cda0995f8f5aa2ffc6c6a065348f9a9c4",
+  "message_long_newline_4000/android/body_hex_tail": "2979:696e650a6c696e65",
+  "message_long_newline_4000/ios": "3740 bytes, sha256 35fbf9854282f3f3e7672be2d46ce35cf5c4354a6f38f0a8ff81a9cf027ecd9c",
+  "message_long_newline_4000/ios/body_hex_tail": "2702:0a6c696e650a6c69",
+  "message_long_newline_4000/is_device_event": true,
+  "message_long_newline_4000_full/android": "3662 bytes, sha256 b807e18978085e154048c6989123c9b39708a8871b2ddad34e8c851ec8a6d585",
+  "message_long_newline_4000_full/android/body_hex_tail": "2313:6c696e650a6c696e",
+  "message_long_newline_4000_full/ios": "3611 bytes, sha256 4b36bba7a6ba4b1a1a87fd7d08e2047f0e8717273e1fddb1e475ac606310a4b0",
+  "message_long_newline_4000_full/ios/body_hex_tail": "2056:650a6c696e650a6c",
+  "message_long_newline_4000_full/is_device_event": true,
+  "message_long_newline_4100/android": "3771 bytes, sha256 85e40dd1e0f5a462bfce4220ba122d24f42dec0c42391dcd3bf7144f9cd709ee",
+  "message_long_newline_4100/android/body_hex_tail": "2959:696e650a6c696e65",
+  "message_long_newline_4100/ios": "3716 bytes, sha256 97aaf5a8b5b553bb47ac4e7b217e70e4673973265aaaf3708982bada25dce6eb",
+  "message_long_newline_4100/ios/body_hex_tail": "2682:0a6c696e650a6c69",
+  "message_long_newline_4100/is_device_event": true,
+  "message_long_newline_4100_full/android": "3638 bytes, sha256 d3321700695594c8dff9d94faed5cc2da71a69a3c8750ca336111e3a18579023",
+  "message_long_newline_4100_full/android/body_hex_tail": "2293:6c696e650a6c696e",
+  "message_long_newline_4100_full/ios": "3587 bytes, sha256 7598678095228bad0b73df953a8ec8ccb4c5a54aafdb3407a044b5940a933af8",
+  "message_long_newline_4100_full/ios/body_hex_tail": "2036:650a6c696e650a6c",
+  "message_long_newline_4100_full/is_device_event": true,
+  "message_long_newline_5000/android": "3555 bytes, sha256 b9d96f9300a6801eabcece17f680c425a9337834555dfd5b4cf92c8bc6546b8e",
+  "message_long_newline_5000/android/body_hex_tail": "2779:696e650a6c696e65",
+  "message_long_newline_5000/ios": "3500 bytes, sha256 b83c6810901047bdcf651b9137a82249bd741e2f2ada080c0b81f3138c953f7b",
+  "message_long_newline_5000/ios/body_hex_tail": "2502:0a6c696e650a6c69",
+  "message_long_newline_5000/is_device_event": true,
+  "message_long_newline_5000_full/android": "3422 bytes, sha256 8b7bfe5b7f4ef474f0ba1f780d7fbaaef83daff1aaf22bcf201fcdcdac50a158",
+  "message_long_newline_5000_full/android/body_hex_tail": "2113:6c696e650a6c696e",
+  "message_long_newline_5000_full/ios": "3371 bytes, sha256 c5923d02528afb746c6498f828c43b4617bf3a5f1f54778d5c450e561100bce9",
+  "message_long_newline_5000_full/ios/body_hex_tail": "1856:650a6c696e650a6c",
+  "message_long_newline_5000_full/is_device_event": true,
+  "message_long_quotes_10000/android": "20205 bytes, sha256 e3df3b346a4e5ef530d30947e761fd2ecbf6ec8e34584f40a1b88afb2082476a",
+  "message_long_quotes_10000/android/body_hex_tail": "10000:2222222222222222",
+  "message_long_quotes_10000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_10000/ios/body_hex_tail": "0:",
+  "message_long_quotes_10000/is_device_event": true,
+  "message_long_quotes_10000_full/android": "20871 bytes, sha256 7b1e22299247bb14fbac67a0965c0f23b95daf7d36cf736d42870201761cbdae",
+  "message_long_quotes_10000_full/android/body_hex_tail": "10000:2222222222222222",
+  "message_long_quotes_10000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_10000_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_10000_full/is_device_event": true,
+  "message_long_quotes_3000/android": "1779 bytes, sha256 7602f782ec602bdf1ace928668b5ed47f22e0818b08d641e374e3074b7107260",
+  "message_long_quotes_3000/android/body_hex_tail": "779:2222222222222222",
+  "message_long_quotes_3000/ios": "1502 bytes, sha256 38e1894fe1643af41dd1b3d47c5598cf42490818a97408952e67d4de49c59f2c",
+  "message_long_quotes_3000/ios/body_hex_tail": "502:2222222222222222",
+  "message_long_quotes_3000/is_device_event": true,
+  "message_long_quotes_3000_full/android": {
+    "data": {
+      "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+      "attachment_expires": "1700007200",
+      "attachment_name": "file \"1\".jpg",
+      "attachment_size": "12345",
+      "attachment_type": "image/jpeg",
+      "attachment_url": "https://example.com/file/abc.jpg",
+      "click": "https://example.com/click?a=1\u0026b=2",
+      "content_type": "text/markdown",
+      "encoding": "base64",
+      "event": "message",
+      "icon": "https://example.com/icon.png",
+      "id": "msgid0000001",
+      "message": "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"",
+      "poll_id": "poll1",
+      "priority": "5",
+      "sequence_id": "seq-1",
+      "tags": "warning,skull",
+      "time": "1700000000",
+      "title": "A \"quoted\" title \u003c\u0026\u003e ü",
+      "topic": "mytopic",
+      "truncated": "1"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "message_long_quotes_3000_full/android/body_hex_tail": "113:2222222222222222",
+  "message_long_quotes_3000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3000_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_3000_full/is_device_event": true,
+  "message_long_quotes_3500/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"",
+      "priority": "0",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic",
+      "truncated": "1"
+    }
+  },
+  "message_long_quotes_3500/android/body_hex_tail": "279:2222222222222222",
+  "message_long_quotes_3500/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "\"\""
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3500/ios/body_hex_tail": "2:2222",
+  "message_long_quotes_3500/is_device_event": true,
+  "message_long_quotes_3500_full/android": "7871 bytes, sha256 26b728de8f25806805af0e6bf4459948bdc4ef325f0c55f6b914ee732e4aadc3",
+  "message_long_quotes_3500_full/android/body_hex_tail": "3500:2222222222222222",
+  "message_long_quotes_3500_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3500_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_3500_full/is_device_event": true,
+  "message_long_quotes_3700/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"",
+      "priority": "0",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic",
+      "truncated": "1"
+    }
+  },
+  "message_long_quotes_3700/android/body_hex_tail": "79:2222222222222222",
+  "message_long_quotes_3700/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3700/ios/body_hex_tail": "0:",
+  "message_long_quotes_3700/is_device_event": true,
+  "message_long_quotes_3700_full/android": "8271 bytes, sha256 331af8b6515fd78a0989d3693be5acc367922af97ca368ea969cbd9fbede4fd2",
+  "message_long_quotes_3700_full/android/body_hex_tail": "3700:2222222222222222",
+  "message_long_quotes_3700_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3700_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_3700_full/is_device_event": true,
+  "message_long_quotes_3800/android": "7805 bytes, sha256 7b157ea2b229cdc2b75d867958df28f3d3332aeeb6933034333d07186c9b732a",
+  "message_long_quotes_3800/android/body_hex_tail": "3800:2222222222222222",
+  "message_long_quotes_3800/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3800/ios/body_hex_tail": "0:",
+  "message_long_quotes_3800/is_device_event": true,
+  "message_long_quotes_3800_full/android": "8471 bytes, sha256 3a7d54ff754c6631460bb5a5a665c8965ec1d1a3d50fe8a1601a24327b60cc5d",
+  "message_long_quotes_3800_full/android/body_hex_tail": "3800:2222222222222222",
+  "message_long_quotes_3800_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3800_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_3800_full/is_device_event": true,
+  "message_long_quotes_3900/android": "8005 bytes, sha256 b192ca88a4e550101428c3fb70b6104830e0b1becd6e03cc44bf5a20f3f9f23e",
+  "message_long_quotes_3900/android/body_hex_tail": "3900:2222222222222222",
+  "message_long_quotes_3900/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3900/ios/body_hex_tail": "0:",
+  "message_long_quotes_3900/is_device_event": true,
+  "message_long_quotes_3900_full/android": "8671 bytes, sha256 1b578b09c3bb240bf6e57fb810ed04c8d9780770542424caf9e3e51dd08f83f8",
+  "message_long_quotes_3900_full/android/body_hex_tail": "3900:2222222222222222",
+  "message_long_quotes_3900_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_3900_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_3900_full/is_device_event": true,
+  "message_long_quotes_4000/android": "8205 bytes, sha256 61ecc7a743934bf652cf6207a205314ce0f1391bd25632ddd98a3a5e772ae45f",
+  "message_long_quotes_4000/android/body_hex_tail": "4000:2222222222222222",
+  "message_long_quotes_4000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_4000/ios/body_hex_tail": "0:",
+  "message_long_quotes_4000/is_device_event": true,
+  "message_long_quotes_4000_full/android": "8871 bytes, sha256 53dcd7183b2754d87bd5021971898a4e415c6a74249f0152d93e734f20b60598",
+  "message_long_quotes_4000_full/android/body_hex_tail": "4000:2222222222222222",
+  "message_long_quotes_4000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_4000_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_4000_full/is_device_event": true,
+  "message_long_quotes_4100/android": "8405 bytes, sha256 d85b927a0936d49adc2e6693da10b20bc6130d9ce76cd1ee74ce85693d0cfa46",
+  "message_long_quotes_4100/android/body_hex_tail": "4100:2222222222222222",
+  "message_long_quotes_4100/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_4100/ios/body_hex_tail": "0:",
+  "message_long_quotes_4100/is_device_event": true,
+  "message_long_quotes_4100_full/android": "9071 bytes, sha256 96715fc14a79647ae29ffcb77d6e18c3068fbefe7fd16734145446a8b89523e7",
+  "message_long_quotes_4100_full/android/body_hex_tail": "4100:2222222222222222",
+  "message_long_quotes_4100_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_4100_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_4100_full/is_device_event": true,
+  "message_long_quotes_5000/android": "10205 bytes, sha256 d215ae0309c7494733fb49fae84dd8c44195fde8d95f53d6b681c78b4263a46f",
+  "message_long_quotes_5000/android/body_hex_tail": "5000:2222222222222222",
+  "message_long_quotes_5000/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {},
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_5000/ios/body_hex_tail": "0:",
+  "message_long_quotes_5000/is_device_event": true,
+  "message_long_quotes_5000_full/android": "10871 bytes, sha256 df5fcb08d3f307fcb1711389e43e25db42d125548dc2489442e1fd10a2272584",
+  "message_long_quotes_5000_full/android/body_hex_tail": "5000:2222222222222222",
+  "message_long_quotes_5000_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "actions": "[{\"id\":\"a1\",\"action\":\"http\",\"label\":\"Do it\",\"clear\":true,\"url\":\"https://example.com/do\",\"method\":\"PUT\",\"headers\":{\"X-A\":\"b\"},\"body\":\"{\\\"a\\\":1}\"},{\"id\":\"a2\",\"action\":\"view\",\"label\":\"Open\",\"clear\":false,\"url\":\"https://example.com\"}]",
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "attachment_expires": "1700007200",
+        "attachment_name": "file \"1\".jpg",
+        "attachment_size": "12345",
+        "attachment_type": "image/jpeg",
+        "attachment_url": "https://example.com/file/abc.jpg",
+        "click": "https://example.com/click?a=1\u0026b=2",
+        "content_type": "text/markdown",
+        "encoding": "base64",
+        "event": "message",
+        "icon": "https://example.com/icon.png",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "priority": "5",
+        "sequence_id": "seq-1",
+        "tags": "warning,skull",
+        "time": "1700000000",
+        "topic": "mytopic",
+        "truncated": "1"
+      }
+    }
+  },
+  "message_long_quotes_5000_full/ios/body_hex_tail": "0:",
+  "message_long_quotes_5000_full/is_device_event": true,
+  "message_long_title/android": "5210 bytes, sha256 6823847b0ffc80da792a229e9ff555c001559bc1678a5807a28735713fc437b7",
+  "message_long_title/android/body_hex_tail": "5:73686f7274",
+  "message_long_title/ios": "5499 bytes, sha256 98c4c95be190232c398e4904d66bc93e2241a496e6f652fb7dfc05813377b3d8",
+  "message_long_title/ios/body_hex_tail": "0:",
+  "message_long_title/is_device_event": true,
+  "message_long_title_and_body/android": "4000 bytes, sha256 d32cc9db90e32debd1fff5c8db4f16350dc054c15f669af903459caec73b4135",
+  "message_long_title_and_body/android/body_hex_tail": "779:6d6d6d6d6d6d6d6d",
+  "message_long_title_and_body/ios": "4000 bytes, sha256 b80d0b9ca57918a4f7909ebda1320f3b57e92e83e849f554c46f41bc6b63faf7",
+  "message_long_title_and_body/ios/body_hex_tail": "491:6d6d6d6d6d6d6d6d",
+  "message_long_title_and_body/is_device_event": true,
+  "message_long_umlaut_10000/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
+  "message_long_umlaut_10000/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_10000/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_10000/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_10000/is_device_event": true,
+  "message_long_umlaut_10000_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_10000_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_10000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_10000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_10000_full/is_device_event": true,
+  "message_long_umlaut_3000/android": "3205 bytes, sha256 e44fcf592ef1b75ce037225748aa3eea8fee9f491092bc451e4de2d1aaffa765",
+  "message_long_umlaut_3000/android/body_hex_tail": "3000:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3000/ios": "3482 bytes, sha256 70379fa0160b12bf4a60beacf43e0b56182ac382587ff59e5e061bbe1626202c",
+  "message_long_umlaut_3000/ios/body_hex_tail": "3000:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3000/is_device_event": true,
+  "message_long_umlaut_3000_full/android": "3871 bytes, sha256 7c6abf6f9ecea72c3e488c9df4ccc711fe081261a97537c508ca959c80e3881e",
+  "message_long_umlaut_3000_full/android/body_hex_tail": "3000:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_3000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3000_full/is_device_event": true,
+  "message_long_umlaut_3500/android": "3705 bytes, sha256 a7cb2648f79bf55c1917ce75640c78d548efcc91c2a675b53db36324aa845064",
+  "message_long_umlaut_3500/android/body_hex_tail": "3500:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3500/ios": "3982 bytes, sha256 7bfb227f651144abeb0fcd44fc7d5483b79f8a711b869fb20bfbf747934e9432",
+  "message_long_umlaut_3500/ios/body_hex_tail": "3500:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3500/is_device_event": true,
+  "message_long_umlaut_3500_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_3500_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_3500_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_3500_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3500_full/is_device_event": true,
+  "message_long_umlaut_3700/android": "3905 bytes, sha256 59748a0831b8065414decd24cbaca07becf94abd22a8b623874d2aced6ba5f26",
+  "message_long_umlaut_3700/android/body_hex_tail": "3700:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3700/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_3700/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3700/is_device_event": true,
+  "message_long_umlaut_3700_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_3700_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_3700_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_3700_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3700_full/is_device_event": true,
+  "message_long_umlaut_3800/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
+  "message_long_umlaut_3800/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_3800/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_3800/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3800/is_device_event": true,
+  "message_long_umlaut_3800_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_3800_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_3800_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_3800_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3800_full/is_device_event": true,
+  "message_long_umlaut_3900/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
+  "message_long_umlaut_3900/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_3900/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_3900/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3900/is_device_event": true,
+  "message_long_umlaut_3900_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_3900_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_3900_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_3900_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_3900_full/is_device_event": true,
+  "message_long_umlaut_4000/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
+  "message_long_umlaut_4000/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_4000/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_4000/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4000/is_device_event": true,
+  "message_long_umlaut_4000_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_4000_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_4000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_4000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4000_full/is_device_event": true,
+  "message_long_umlaut_4100/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
+  "message_long_umlaut_4100/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_4100/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_4100/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4100/is_device_event": true,
+  "message_long_umlaut_4100_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_4100_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_4100_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_4100_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_4100_full/is_device_event": true,
+  "message_long_umlaut_5000/android": "4002 bytes, sha256 b1266089e877cee99109fd4bca1e246977a59e8bf20f0bb786256644e884aab6",
+  "message_long_umlaut_5000/android/body_hex_tail": "3779:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_5000/ios": "4000 bytes, sha256 7f2359d8c3c3838583c1043670c55370e886515455f355625e053fd5046f7567",
+  "message_long_umlaut_5000/ios/body_hex_tail": "3502:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_5000/is_device_event": true,
+  "message_long_umlaut_5000_full/android": "4002 bytes, sha256 981e9a3ce85876693bede8e3c2ed6293483274dcafd44be57fcd00d84210a5f1",
+  "message_long_umlaut_5000_full/android/body_hex_tail": "3113:bcc3bcc3bcc3bcc3",
+  "message_long_umlaut_5000_full/ios": "4000 bytes, sha256 e6cf15fb3f8343f2d1d190ab980b32313adf8399cd343002ce812c3f02ce1476",
+  "message_long_umlaut_5000_full/ios/body_hex_tail": "2856:c3bcc3bcc3bcc3bc",
+  "message_long_umlaut_5000_full/is_device_event": true,
+  "message_minimal/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "0",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_minimal/android/body_hex_tail": "2:6869",
+  "message_minimal/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_minimal/ios/body_hex_tail": "2:6869",
+  "message_minimal/is_device_event": true,
+  "message_priority_-1/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "-1",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_priority_-1/android/body_hex_tail": "2:6869",
+  "message_priority_-1/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "passive",
+          "mutable-content": 1,
+          "relevance-score": 0,
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "-1",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_-1/ios/body_hex_tail": "2:6869",
+  "message_priority_-1/is_device_event": true,
+  "message_priority_0/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "0",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_priority_0/android/body_hex_tail": "2:6869",
+  "message_priority_0/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_0/ios/body_hex_tail": "2:6869",
+  "message_priority_0/is_device_event": true,
+  "message_priority_1/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "1",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_priority_1/android/body_hex_tail": "2:6869",
+  "message_priority_1/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "passive",
+          "mutable-content": 1,
+          "relevance-score": 0,
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "1",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_1/ios/body_hex_tail": "2:6869",
+  "message_priority_1/is_device_event": true,
+  "message_priority_2/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "2",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_priority_2/android/body_hex_tail": "2:6869",
+  "message_priority_2/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "passive",
+          "mutable-content": 1,
+          "relevance-score": 0.25,
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "2",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_2/ios/body_hex_tail": "2:6869",
+  "message_priority_2/is_device_event": true,
+  "message_priority_3/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "3",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    }
+  },
+  "message_priority_3/android/body_hex_tail": "2:6869",
+  "message_priority_3/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "3",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_3/ios/body_hex_tail": "2:6869",
+  "message_priority_3/is_device_event": true,
+  "message_priority_4/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "4",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "message_priority_4/android/body_hex_tail": "2:6869",
+  "message_priority_4/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 0.75,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "4",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_4/ios/body_hex_tail": "2:6869",
+  "message_priority_4/is_device_event": true,
+  "message_priority_5/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "5",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "message_priority_5/android/body_hex_tail": "2:6869",
+  "message_priority_5/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "5",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_5/ios/body_hex_tail": "2:6869",
+  "message_priority_5/is_device_event": true,
+  "message_priority_6/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "hi",
+      "priority": "6",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "message_priority_6/android/body_hex_tail": "2:6869",
+  "message_priority_6/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "hi"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "6",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_priority_6/ios/body_hex_tail": "2:6869",
+  "message_priority_6/is_device_event": true,
+  "message_title_only/android": {
+    "data": {
+      "click": "",
+      "content_type": "",
+      "encoding": "",
+      "event": "message",
+      "icon": "",
+      "id": "msgid0000001",
+      "message": "",
+      "priority": "0",
+      "sequence_id": "",
+      "tags": "",
+      "time": "1700000000",
+      "title": "Only a title",
+      "topic": "mytopic"
+    }
+  },
+  "message_title_only/android/body_hex_tail": "0:",
+  "message_title_only/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "title": "Only a title"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "32abe82f2b99daae7a5f71961665851f00cca738f2ca2d804ccdc48972208344"
+        },
+        "click": "",
+        "content_type": "",
+        "encoding": "",
+        "event": "message",
+        "icon": "",
+        "id": "msgid0000001",
+        "priority": "0",
+        "sequence_id": "",
+        "tags": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "message_title_only/ios/body_hex_tail": "0:",
+  "message_title_only/is_device_event": true,
+  "open/android": "error: unexpected event open",
+  "open/ios": "error: unexpected event open",
+  "open/is_device_event": false,
+  "poll_request/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "poll1",
+      "time": "1700000000",
+      "topic": "6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b"
+    }
+  },
+  "poll_request/android/body_hex_tail": "11:206d657373616765",
+  "poll_request/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "time": "1700000000",
+        "topic": "6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b"
+      }
+    }
+  },
+  "poll_request/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request/is_device_event": true,
+  "poll_request_empty/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "poll_request_empty/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_empty/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_empty/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_empty/is_device_event": true,
+  "poll_request_full/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "poll1",
+      "time": "1700000000",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "poll_request_full/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_full/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "seq-1",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "title": "A \"quoted\" title \u003c\u0026\u003e ü",
+            "body": "New message"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "poll1",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_full/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_full/is_device_event": true,
+  "poll_request_priority_-1/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "poll_request_priority_-1/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_-1/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "passive",
+          "mutable-content": 1,
+          "relevance-score": 0,
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_-1/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_-1/is_device_event": true,
+  "poll_request_priority_0/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "poll_request_priority_0/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_0/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_0/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_0/is_device_event": true,
+  "poll_request_priority_1/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "poll_request_priority_1/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_1/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "passive",
+          "mutable-content": 1,
+          "relevance-score": 0,
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_1/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_1/is_device_event": true,
+  "poll_request_priority_2/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "poll_request_priority_2/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_2/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "passive",
+          "mutable-content": 1,
+          "relevance-score": 0.25,
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_2/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_2/is_device_event": true,
+  "poll_request_priority_3/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    }
+  },
+  "poll_request_priority_3/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_3/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "active",
+          "mutable-content": 1,
+          "relevance-score": 0.5,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_3/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_3/is_device_event": true,
+  "poll_request_priority_4/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "poll_request_priority_4/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_4/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 0.75,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_4/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_4/is_device_event": true,
+  "poll_request_priority_5/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "poll_request_priority_5/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_5/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_5/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_5/is_device_event": true,
+  "poll_request_priority_6/android": {
+    "data": {
+      "event": "poll_request",
+      "id": "msgid0000001",
+      "message": "New message",
+      "poll_id": "",
+      "time": "1700000000",
+      "topic": "mytopic"
+    },
+    "android": {
+      "priority": "high"
+    }
+  },
+  "poll_request_priority_6/android/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_6/ios": {
+    "apns": {
+      "headers": {
+        "apns-collapse-id": "msgid0000001",
+        "apns-priority": "10",
+        "apns-push-type": "alert"
+      },
+      "payload": {
+        "aps": {
+          "alert": {
+            "body": "New message"
+          },
+          "interruption-level": "time-sensitive",
+          "mutable-content": 1,
+          "relevance-score": 1,
+          "sound": "default",
+          "thread-id": "mytopic"
+        },
+        "event": "poll_request",
+        "id": "msgid0000001",
+        "poll_id": "",
+        "time": "1700000000",
+        "topic": "mytopic"
+      }
+    }
+  },
+  "poll_request_priority_6/ios/body_hex_tail": "11:206d657373616765",
+  "poll_request_priority_6/is_device_event": true,
+  "unknown_event/android": "error: unexpected event something_else",
+  "unknown_event/ios": "error: unexpected event something_else",
+  "unknown_event/is_device_event": false
+}

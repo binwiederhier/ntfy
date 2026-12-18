@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
 )
@@ -130,17 +132,91 @@ func TestServer_Devices_ConflictIfChangedSinceLookup(t *testing.T) {
 
 		// Deleted since the lookup: no new row without the creation limits
 		require.Nil(t, s.devices.Remove(id))
-		_, err := s.saveDevice(&device.Device{FID: "t1", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, id)
+		_, err := s.saveDevice(&device.Device{FID: "t1", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, id, "t1")
 		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
 
 		// FID taken by another registration since the lookup
 		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
-		_, err = s.saveDevice(&device.Device{FID: "t2", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, "")
+		_, err = s.saveDevice(&device.Device{FID: "t2", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, "", "")
 		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
 		count, err := s.devices.Count()
 		require.Nil(t, err)
 		require.Equal(t, 1, count)
+	})
+}
+
+func TestServer_Devices_RegistrationMetrics(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		before := make(map[string]float64)
+		results := []string{deviceRegistrationCreated, deviceRegistrationUpdated, deviceRegistrationFIDChanged, deviceRegistrationConflict}
+		for _, result := range results {
+			before[result] = testutil.ToFloat64(metrics.FirebaseDeviceRegistrations.WithLabelValues(device.PlatformAndroid, result))
+		}
+		requireRegistrations := func(created, updated, fidChanged, conflict float64) {
+			t.Helper()
+			for i, expected := range []float64{created, updated, fidChanged, conflict} {
+				actual := testutil.ToFloat64(metrics.FirebaseDeviceRegistrations.WithLabelValues(device.PlatformAndroid, results[i]))
+				require.Equal(t, expected, actual-before[results[i]], results[i])
+			}
+		}
+
+		// New device
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"alerts"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+		requireRegistrations(1, 0, 0, 0)
+
+		// Same device and FID, with and without its ID
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"android","version":"1.24.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.24.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		requireRegistrations(1, 2, 0, 0)
+
+		// Same device, new FID
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t2","platform":"android","version":"1.24.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		requireRegistrations(1, 2, 1, 0)
+
+		// Deleted since the lookup
+		require.Nil(t, s.devices.Remove(id))
+		_, err := s.saveDevice(&device.Device{FID: "t2", Platform: device.PlatformAndroid, Delivery: device.DeliveryTopic}, id, "t2")
+		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
+		requireRegistrations(1, 2, 1, 1)
+	})
+}
+
+func TestServer_Devices_CountMetrics(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		conf.FirebaseDefaultDelivery = device.DeliveryDevice
+		s := newTestServerWithDevices(t, conf)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t3","platform":"android","version":"1.24.0","delivery":"device","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+
+		// The manager's count is the gauge, and its sum the registry size
+		s.execManager()
+		require.Equal(t, int64(3), s.devicesCount.Load())
+		require.Equal(t, 2, testutil.CollectAndCount(metrics.FirebaseDevices))
+		require.Equal(t, float64(2), testutil.ToFloat64(metrics.FirebaseDevices.WithLabelValues(device.PlatformIOS, device.DeliveryDevice, device.DeliveryTopic)))
+		require.Equal(t, float64(1), testutil.ToFloat64(metrics.FirebaseDevices.WithLabelValues(device.PlatformAndroid, device.DeliveryDevice, device.DeliveryDevice)))
+
+		// A device that switched moves to another series, and a series without devices goes away
+		require.Nil(t, s.devices.Remove(id))
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","delivery":"device","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		s.execManager()
+		require.Equal(t, int64(2), s.devicesCount.Load())
+		require.Equal(t, 2, testutil.CollectAndCount(metrics.FirebaseDevices))
+		require.Equal(t, float64(1), testutil.ToFloat64(metrics.FirebaseDevices.WithLabelValues(device.PlatformIOS, device.DeliveryDevice, device.DeliveryDevice)))
+		require.Equal(t, float64(1), testutil.ToFloat64(metrics.FirebaseDevices.WithLabelValues(device.PlatformAndroid, device.DeliveryDevice, device.DeliveryDevice)))
 	})
 }
 

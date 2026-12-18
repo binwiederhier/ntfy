@@ -49,6 +49,14 @@ type Target struct {
 	UserSyncTopic string
 }
 
+// DeliveryCount is the number of registered devices with one combination of platform and delivery paths
+type DeliveryCount struct {
+	Platform          string
+	RequestedDelivery string
+	Delivery          string
+	Count             int
+}
+
 // Context returns the logging context for the device; the ID and FID are secrets, so only prefixes are logged
 func (d *Device) Context() log.Context {
 	return map[string]any{

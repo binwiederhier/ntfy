@@ -8,10 +8,10 @@ import (
 	"heckel.io/ntfy/v2/user"
 )
 
-// createFirebaseFanout returns the device fanout whenever there is a device registry (which needs Firebase),
+// createFirebaseService returns the Firebase service whenever there is a device registry (which needs Firebase),
 // or nil. It does not depend on the default delivery: a device whose app reports "device" gets device sends
 // whatever the server wants for it.
-func createFirebaseFanout(conf *Config, devices *device.Store, userManager *user.Manager) (*firebase.Fanout, error) {
+func createFirebaseService(conf *Config, devices *device.Store, userManager *user.Manager) (*firebase.Service, error) {
 	if devices == nil {
 		return nil, nil
 	}
@@ -23,5 +23,5 @@ func createFirebaseFanout(conf *Config, devices *device.Store, userManager *user
 	if userManager != nil {
 		users = userManager
 	}
-	return firebase.NewFanout(sender, devices, users, conf.BaseURL), nil
+	return firebase.NewService(sender, devices, users, conf.BaseURL), nil
 }

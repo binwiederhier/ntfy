@@ -73,9 +73,9 @@ type Server struct {
 	topicService      *tp.Service    // Cluster-wide topic state: subscriber activity and rate visitors of the UnifiedPush topics
 	ban               *ban.Service   // Abuse ban-feed; nil when the feature is disabled (no ban file)
 	firebaseClient    *firebaseClient
-	devices           *device.Store    // Devices registered for per-device Firebase delivery; nil if disabled
-	firebaseFanout    *firebase.Fanout // Sends to the registered devices; nil without a device registry
-	devicesCount      atomic.Int64     // Registered devices, as of the manager's last count
+	devices           *device.Store     // Devices registered for per-device Firebase delivery; nil if disabled
+	firebase          *firebase.Service // Sends to the registered devices; nil without a device registry
+	devicesCount      atomic.Int64      // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)
 	messagesHistory   []int64                             // Last n values of the messages counter, used to determine rate
@@ -371,7 +371,7 @@ func New(conf *Config) (*Server, error) {
 	s.visitors = newVisitorEnv(conf, s.limiter, messageCache, userManager)
 	s.topicService = tp.New(createTopicStore(pool, userDB))
 	s.devices = createDeviceStore(conf, pool, userDB)
-	if s.firebaseFanout, err = createFirebaseFanout(conf, s.devices, userManager); err != nil {
+	if s.firebase, err = createFirebaseService(conf, s.devices, userManager); err != nil {
 		return nil, err
 	}
 	s.firebaseClient = firebaseClient
@@ -673,8 +673,8 @@ func (s *Server) stop() {
 	if s.cluster != nil {
 		s.cluster.Close() // After the listeners, so its last round of buckets has all they used; before the databases, so it can deregister the node
 	}
-	if s.firebaseFanout != nil {
-		s.firebaseFanout.Close() // Drains the queued device sends, which may delete dead FIDs, before the databases close
+	if s.firebase != nil {
+		s.firebase.Close() // Drains the queued device sends, which may delete dead FIDs, before the databases close
 	}
 	s.limiter.Close()      // Writes the unflushed daily counts, before the databases close under it
 	s.topicService.Close() // Likewise, the changed topics
@@ -1105,8 +1105,8 @@ func (s *Server) dispatch(v *visitor, t *topic, m *model.Message, opts dispatchO
 	if s.firebaseClient != nil && opts.firebase {
 		go s.sendToFirebase(v, m)
 	}
-	if s.firebaseFanout != nil && opts.firebase {
-		go s.firebaseFanout.Send(m)
+	if s.firebase != nil && opts.firebase {
+		go s.firebase.Send(m)
 	}
 	if s.mailer != nil && opts.email != "" {
 		go s.sendEmail(v, m, opts.email)

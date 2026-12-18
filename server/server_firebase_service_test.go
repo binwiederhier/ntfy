@@ -46,11 +46,11 @@ func (s *testFirebaseDeviceSender) Messages() []*messaging.Message {
 	return append(make([]*messaging.Message, 0), s.messages...)
 }
 
-func TestFirebaseFanout_SendsToDevices(t *testing.T) {
+func TestFirebaseService_SendsToDevices(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
 		conf.AuthDefault = user.PermissionDenyAll
-		s, sender := newTestServerWithFanout(t, conf)
+		s, sender := newTestServerWithFirebaseService(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
 		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
@@ -89,11 +89,11 @@ func TestFirebaseFanout_SendsToDevices(t *testing.T) {
 	})
 }
 
-func TestFirebaseFanout_DeletedUserIsAnonymous(t *testing.T) {
+func TestFirebaseService_DeletedUserIsAnonymous(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
 		conf.AuthDefault = user.PermissionDenyAll
-		s, sender := newTestServerWithFanout(t, conf)
+		s, sender := newTestServerWithFirebaseService(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
 		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "private-alerts", user.PermissionWrite))
@@ -117,9 +117,9 @@ func TestFirebaseFanout_DeletedUserIsAnonymous(t *testing.T) {
 	})
 }
 
-func TestFirebaseFanout_NoFirebaseNoDeviceSend(t *testing.T) {
+func TestFirebaseService_NoFirebaseNoDeviceSend(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		s, sender := newTestServerWithFanout(t, newTestConfigWithAuthFile(t, databaseURL))
+		s, sender := newTestServerWithFirebaseService(t, newTestConfigWithAuthFile(t, databaseURL))
 		registerTestDevice(t, s, "ios1", "", device.DeliveryDevice, "mytopic")
 		rr := request(t, s, "PUT", "/mytopic", "not to firebase", map[string]string{
 			"Firebase": "no",
@@ -137,12 +137,12 @@ func TestFirebaseFanout_NoFirebaseNoDeviceSend(t *testing.T) {
 	})
 }
 
-// newTestServerWithFanout returns a server with a device registry and device delivery, sending to a fake
-func newTestServerWithFanout(t *testing.T, conf *Config) (*Server, *testFirebaseDeviceSender) {
+// newTestServerWithFirebaseService returns a server with a device registry and device delivery, sending to a fake
+func newTestServerWithFirebaseService(t *testing.T, conf *Config) (*Server, *testFirebaseDeviceSender) {
 	s := newTestServerWithDevices(t, conf)
 	sender := &testFirebaseDeviceSender{}
-	s.firebaseFanout = firebase.NewFanout(sender, s.devices, s.userManager, conf.BaseURL)
-	t.Cleanup(s.firebaseFanout.Close)
+	s.firebase = firebase.NewService(sender, s.devices, s.userManager, conf.BaseURL)
+	t.Cleanup(s.firebase.Close)
 	return s, sender
 }
 

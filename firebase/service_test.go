@@ -72,11 +72,11 @@ func (s *testSender) Messages() []*messaging.Message {
 	return append(make([]*messaging.Message, 0), s.messages...)
 }
 
-func TestFanout_DeadFIDs(t *testing.T) {
+func TestService_DeadFIDs(t *testing.T) {
 	sender := newTestSender()
 	store := newTestStore(t)
-	f := NewFanout(sender, store, nil, testBaseURL)
-	t.Cleanup(f.Close)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
 	unavailableBefore := testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable))
 	registerTestDevice(t, store, "unregistered", device.PlatformAndroid, "mytopic")
 	registerTestDevice(t, store, "invalid-fid", device.PlatformAndroid, "mytopic")
@@ -87,7 +87,7 @@ func TestFanout_DeadFIDs(t *testing.T) {
 	sender.SetResult("invalid-argument", ResultInvalidArgument) // Our bug, not the FID's
 	sender.SetResult("unavailable", ResultUnavailable)
 
-	f.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"))
 	waitFor(t, func() bool {
 		count, err := store.Count()
 		return err == nil && count == 2
@@ -103,49 +103,16 @@ func TestFanout_DeadFIDs(t *testing.T) {
 	require.Equal(t, unavailableBefore+1, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable)))
 }
 
-func TestFanout_ProjectQuotaPauses(t *testing.T) {
-	f := newTestFanout(t, newTestSender())
-	now := time.Now()
-	f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, now)
-	require.Equal(t, now.Add(fanoutPause), f.pausedUntilTime())
-
-	later := now.Add(time.Second)
-	f.handleResult(newTestJob("t1", now), ResultQuotaExceeded, nil, later)
-	require.Equal(t, later.Add(fanoutPause), f.pausedUntilTime()) // Fixed, not doubled
-}
-
-func TestFanout_DeviceQuotaDoesNotPause(t *testing.T) {
-	f := newTestFanout(t, newTestSender())
-	now := time.Now()
-	f.handleResult(newTestJob("t1", now), ResultDeviceQuotaExceeded, nil, now)
-	require.True(t, f.pausedUntilTime().IsZero()) // Other devices are not affected
-}
-
-func TestFanout_ExpiresAfterPause(t *testing.T) {
-	sender := newTestSender()
-	f := newTestFanout(t, sender)
-	f.mu.Lock()
-	f.pausedUntil = time.Now().Add(300 * time.Millisecond)
-	f.mu.Unlock()
-	f.enqueue(newTestJob("stale", time.Now().Add(-fanoutJobTTL+100*time.Millisecond))) // Expires during the pause
-	f.enqueue(newTestJob("fresh", time.Now()))
-	waitFor(t, func() bool {
-		return len(sender.FIDs()) >= 1
-	})
-	time.Sleep(100 * time.Millisecond)
-	require.Equal(t, []string{"fresh"}, sender.FIDs())
-}
-
-func TestFanout_BuildsPayloadOncePerPlatform(t *testing.T) {
+func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 	sender := newTestSender()
 	store := newTestStore(t)
-	f := NewFanout(sender, store, nil, testBaseURL)
-	t.Cleanup(f.Close)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
 	registerTestDevice(t, store, "ios1", device.PlatformIOS, "mytopic")
 	registerTestDevice(t, store, "ios2", device.PlatformIOS, "mytopic")
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
-	f.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"))
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 3
 	})
@@ -160,11 +127,11 @@ func TestFanout_BuildsPayloadOncePerPlatform(t *testing.T) {
 	require.Same(t, ios[0].APNS, ios[1].APNS) // Built once, sent with each device's FID
 }
 
-func TestFanout_ExpiredJobDropped(t *testing.T) {
+func TestService_ExpiredJobDropped(t *testing.T) {
 	sender := newTestSender()
-	f := newTestFanout(t, sender)
-	f.enqueue(newTestJob("old", time.Now().Add(-fanoutJobTTL-time.Second)))
-	f.enqueue(newTestJob("new", time.Now()))
+	s := newTestService(t, sender)
+	s.enqueue(newTestJob("old", time.Now().Add(-jobTTL-time.Second)))
+	s.enqueue(newTestJob("new", time.Now()))
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 1
 	})
@@ -172,49 +139,49 @@ func TestFanout_ExpiredJobDropped(t *testing.T) {
 	require.Equal(t, []string{"new"}, sender.FIDs())
 }
 
-func TestFanout_QueueFullDrops(t *testing.T) {
+func TestService_QueueFullDrops(t *testing.T) {
 	sender := newTestSender()
 	sender.block = make(chan struct{})
-	f := newTestFanout(t, sender)
+	s := newTestService(t, sender)
 	queued := 0
-	for i := 0; i < fanoutQueueLimit/fanoutWorkers+2; i++ {
-		if f.enqueue(newTestJob("same-device", time.Now())) {
+	for i := 0; i < queueLimit/workerCount+2; i++ {
+		if s.enqueue(newTestJob("same-device", time.Now())) {
 			queued++
 		}
 	}
 	// One job is with the worker, the rest fill its queue; the same device always goes to the same worker
-	require.Equal(t, fanoutQueueLimit/fanoutWorkers+1, queued)
+	require.Equal(t, queueLimit/workerCount+1, queued)
 	close(sender.block)
 }
 
-func TestFanout_CloseDrainsQueue(t *testing.T) {
+func TestService_CloseDrainsQueue(t *testing.T) {
 	sender := newTestSender()
-	f := newTestFanout(t, sender)
+	s := newTestService(t, sender)
 	for _, fid := range []string{"a", "b", "c"} {
-		f.enqueue(newTestJob(fid, time.Now()))
+		s.enqueue(newTestJob(fid, time.Now()))
 	}
-	f.Close()
+	s.Close()
 	require.Equal(t, []string{"a", "b", "c"}, sender.FIDs())
-	require.False(t, f.enqueue(newTestJob("d", time.Now()))) // Closed
-	f.Close()                                                // Idempotent
+	require.False(t, s.enqueue(newTestJob("d", time.Now()))) // Closed
+	s.Close()                                                // Idempotent
 }
 
-func TestFanout_WorkerIndexStable(t *testing.T) {
+func TestService_WorkerIndexStable(t *testing.T) {
 	require.Equal(t, workerIndex("d_abc"), workerIndex("d_abc"))
 	seen := make(map[int]bool)
 	for i := 0; i < 1000; i++ {
 		index := workerIndex(util.RandomStringPrefix("d_", 26))
-		require.True(t, index >= 0 && index < fanoutWorkers)
+		require.True(t, index >= 0 && index < workerCount)
 		seen[index] = true
 	}
-	require.Greater(t, len(seen), fanoutWorkers/2)
+	require.Greater(t, len(seen), workerCount/2)
 }
 
-// newTestServerWithFanout returns a server with a device registry and device delivery, sending to a fake
-func newTestFanout(t *testing.T, sender *testSender) *Fanout {
-	f := NewFanout(sender, nil, nil, testBaseURL)
-	t.Cleanup(f.Close)
-	return f
+// newTestService returns a service without a device store, sending to the given fake sender
+func newTestService(t *testing.T, sender *testSender) *Service {
+	s := NewService(sender, nil, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	return s
 }
 
 func newTestJob(fid string, queued time.Time) *sendJob {

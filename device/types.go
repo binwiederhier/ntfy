@@ -37,7 +37,7 @@ type Device struct {
 	Topics            []string
 }
 
-// Target is a device registered for a topic, as read by the fanout. The user fields are those that read
+// Target is a device registered for a topic, as read by the Firebase service. The user fields are those that read
 // access depends on; they are empty for anonymous devices, and for devices whose user is gone or deleted.
 type Target struct {
 	DeviceID      string

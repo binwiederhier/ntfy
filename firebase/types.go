@@ -17,15 +17,14 @@ const (
 	ResultInvalidFID          = "invalid_fid"      // 400 INVALID_ARGUMENT naming the send target
 	ResultInvalidArgument     = "invalid_argument" // 400 INVALID_ARGUMENT otherwise: a bug in our payload
 	ResultSenderIDMismatch    = "sender_id_mismatch"
-	ResultQuotaExceeded       = "quota_exceeded"        // Project-wide 429: everyone pauses
-	ResultDeviceQuotaExceeded = "device_quota_exceeded" // Per-device 429: only this device waits
+	ResultQuotaExceeded       = "quota_exceeded"        // Project-wide 429
+	ResultDeviceQuotaExceeded = "device_quota_exceeded" // Per-device 429
 	ResultUnavailable         = "unavailable"
 	ResultInternal            = "internal"
 	ResultThirdPartyAuth      = "third_party_auth" // APNs credentials
 	ResultOther               = "other"
 	ResultDropped             = "dropped" // Not sent: the worker's queue was full
-	ResultExpired             = "expired" // Not sent: queued for longer than fanoutJobTTL
-	ResultSkipped             = "skipped" // Not sent: the fanout closed during a project-wide pause
+	ResultExpired             = "expired" // Not sent: queued for longer than jobTTL
 )
 
 // Users checks a device user's access to a topic; user.Manager implements it

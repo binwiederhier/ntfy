@@ -171,7 +171,7 @@ func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
 
 // toDeviceMessage converts a message to a Firebase message for the devices of a platform, without the FID
 // (see withFID); the FCM payload limit does not count the target. Unlike the topic payload, it always carries
-// the full content: the fanout checked each device user's read access, and an FID reaches only that one device.
+// the full content: the service checked each device user's read access, and an FID reaches only that one device.
 //
 // Android gets the data only (as on topics). iOS gets only the APNs part, with title and message once,
 // in aps.alert, and the presentation by priority (and the topic's minimum priority), since that is what

@@ -6,17 +6,17 @@ import (
 	"heckel.io/ntfy/v2/model"
 )
 
-// Fanout is never created without Firebase: the device registry needs a Firebase key, which fails to
+// Service is never created without Firebase: the device registry needs a Firebase key, which fails to
 // load in this build
-type Fanout struct {
+type Service struct {
 }
 
-// Send does nothing, see Fanout
-func (f *Fanout) Send(m *model.Message) {
-	// Never created, see Fanout
+// Send does nothing, see Service
+func (s *Service) Send(m *model.Message) {
+	// Never created, see Service
 }
 
-// Close does nothing, see Fanout
-func (f *Fanout) Close() {
-	// Never created, see Fanout
+// Close does nothing, see Service
+func (s *Service) Close() {
+	// Never created, see Service
 }

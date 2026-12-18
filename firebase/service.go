@@ -21,9 +21,6 @@ const (
 	fanoutJobTTL       = 10 * time.Minute
 	fanoutDrainTimeout = 5 * time.Second // Within the server's stopTimeout, before the databases close
 	fanoutPause        = time.Minute     // After a project-wide 429, all workers wait this long
-	guardWindow        = time.Minute
-	guardMinSends      = 100 // Below this many sends in a window, the guard never trips
-	guardPercent       = 5   // Permanent failures above this share of a window's sends stop deletes
 )
 
 // sendJob is one queued send to one device
@@ -31,15 +28,6 @@ type sendJob struct {
 	target  *device.Target
 	message *messaging.Message
 	queued  time.Time
-}
-
-// deleteGuard stops deleting rows when too many sends fail permanently: that is a bug or an
-// outage, not a fleet of dead FIDs. A row deleted by mistake comes back with the app's next refresh.
-type deleteGuard struct {
-	windowStart time.Time
-	sends       int
-	permanent   int
-	lastTripped time.Time
 }
 
 // Fanout sends messages to the devices registered for their topic: it looks them up, checks
@@ -55,8 +43,7 @@ type Fanout struct {
 	closeChan   chan struct{}
 	closed      bool
 	pausedUntil time.Time
-	guard       *deleteGuard
-	mu          sync.Mutex // Protects closed (and so the queues against sends after close), pausedUntil and guard
+	mu          sync.Mutex // Protects closed (and so the queues against sends after close) and pausedUntil
 }
 
 // NewFanout creates a fanout and starts its workers; users is nil without auth
@@ -68,7 +55,6 @@ func NewFanout(sender Sender, devices *device.Store, users Users, baseURL string
 		baseURL:   baseURL,
 		queues:    make([]chan *sendJob, fanoutWorkers),
 		closeChan: make(chan struct{}),
-		guard:     &deleteGuard{},
 	}
 	for i := range f.queues {
 		f.queues[i] = make(chan *sendJob, fanoutQueueLimit/fanoutWorkers)
@@ -225,26 +211,22 @@ func (f *Fanout) waitUnpaused() bool {
 func (f *Fanout) handleResult(job *sendJob, result string, err error, now time.Time) {
 	metrics.FirebaseDeviceSends.WithLabelValues(job.target.Platform, result).Inc()
 	permanent := result == ResultUnregistered || result == ResultInvalidFID
-	f.mu.Lock()
-	f.guard.Record(permanent, now)
-	deleteAllowed := f.guard.DeleteAllowed(now)
 	if result == ResultQuotaExceeded {
+		f.mu.Lock()
 		f.pausedUntil = now.Add(fanoutPause)
+		f.mu.Unlock()
 	}
-	f.mu.Unlock()
 	ev := log.Tag(tag).With(job.target)
 	if err != nil {
 		ev = ev.Err(err)
 	}
 	switch {
-	case permanent && deleteAllowed:
+	case permanent:
 		if err := f.devices.RemoveWithFID(job.target.DeviceID, job.target.FID); err != nil {
 			ev.Err(err).Warn("Unable to remove device with dead FID")
 		} else {
 			ev.Debug("Removed device with dead FID (%s)", result)
 		}
-	case permanent:
-		ev.Error("Not removing device with dead FID (%s): too many permanent failures, check Firebase", result)
 	case result == ResultQuotaExceeded:
 		ev.Warn("Firebase quota exceeded, pausing device sends")
 	case result != ResultOK && result != ResultDeviceQuotaExceeded:
@@ -264,32 +246,4 @@ func workerIndex(deviceID string) int {
 	h := fnv.New32a()
 	h.Write([]byte(deviceID))
 	return int(h.Sum32() % fanoutWorkers)
-}
-
-// Record counts a send in the current window
-func (g *deleteGuard) Record(permanent bool, now time.Time) {
-	g.roll(now)
-	g.sends++
-	if permanent {
-		g.permanent++
-	}
-}
-
-// DeleteAllowed returns false while the current window has too many permanent failures, and for the
-// window after one that had
-func (g *deleteGuard) DeleteAllowed(now time.Time) bool {
-	g.roll(now)
-	if g.sends >= guardMinSends && g.permanent*100 > g.sends*guardPercent {
-		g.lastTripped = g.windowStart
-	}
-	return g.lastTripped.IsZero() || now.Sub(g.lastTripped) >= 2*guardWindow
-}
-
-// roll starts a new window once the current one is over
-func (g *deleteGuard) roll(now time.Time) {
-	if now.Sub(g.windowStart) >= guardWindow {
-		g.windowStart = now
-		g.sends = 0
-		g.permanent = 0
-	}
 }

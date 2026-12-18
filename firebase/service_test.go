@@ -103,26 +103,6 @@ func TestFanout_DeadFIDs(t *testing.T) {
 	require.Equal(t, unavailableBefore+1, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable)))
 }
 
-func TestFanout_FleetGuard(t *testing.T) {
-	guard := &deleteGuard{}
-	now := time.Now()
-	for i := 0; i < guardMinSends; i++ {
-		guard.Record(false, now)
-	}
-	require.True(t, guard.DeleteAllowed(now))
-	for i := 0; i < guardMinSends; i++ {
-		guard.Record(true, now) // Half of the sends fail permanently: a bug or an outage, not dead FIDs
-	}
-	require.False(t, guard.DeleteAllowed(now))
-	require.False(t, guard.DeleteAllowed(now.Add(guardWindow))) // The next window remembers it
-	require.True(t, guard.DeleteAllowed(now.Add(2*guardWindow)))
-
-	// Few sends: a single dead FID is not a fleet problem
-	guard = &deleteGuard{}
-	guard.Record(true, now)
-	require.True(t, guard.DeleteAllowed(now))
-}
-
 func TestFanout_ProjectQuotaPauses(t *testing.T) {
 	f := newTestFanout(t, newTestSender())
 	now := time.Now()

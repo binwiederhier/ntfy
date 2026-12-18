@@ -70,25 +70,38 @@ func (s *Service) Send(m *model.Message) {
 	if !isDeviceEvent(m.Event) || s.isClosed() {
 		return
 	}
+	start := time.Now()
 	targets, err := s.devices.TargetsForTopic(m.Topic)
+	metrics.FirebaseDeviceLookupDurationSeconds.Observe(time.Since(start).Seconds())
 	if err != nil {
 		log.Tag(tag).With(m).Err(err).Warn("Unable to look up devices for topic")
 		return
 	} else if len(targets) == 0 {
 		return
 	}
+	queued := s.enqueueTargets(m, targets)
+	metrics.FirebaseDevicesPerMessage.Observe(float64(queued))
+	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(targets))
+}
+
+// enqueueTargets queues one send for every target that gets the message and may read it, and returns how many
+func (s *Service) enqueueTargets(m *model.Message, targets []*device.Target) int {
 	now := time.Now()
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
 	for _, target := range targets {
-		if !deviceGets(target.Platform, m.Event) || !s.allowed(m, target) {
+		if !deviceGets(target.Platform, m.Event) {
+			continue
+		} else if !s.allowed(m, target) {
+			metrics.FirebaseDeviceAccessDenied.WithLabelValues(target.Platform).Inc()
 			continue
 		}
 		fbm, ok := messages[target.Platform]
 		if !ok {
+			var err error
 			if fbm, err = toDeviceMessage(m, target.Platform, s.baseURL); err != nil {
 				log.Tag(tag).With(m).Err(err).Warn("Unable to build Firebase message")
-				return
+				return queued
 			}
 			messages[target.Platform] = fbm
 		}
@@ -103,7 +116,7 @@ func (s *Service) Send(m *model.Message) {
 			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultDropped).Inc()
 		}
 	}
-	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(targets))
+	return queued
 }
 
 // Close stops accepting sends and gives the queued ones up to drainTimeout to go out; what
@@ -170,10 +183,12 @@ func (s *Service) enqueue(job *sendJob) bool {
 	if s.closed {
 		return false
 	}
+	metrics.FirebaseDeviceQueueDepth.Inc() // Before the worker can take the job, so the depth is never negative
 	select {
 	case s.queues[workerIndex(job.target.DeviceID)] <- job:
 		return true
 	default:
+		metrics.FirebaseDeviceQueueDepth.Dec()
 		return false
 	}
 }
@@ -181,6 +196,7 @@ func (s *Service) enqueue(job *sendJob) bool {
 func (s *Service) runWorker(queue chan *sendJob) {
 	defer s.wg.Done()
 	for job := range queue {
+		metrics.FirebaseDeviceQueueDepth.Dec()
 		if s.stopped.Load() {
 			return
 		}
@@ -192,11 +208,15 @@ func (s *Service) runWorker(queue chan *sendJob) {
 // is not queued again: the apps' polls recover lost sends.
 func (s *Service) process(job *sendJob) {
 	platform := job.target.Platform
-	if time.Since(job.queued) > jobTTL {
+	wait := time.Since(job.queued)
+	metrics.FirebaseDeviceQueueWaitSeconds.Observe(wait.Seconds())
+	if wait > jobTTL {
 		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultExpired).Inc()
 		return
 	}
+	start := time.Now()
 	result, err := s.sender.Send(job.message)
+	metrics.FirebaseDeviceSendDurationSeconds.Observe(time.Since(start).Seconds())
 	metrics.FirebaseDeviceSends.WithLabelValues(platform, result).Inc()
 	if err == nil || s.stopped.Load() {
 		return

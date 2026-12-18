@@ -6,9 +6,14 @@ import (
 
 // Queries on the device tables, which are part of the user schema (see package user)
 const (
-	postgresSelectDeviceIDByIDQuery    = `SELECT id FROM device WHERE id = $1`
-	postgresSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = $1`
-	postgresSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
+	postgresSelectDeviceByIDQuery            = `SELECT id, fid FROM device WHERE id = $1`
+	postgresSelectDeviceByFIDQuery           = `SELECT id, fid FROM device WHERE fid = $1`
+	postgresSelectDeviceCountQuery           = `SELECT COUNT(*) FROM device`
+	postgresSelectDeviceCountByDeliveryQuery = `
+		SELECT platform, requested_delivery, delivery, COUNT(*)
+		FROM device
+		GROUP BY platform, requested_delivery, delivery
+	`
 	postgresSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user_name, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
 		FROM device_topic t
@@ -38,17 +43,18 @@ func NewPostgresStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:        postgresSelectDeviceIDByIDQuery,
-			selectDeviceIDByFID:       postgresSelectDeviceIDByFIDQuery,
-			selectDeviceCount:         postgresSelectDeviceCountQuery,
-			selectTargetsForTopic:     postgresSelectTargetsForTopicQuery,
-			insertDevice:              postgresInsertDeviceQuery,
-			updateDevice:              postgresUpdateDeviceQuery,
-			deleteDevice:              postgresDeleteDeviceQuery,
-			deleteDeviceWithFID:       postgresDeleteDeviceWithFIDQuery,
-			deleteOtherDevicesWithFID: postgresDeleteOtherDevicesWithFIDQuery,
-			insertDeviceTopic:         postgresInsertDeviceTopicQuery,
-			deleteDeviceTopicAll:      postgresDeleteDeviceTopicAllQuery,
+			selectDeviceByID:            postgresSelectDeviceByIDQuery,
+			selectDeviceByFID:           postgresSelectDeviceByFIDQuery,
+			selectDeviceCount:           postgresSelectDeviceCountQuery,
+			selectDeviceCountByDelivery: postgresSelectDeviceCountByDeliveryQuery,
+			selectTargetsForTopic:       postgresSelectTargetsForTopicQuery,
+			insertDevice:                postgresInsertDeviceQuery,
+			updateDevice:                postgresUpdateDeviceQuery,
+			deleteDevice:                postgresDeleteDeviceQuery,
+			deleteDeviceWithFID:         postgresDeleteDeviceWithFIDQuery,
+			deleteOtherDevicesWithFID:   postgresDeleteOtherDevicesWithFIDQuery,
+			insertDeviceTopic:           postgresInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:        postgresDeleteDeviceTopicAllQuery,
 		},
 	}
 }

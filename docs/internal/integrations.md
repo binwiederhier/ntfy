@@ -316,9 +316,19 @@ sequenceDiagram
   (`RemoveWithFID`), so a device that refreshed its FID stays.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
-- **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,
-  `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the
-  unsent `dropped` and `expired`.
+- **Metrics:** see the table below; all are per node, and durations are histograms in seconds.
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `ntfy_firebase_device_sends_total{platform, result}` | counter | Sends by result: `ok`, `unregistered`, `invalid_argument`, `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the unsent `dropped` and `expired` |
+| `ntfy_firebase_devices{platform, requested_delivery, delivery}` | gauge | Registered devices, counted by the manager (`countDevices`, one grouped query that also feeds the registry limit). Every node reports the same numbers, so take `max`, not `sum`. Rollout progress is `delivery="device"` against `requested_delivery="device"` |
+| `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices` that reached the store: `created`, `updated`, `fid_changed` (an update that replaced the FID) and `conflict` (409). Rejected and rate limited requests are only in `ntfy_http_requests_total` |
+| `ntfy_firebase_device_access_denied_total{platform}` | counter | Devices not sent to because their user cannot read the topic |
+| `ntfy_firebase_device_lookup_duration_seconds` | histogram | `TargetsForTopic`, once per publish; its count is the number of publishes looked up |
+| `ntfy_firebase_devices_per_message` | histogram | Sends queued per message, only for messages whose topic has devices (0 if none may read it); its sum is the sends queued |
+| `ntfy_firebase_device_queue_depth` | gauge | Sends waiting for a worker, across all workers; the limit is `queueLimit` |
+| `ntfy_firebase_device_queue_wait_seconds` | histogram | From queued to taken by a worker, buckets up to `jobTTL`; expired jobs are above the last bucket |
+| `ntfy_firebase_device_send_duration_seconds` | histogram | One FCM call including the SDK's retries, buckets up to `sendTimeout` |
 
 Known limits: the target query runs on every publish and is not cached; a topic with more devices than fit in the
 queues loses the overflow; an update can overtake its original, since each publish looks up its targets in its own

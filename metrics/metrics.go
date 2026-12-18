@@ -37,6 +37,34 @@ var (
 	FirebaseDeviceSends = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "ntfy_firebase_device_sends_total", // Sends to registered devices, by platform and result (ok, unregistered, quota_exceeded, ...)
 	}, []string{"platform", "result"})
+	FirebaseDevices = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "ntfy_firebase_devices", // Registered devices as of the manager's last count; delivery follows requested_delivery as apps switch
+	}, []string{"platform", "requested_delivery", "delivery"})
+	FirebaseDeviceRegistrations = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict)
+	}, []string{"platform", "result"})
+	FirebaseDeviceAccessDenied = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "ntfy_firebase_device_access_denied_total", // Devices not sent to, since their user cannot read the topic
+	}, []string{"platform"})
+	FirebaseDevicesPerMessage = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "ntfy_firebase_devices_per_message", // Sends queued per message, for messages whose topic has devices
+		Buckets: []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 25000, 100000},
+	})
+	FirebaseDeviceQueueDepth = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "ntfy_firebase_device_queue_depth", // Sends waiting for a worker, across all workers
+	})
+	FirebaseDeviceQueueWaitSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "ntfy_firebase_device_queue_wait_seconds", // From queued to taken by a worker; up to the job TTL (10m), beyond it the send expires
+		Buckets: []float64{0.001, 0.01, 0.1, 0.5, 1, 5, 15, 60, 300, 600},
+	})
+	FirebaseDeviceSendDurationSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "ntfy_firebase_device_send_duration_seconds", // One FCM call with the SDK's retries; up to the send timeout (10s)
+		Buckets: []float64{0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
+	})
+	FirebaseDeviceLookupDurationSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "ntfy_firebase_device_lookup_duration_seconds", // The target query, which runs on every publish
+		Buckets: []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5},
+	})
 	FirebaseLimited = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_firebase_limited_total", // Not sent to Firebase by the per-visitor or per-topic limit
 	})
@@ -143,6 +171,14 @@ func init() {
 		FirebasePublishedFailure,
 		FirebaseLimited,
 		FirebaseDeviceSends,
+		FirebaseDevices,
+		FirebaseDeviceRegistrations,
+		FirebaseDeviceAccessDenied,
+		FirebaseDevicesPerMessage,
+		FirebaseDeviceQueueDepth,
+		FirebaseDeviceQueueWaitSeconds,
+		FirebaseDeviceSendDurationSeconds,
+		FirebaseDeviceLookupDurationSeconds,
 		EmailsPublishedSuccess,
 		EmailsPublishedFailure,
 		EmailsReceivedSuccess,

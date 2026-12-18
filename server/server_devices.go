@@ -10,6 +10,7 @@ import (
 	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/log"
+	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/user"
 	vis "heckel.io/ntfy/v2/visitor" // Aliased: the server has its own visitor type
 )
@@ -28,6 +29,12 @@ const (
 	deviceChangeLimitReplenish   = time.Minute
 	deviceRegistryLimit          = 5_000_000 // Registered devices in total, against table growth
 	deviceLimitKeyPrefix         = "device:"
+
+	// Results of a registration, the "result" label of the device registrations metric
+	deviceRegistrationCreated    = "created"
+	deviceRegistrationUpdated    = "updated"
+	deviceRegistrationFIDChanged = "fid_changed" // An update that also replaced the FID
+	deviceRegistrationConflict   = "conflict"    // 409: the row changed since the lookup
 )
 
 var (
@@ -54,7 +61,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	} else if err := validateDeviceRequest(req); err != nil {
 		return err
 	}
-	existingID, err := s.devices.Lookup(req.ID, req.FID)
+	existingID, existingFID, err := s.devices.Lookup(req.ID, req.FID)
 	if err != nil {
 		return err
 	}
@@ -95,7 +102,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	if d.Delivery == "" {
 		d.Delivery = device.DeliveryTopic // Apps start on FCM topics
 	}
-	requestedDelivery, err := s.saveDevice(d, existingID)
+	requestedDelivery, err := s.saveDevice(d, existingID, existingFID)
 	if err != nil {
 		return err
 	}
@@ -121,21 +128,28 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request, v *v
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-// saveDevice creates or updates the row the limits were checked for (existingID, from Lookup), and sets d.ID.
-// If the row changed since the lookup (deleted, or its FID taken by another registration), it fails rather
-// than skip the limits; the app's retry looks it up again.
-func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDelivery string, err error) {
+// saveDevice creates or updates the row the limits were checked for (existingID and its FID, from Lookup), sets
+// d.ID and counts the result. If the row changed since the lookup (deleted, or its FID taken by another
+// registration), it fails rather than skip the limits; the app's retry looks it up again.
+func (s *Server) saveDevice(d *device.Device, existingID, existingFID string) (requestedDelivery string, err error) {
+	result := deviceRegistrationCreated
 	if existingID == "" {
 		d.ID, requestedDelivery, err = s.devices.Create(d)
 	} else {
+		result = deviceRegistrationUpdated
+		if d.FID != existingFID {
+			result = deviceRegistrationFIDChanged
+		}
 		d.ID = existingID
 		requestedDelivery, err = s.devices.Update(d)
 	}
 	if errors.Is(err, device.ErrNotFound) || errors.Is(err, device.ErrExists) {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, deviceRegistrationConflict).Inc()
 		return "", errHTTPConflictDeviceChanged
 	} else if err != nil {
 		return "", err
 	}
+	metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, result).Inc()
 	return requestedDelivery, nil
 }
 
@@ -200,16 +214,22 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 	return nil
 }
 
-// countDevices refreshes the registry size for the limit, on every node; only the manager counts,
-// since a count on every registration would be too expensive
+// countDevices refreshes the registry size for the limit and the devices gauge, on every node; only the
+// manager counts, since a count on every registration would be too expensive
 func (s *Server) countDevices() {
 	if s.devices == nil {
 		return
 	}
-	count, err := s.devices.Count()
+	counts, err := s.devices.CountByDelivery()
 	if err != nil {
 		log.Tag(tagManager).Err(err).Warn("Error counting devices")
 		return
 	}
-	s.devicesCount.Store(int64(count))
+	total := 0
+	metrics.FirebaseDevices.Reset() // Series without devices go away
+	for _, c := range counts {
+		metrics.FirebaseDevices.WithLabelValues(c.Platform, c.RequestedDelivery, c.Delivery).Set(float64(c.Count))
+		total += c.Count
+	}
+	s.devicesCount.Store(int64(total))
 }

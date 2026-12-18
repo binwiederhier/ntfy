@@ -183,20 +183,26 @@ func (s *Service) process(job *sendJob) {
 	}
 	result, err := s.sender.Send(job.message)
 	metrics.FirebaseDeviceSends.WithLabelValues(platform, result).Inc()
-	ev := log.Tag(tag).With(job.target)
-	if err != nil {
-		ev = ev.Err(err)
+	if err == nil {
+		return
 	}
-	switch {
-	case result == ResultUnregistered || result == ResultInvalidFID:
-		if err := s.devices.RemoveWithFID(job.target.DeviceID, job.target.FID); err != nil {
-			ev.Err(err).Warn("Unable to remove device with dead FID")
-		} else {
-			ev.Debug("Removed device with dead FID (%s)", result)
-		}
-	case result != ResultOK && result != ResultDeviceQuotaExceeded:
-		ev.Warn("Unable to send to device (%s)", result)
+	switch result {
+	case ResultUnregistered, ResultInvalidFID:
+		s.removeDeadFID(job.target, result)
+	case ResultDeviceQuotaExceeded:
+		log.Tag(tag).With(job.target).Err(err).Debug("Device quota exceeded, dropping send")
+	default:
+		log.Tag(tag).With(job.target).Err(err).Warn("Unable to send to device (%s)", result)
 	}
+}
+
+// removeDeadFID removes a device whose FID FCM no longer knows, unless it registered a new FID meanwhile
+func (s *Service) removeDeadFID(target *device.Target, result string) {
+	if err := s.devices.RemoveWithFID(target.DeviceID, target.FID); err != nil {
+		log.Tag(tag).With(target).Err(err).Warn("Unable to remove device with dead FID")
+		return
+	}
+	log.Tag(tag).With(target).Debug("Removed device with dead FID (%s)", result)
 }
 
 // workerIndex returns the worker of a device, the same one every time

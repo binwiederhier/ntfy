@@ -4,17 +4,10 @@ package firebase
 
 import (
 	"context"
-	"strings"
 
 	fbapp "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
-)
-
-const (
-	fcmErrorRegistrationToken = "registration token" // FCM's wording for a bad send target, to be checked against real FID responses
-	fcmErrorInstallationID    = "installation id"
-	fcmErrorDevice            = "device"
 )
 
 // Sender sends a message to one device (by FID) and classifies the result (Result*).
@@ -50,22 +43,17 @@ func (s *deviceSender) Send(m *messaging.Message) (string, error) {
 	return classifyError(err), err
 }
 
-// classifyError maps an FCM error to a result. FCM uses QUOTA_EXCEEDED for the project and a
-// single device alike; the message says which.
+// classifyError maps an FCM error to a result by its error code, never by its message text
 func classifyError(err error) string {
 	switch {
 	case err == nil:
 		return ResultOK
 	case messaging.IsUnregistered(err):
 		return ResultUnregistered
-	case messaging.IsInvalidArgument(err) && namesTarget(err):
-		return ResultInvalidFID
 	case messaging.IsInvalidArgument(err):
 		return ResultInvalidArgument
 	case messaging.IsSenderIDMismatch(err):
 		return ResultSenderIDMismatch
-	case messaging.IsQuotaExceeded(err) && strings.Contains(strings.ToLower(err.Error()), fcmErrorDevice):
-		return ResultDeviceQuotaExceeded
 	case messaging.IsQuotaExceeded(err):
 		return ResultQuotaExceeded
 	case messaging.IsUnavailable(err):
@@ -77,10 +65,4 @@ func classifyError(err error) string {
 	default:
 		return ResultOther
 	}
-}
-
-// namesTarget returns whether an INVALID_ARGUMENT error is about the FID, not our payload
-func namesTarget(err error) bool {
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, fcmErrorRegistrationToken) || strings.Contains(msg, fcmErrorInstallationID)
 }

@@ -25,12 +25,12 @@ func TestSender_ClassifiesErrors(t *testing.T) {
 	}{
 		{"ok", http.StatusOK, "", "", ResultOK},
 		{"unregistered", http.StatusNotFound, "UNREGISTERED", "Requested entity was not found.", ResultUnregistered},
-		{"invalid installation id", http.StatusBadRequest, "INVALID_ARGUMENT", "The installation ID is not a valid FCM installation ID", ResultInvalidFID},
-		{"invalid registration token", http.StatusBadRequest, "INVALID_ARGUMENT", "The registration token is not a valid FCM registration token", ResultInvalidFID},
+		{"invalid installation id", http.StatusBadRequest, "INVALID_ARGUMENT", "The installation ID is not a valid FCM installation ID", ResultInvalidArgument},
+		{"invalid registration token", http.StatusBadRequest, "INVALID_ARGUMENT", "The registration token is not a valid FCM registration token", ResultInvalidArgument},
 		{"invalid payload", http.StatusBadRequest, "INVALID_ARGUMENT", "Message is too big", ResultInvalidArgument},
 		{"sender id mismatch", http.StatusForbidden, "SENDER_ID_MISMATCH", "SenderId mismatch", ResultSenderIDMismatch},
 		{"project quota", http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Quota exceeded for quota metric 'Send requests'", ResultQuotaExceeded},
-		{"device quota", http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Message rate exceeded for this device", ResultDeviceQuotaExceeded},
+		{"device quota", http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Message rate exceeded for this device", ResultQuotaExceeded},
 		{"apns auth", http.StatusUnauthorized, "THIRD_PARTY_AUTH_ERROR", "Auth error from APNS or Web Push Service", ResultThirdPartyAuth},
 	}
 	for _, tt := range tests {

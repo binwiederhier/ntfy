@@ -187,22 +187,20 @@ func (s *Service) process(job *sendJob) {
 		return
 	}
 	switch result {
-	case ResultUnregistered, ResultInvalidFID:
-		s.removeDeadFID(job.target, result)
-	case ResultDeviceQuotaExceeded:
-		log.Tag(tag).With(job.target).Err(err).Debug("Device quota exceeded, dropping send")
+	case ResultUnregistered:
+		s.removeDeadFID(job.target)
 	default:
 		log.Tag(tag).With(job.target).Err(err).Warn("Unable to send to device (%s)", result)
 	}
 }
 
 // removeDeadFID removes a device whose FID FCM no longer knows, unless it registered a new FID meanwhile
-func (s *Service) removeDeadFID(target *device.Target, result string) {
+func (s *Service) removeDeadFID(target *device.Target) {
 	if err := s.devices.RemoveWithFID(target.DeviceID, target.FID); err != nil {
 		log.Tag(tag).With(target).Err(err).Warn("Unable to remove device with dead FID")
 		return
 	}
-	log.Tag(tag).With(target).Debug("Removed device with dead FID (%s)", result)
+	log.Tag(tag).With(target).Debug("Removed device with dead FID")
 }
 
 // workerIndex returns the worker of a device, the same one every time

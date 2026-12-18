@@ -79,12 +79,10 @@ func TestService_DeadFIDs(t *testing.T) {
 	t.Cleanup(s.Close)
 	unavailableBefore := testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformIOS, ResultUnavailable))
 	registerTestDevice(t, store, "unregistered", device.PlatformAndroid, "mytopic")
-	registerTestDevice(t, store, "invalid-fid", device.PlatformAndroid, "mytopic")
 	registerTestDevice(t, store, "invalid-argument", device.PlatformAndroid, "mytopic")
 	registerTestDevice(t, store, "unavailable", device.PlatformIOS, "mytopic")
 	sender.SetResult("unregistered", ResultUnregistered)
-	sender.SetResult("invalid-fid", ResultInvalidFID)
-	sender.SetResult("invalid-argument", ResultInvalidArgument) // Our bug, not the FID's
+	sender.SetResult("invalid-argument", ResultInvalidArgument) // Not proof the app is gone
 	sender.SetResult("unavailable", ResultUnavailable)
 
 	s.Send(model.NewDefaultMessage("mytopic", "hi"))

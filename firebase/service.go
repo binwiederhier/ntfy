@@ -173,26 +173,22 @@ func (s *Service) runWorker(queue chan *sendJob) {
 	}
 }
 
-// process sends one job, unless it is too old
+// process sends one job, unless it is too old, counts the result and deletes dead FIDs. Nothing is
+// retried: the apps' polls recover lost sends.
 func (s *Service) process(job *sendJob) {
+	platform := job.target.Platform
 	if time.Since(job.queued) > jobTTL {
-		metrics.FirebaseDeviceSends.WithLabelValues(job.target.Platform, ResultExpired).Inc()
+		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultExpired).Inc()
 		return
 	}
 	result, err := s.sender.Send(job.message)
-	s.handleResult(job, result, err)
-}
-
-// handleResult counts the result and deletes dead FIDs. Nothing is retried: the apps' polls recover lost sends.
-func (s *Service) handleResult(job *sendJob, result string, err error) {
-	metrics.FirebaseDeviceSends.WithLabelValues(job.target.Platform, result).Inc()
-	permanent := result == ResultUnregistered || result == ResultInvalidFID
+	metrics.FirebaseDeviceSends.WithLabelValues(platform, result).Inc()
 	ev := log.Tag(tag).With(job.target)
 	if err != nil {
 		ev = ev.Err(err)
 	}
 	switch {
-	case permanent:
+	case result == ResultUnregistered || result == ResultInvalidFID:
 		if err := s.devices.RemoveWithFID(job.target.DeviceID, job.target.FID); err != nil {
 			ev.Err(err).Warn("Unable to remove device with dead FID")
 		} else {

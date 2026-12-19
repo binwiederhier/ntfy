@@ -71,6 +71,14 @@ func TestParseDuration(t *testing.T) {
 	d, err = ParseDuration("0")
 	require.Nil(t, err)
 	require.Equal(t, time.Duration(0), d)
+
+	d, err = ParseDuration("2D")
+	require.Nil(t, err)
+	require.Equal(t, 48*time.Hour, d)
+
+	d, err = ParseDuration("30 Minutes")
+	require.Nil(t, err)
+	require.Equal(t, 30*time.Minute, d)
 }
 
 func TestFormatDuration(t *testing.T) {

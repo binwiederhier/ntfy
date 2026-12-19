@@ -74,7 +74,7 @@ func ParseDuration(s string) (time.Duration, error) {
 		if err != nil {
 			return 0, errInvalidDuration
 		}
-		switch unit := matches[2][0:1]; unit {
+		switch unit := strings.ToLower(matches[2][0:1]); unit {
 		case "d":
 			return time.Duration(number) * 24 * time.Hour, nil
 		case "h":

@@ -38,6 +38,14 @@ var (
 	logLevelOverrideRegex = regexp.MustCompile(`(?i)^([^=\s]+)(?:\s*=\s*(\S+))?\s*->\s*(TRACE|DEBUG|INFO|WARN|ERROR)$`)
 )
 
+// levelOverrideSpec is one parsed log-level-overrides entry, kept apart from the
+// logger so a reload can validate the whole list before applying any of it.
+type levelOverrideSpec struct {
+	field string
+	value string
+	level log.Level
+}
+
 // New creates a new CLI application
 func New() *cli.App {
 	return &cli.App{
@@ -81,17 +89,24 @@ func initLogFunc(c *cli.Context) error {
 }
 
 func applyLogLevelOverrides(rawOverrides []string) error {
+	// Validate every entry before touching the global logger: this runs on a SIGHUP
+	// hot reload, and a malformed entry must not wipe the overrides that are active.
+	specs := make([]levelOverrideSpec, 0, len(rawOverrides))
 	for _, override := range rawOverrides {
 		m := logLevelOverrideRegex.FindStringSubmatch(override)
 		if len(m) == 4 {
 			field, value, level := m[1], m[2], m[3]
-			log.SetLevelOverride(field, value, log.ToLevel(level))
+			specs = append(specs, levelOverrideSpec{field, value, log.ToLevel(level)})
 		} else if len(m) == 3 {
 			field, level := m[1], m[2]
-			log.SetLevelOverride(field, "", log.ToLevel(level)) // Matches any value
+			specs = append(specs, levelOverrideSpec{field, "", log.ToLevel(level)}) // Matches any value
 		} else {
 			return fmt.Errorf(`invalid log level override "%s", must be "field=value -> loglevel", e.g. "user_id=u_123 -> DEBUG"`, override)
 		}
+	}
+	log.ResetLevelOverrides()
+	for _, spec := range specs {
+		log.SetLevelOverride(spec.field, spec.value, spec.level)
 	}
 	return nil
 }

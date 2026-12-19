@@ -415,3 +415,93 @@ subscribe:
 
 	require.Equal(t, message, strings.TrimSpace(stdout.String()))
 }
+
+func TestCLI_Subscribe_DefaultHost_Flag(t *testing.T) {
+	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/mytopic/json", r.URL.Path)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(message))
+	}))
+	defer server.Close()
+
+	// Config points to a dead host; --default-host must override it
+	filename := filepath.Join(t.TempDir(), "client.yml")
+	require.Nil(t, os.WriteFile(filename, []byte(`
+default-host: http://127.0.0.1:1
+`), 0600))
+
+	app, _, stdout, _ := newTestApp()
+	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--config=" + filename, "--default-host=" + server.URL, "mytopic"}))
+	require.Equal(t, message, strings.TrimSpace(stdout.String()))
+}
+
+func TestCLI_Subscribe_DefaultHost_Env(t *testing.T) {
+	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/mytopic/json", r.URL.Path)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(message))
+	}))
+	defer server.Close()
+
+	t.Setenv("NTFY_DEFAULT_HOST", server.URL)
+	t.Setenv("NTFY_CONFIG", "")
+
+	app, _, stdout, _ := newTestApp()
+	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "mytopic"}))
+	require.Equal(t, message, strings.TrimSpace(stdout.String()))
+}
+
+func TestCLI_Subscribe_ConfigEnvVar(t *testing.T) {
+	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/mytopic/json", r.URL.Path)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(message))
+	}))
+	defer server.Close()
+
+	filename := filepath.Join(t.TempDir(), "client.yml")
+	require.Nil(t, os.WriteFile(filename, []byte(fmt.Sprintf(`
+default-host: %s
+`, server.URL)), 0600))
+
+	// NTFY_CONFIG must be honored by subscribe, like it is by publish (#1483).
+	// urfave/cli v2 caches env-sourced flag values on shared flag instances, so the
+	// env var under test must be the only new one: clear NTFY_DEFAULT_HOST first.
+	t.Setenv("NTFY_DEFAULT_HOST", "")
+	t.Setenv("NTFY_CONFIG", filename)
+
+	app, _, stdout, _ := newTestApp()
+	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "mytopic"}))
+	require.Equal(t, message, strings.TrimSpace(stdout.String()))
+}
+
+func TestCLI_Subscribe_DefaultHost_EnvClearsConfigEnv(t *testing.T) {
+	// Regression guard for urfave/cli v2 flag-value bleed across app.Run calls in one
+	// process: every test must leave env-backed flags empty, or their values leak
+	// (Apply only overwrites from env when found). This test is placed last on purpose.
+	t.Setenv("NTFY_CONFIG", "")
+	t.Setenv("NTFY_DEFAULT_HOST", "")
+
+	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/mytopic/json", r.URL.Path)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(message))
+	}))
+	defer server.Close()
+
+	app, _, stdout, _ := newTestApp()
+	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--default-host=" + server.URL, "mytopic"}))
+	require.Equal(t, message, strings.TrimSpace(stdout.String()))
+
+	// Leave NTFY_CONFIG / NTFY_DEFAULT_HOST empty for any later tests
+	require.Nil(t, os.Setenv("NTFY_CONFIG", ""))
+	require.Nil(t, os.Setenv("NTFY_DEFAULT_HOST", ""))
+}

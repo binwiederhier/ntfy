@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -202,7 +201,7 @@ func (a *Manager) addUserTx(tx *sql.Tx, username, hash string, role Role, provis
 	syncTopic := util.RandomStringPrefix(syncTopicPrefix, syncTopicLength)
 	now := time.Now().Unix()
 	if _, err := tx.Exec(a.queries.insertUser, userID, username, hash, string(role), syncTopic, provisioned, now); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrUserExists
 		}
 		return err
@@ -1433,7 +1432,7 @@ func (a *Manager) PhoneNumbers(userID string) ([]string, error) {
 // AddPhoneNumber adds a phone number to the user with the given user ID
 func (a *Manager) AddPhoneNumber(userID, phoneNumber string) error {
 	if _, err := a.db.Exec(a.queries.insertPhoneNumber, userID, phoneNumber); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrPhoneNumberExists
 		}
 		return err
@@ -1486,7 +1485,7 @@ func (a *Manager) Emails(userID string) (Emails, error) {
 // AddEmail adds a verified email address to the user with the given user ID
 func (a *Manager) AddEmail(userID, email string) error {
 	if _, err := a.db.Exec(a.queries.insertEmail, userID, email); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrEmailExists
 		}
 		return err
@@ -1564,7 +1563,7 @@ func (a *Manager) SetPrimaryEmail(userID, email string) error {
 		}
 		res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, email)
 		if err != nil {
-			if isUniqueConstraintError(err) {
+			if db.IsUniqueConstraintError(err) {
 				return ErrEmailPrimaryElsewhere
 			}
 			return err
@@ -1953,10 +1952,4 @@ func (a *Manager) Close() error {
 		}
 	}
 	return a.db.Close()
-}
-
-// isUniqueConstraintError checks if the error is a unique constraint violation for both SQLite and PostgreSQL
-func isUniqueConstraintError(err error) bool {
-	errStr := err.Error()
-	return strings.Contains(errStr, "UNIQUE constraint failed") || strings.Contains(errStr, "23505")
 }

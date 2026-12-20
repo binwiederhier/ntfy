@@ -226,6 +226,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Herald](https://github.com/iwinties/herald) - Shows ntfy messages as cards over whatever is playing on Android TV and Google TV, with icons from tags and optional speech for priority 5 (Java)
 - [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM, with an initial admin account, private HTTPS and a persistent message cache
 - [NodeRings](https://noderings.com/product/compute-instance/ntfy) - One-click ntfy server on a VPS from a choice of providers
+- [PlayNHost](https://playnhost.com/apps/ntfy/) - Managed ntfy server installed for you on its own server, with HTTPS, nightly backups, an admin account made at install and no reading or publishing without signing in
 
 ## Blog + forum posts
 

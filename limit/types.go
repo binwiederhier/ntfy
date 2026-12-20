@@ -25,7 +25,7 @@ const (
 	KindAccount                   // Account actions: signups and password reset requests
 	KindAuth                      // Failed authentication attempts
 	KindFirebase                  // Firebase sends, paused for a while after Firebase reports the quota exceeded
-	KindDevices                   // New device registrations for token-based Firebase delivery
+	KindDevices                   // New device registrations for per-device Firebase delivery
 	KindDeviceChanges             // Registrations of an existing device, keyed by device ID
 	numKinds                      // Sentinel, keep last
 )

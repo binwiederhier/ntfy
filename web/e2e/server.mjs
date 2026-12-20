@@ -28,6 +28,7 @@ const config = {
   "enable-signup": true,
   "enable-login": true,
   "enable-reservations": true,
+  "terms-url": `${baseURL}/docs/terms/`,
   "behind-proxy": true,
   "log-file": path.join(runDir, "ntfy.log"),
 };

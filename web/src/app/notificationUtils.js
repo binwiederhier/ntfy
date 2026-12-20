@@ -51,6 +51,18 @@ export const isImage = (attachment) => {
 export const icon = "/static/images/ntfy.png";
 export const badge = "/static/images/ntfy-mask.svg";
 
+// Only http(s) icon URLs are honored, mirroring the server-side X-Icon validation;
+// anything else (data:, javascript:, relative, malformed) falls back to the default icon.
+export const validMessageIcon = (url) => {
+  if (!url || typeof url !== "string") return false;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Computes a unique notification tag scoped by baseUrl, topic, and sequence ID.
  * This ensures notifications from different topics with the same sequence ID don't collide.
@@ -59,6 +71,7 @@ export const notificationTag = (baseUrl, topic, sequenceId) => `${baseUrl}/${top
 
 export const toNotificationParams = ({ message, defaultTitle, topicRoute, baseUrl, topic }) => {
   const image = isImage(message.attachment) ? message.attachment.url : undefined;
+  const notificationIcon = validMessageIcon(message.icon) ? message.icon : icon;
   const sequenceId = message.sequence_id || message.id;
   const tag = notificationTag(baseUrl, topic, sequenceId);
   const subscriptionId = `${baseUrl}/${topic}`;
@@ -69,7 +82,7 @@ export const toNotificationParams = ({ message, defaultTitle, topicRoute, baseUr
     {
       body: formatMessage(message),
       badge,
-      icon,
+      icon: notificationIcon,
       image,
       timestamp: message.time * 1000,
       tag, // Scoped by baseUrl/topic/sequenceId to avoid cross-topic collisions

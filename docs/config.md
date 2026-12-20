@@ -1654,7 +1654,7 @@ experimental-firebase-limit: "visitor-burst=5,visitor-refill=1m,topic-burst=10,t
 ```
 
 !!! warning
-    This option is experimental and will go away in the future, once ntfy delivers to device tokens instead of FCM
+    This option is experimental and will go away in the future, once ntfy delivers to each device (by Firebase installation ID) instead of FCM
     topics (see [#2249](https://github.com/binwiederhier/ntfy/issues/2249)).
 
 ## iOS instant notifications
@@ -1792,6 +1792,26 @@ ntfy tier add \
   pro
 ```
 
+## Terms of service
+If you want people to agree to terms of service before they create an account, set `terms-url` to the address
+of your terms. When it is set:
+
+* The signup page in the web app shows an "I agree to the Terms of Service" checkbox, linking to `terms-url`.
+  The "Sign up" button stays disabled until it is ticked.
+* Signups through the API must send `"accept_terms": true`, or they are rejected with HTTP 400.
+* The time of acceptance is stored with the new account.
+* If [payments](#payments) are enabled, Stripe Checkout also shows a required terms of service checkbox, and
+  blocks payment until it is ticked. Stripe links to the terms URL set in your Stripe dashboard (see
+  [Public details](https://dashboard.stripe.com/settings/public)), not to `terms-url`. That URL must be set,
+  or Stripe rejects the checkout.
+
+Accounts created by an admin (e.g. via `ntfy user add`) are not asked, and have no acceptance stored. Accounts that
+existed before `terms-url` was set are not asked either. When `terms-url` is unset (the default), signup works as before.
+
+``` yaml
+terms-url: "https://ntfy.example.com/docs/terms/"
+```
+
 ## Payments
 ntfy supports paid [tiers](#tiers) via [Stripe](https://stripe.com/) as a payment provider. If payments are enabled,
 users can register, login and switch plans in the web app. The web app will behave slightly differently if payments 
@@ -1810,6 +1830,10 @@ config options:
    Webhooks are essential to keep the local database in sync with the payment provider. See [Webhooks](https://dashboard.stripe.com/webhooks).
 * `billing-contact` is an email address or website displayed in the "Upgrade tier" dialog to let people reach
    out with billing questions. If unset, nothing will be displayed.
+
+If [`terms-url`](#terms-of-service) is set, Stripe Checkout requires accepting the terms of service, too. The terms URL
+must also be set in your Stripe dashboard (see [Public details](https://dashboard.stripe.com/settings/public)), or
+Stripe rejects the checkout.
 
 In addition to setting these two options, you also need to define a [Stripe webhook](https://dashboard.stripe.com/webhooks)
 for the `customer.subscription.updated` and `customer.subscription.deleted` event, which points 
@@ -2312,35 +2336,33 @@ ntfy fully supports IPv6, though there are a few things to keep in mind.
     The official ntfy.sh server supports IPv6. Check out ntfy.sh's [Ansible repository](https://github.com/binwiederhier/ntfy-ansible) for examples of how to
     configure [ntfy](https://github.com/binwiederhier/ntfy-ansible/tree/main/roles/ntfy), [nginx](https://github.com/binwiederhier/ntfy-ansible/tree/main/roles/nginx) and [fail2ban](https://github.com/binwiederhier/ntfy-ansible/tree/main/roles/fail2ban).
 
-## Clustering (experimental)
-!!! warning
-    Clustering is **experimental and not ready for production**. Options, behavior and the database tables it uses may
-    still change between releases.
-
+## Clustering
 ntfy can run as several nodes sharing one PostgreSQL database, so that a message published on one node reaches
 subscribers on all of them. It requires **PostgreSQL** as the database backend (`database-url`, see
 [database options](#database-options)); the shared database holds all durable state (messages, users, web push) plus
 the tables the nodes coordinate through. If you use [attachments](#attachments), the nodes also need shared attachment
 storage, since a node's local cache directory cannot serve files uploaded via another node.
 
-Clustering is enabled by setting `experimental-cluster-listen`. Nodes find each other through the shared database and
+Clustering is enabled by setting `cluster-listen`. (Up to v2.38.0, the cluster options were prefixed with
+`experimental-`, e.g. `experimental-cluster-listen`. The old names still work for now, see
+[deprecations](deprecations.md).) Nodes find each other through the shared database and
 forward published messages to each other over a private HTTP listener. Every node also reads new messages from the
 database and delivers those its subscribers have not had yet, so a message a peer failed to forward still arrives, a
 little later. Scheduled (delayed) messages are claimed by one node, so each is sent once, and jobs that must run only
 once (pruning, web push expiry warnings, the published-messages total) run on the cluster leader only.
 
-Example config for a node (all nodes are identical except `experimental-cluster-node-id`, `experimental-cluster-listen`
-and `experimental-cluster-advertise-url`):
+Example config for a node (all nodes are identical except `cluster-node-id`, `cluster-listen`
+and `cluster-advertise-url`):
 
 ``` yaml
 base-url: "https://ntfy.example.com"
 database-url: "postgres://user:pass@dbhost:5432/ntfy"
 
-experimental-cluster-node-id: "node-1"                       # stable identity, e.g. the hostname
-experimental-cluster-listen: "10.0.0.5:2587"                 # private network interface
-experimental-cluster-advertise-url: "http://10.0.0.5:2587"   # how the other nodes reach this one
-experimental-cluster-secret: "long-random-shared-secret"     # must match on all nodes
-experimental-cluster-role: "active"                          # or "passive", see below
+cluster-node-id: "node-1"                       # stable identity, e.g. the hostname
+cluster-listen: "10.0.0.5:2587"                 # private network interface
+cluster-advertise-url: "http://10.0.0.5:2587"   # how the other nodes reach this one
+cluster-secret: "long-random-shared-secret"     # must match on all nodes
+cluster-role: "active"                          # or "passive", see below
 ```
 
 A few important notes:
@@ -2348,7 +2370,7 @@ A few important notes:
 * **The cluster listener must not be publicly reachable.** It accepts messages from anyone with the shared secret, so
   bind it to a private network interface. Every node must reach every other node's listener: a firewall that drops the
   cluster port in one direction delays all messages that way to the database read (see [cluster status](#cluster-status)).
-* `experimental-cluster-node-id` must be **stable across restarts** (use the hostname).
+* `cluster-node-id` must be **stable across restarts** (use the hostname).
 * **Active and passive nodes:** an `active` node serves clients behind the load balancer and can become the leader. A
   `passive` node never leads and never becomes ready, so it stays out of the load balancer; use it for test clients
   only, since while it is cut off from the database, its clients can miss messages published elsewhere.
@@ -2369,11 +2391,11 @@ Restarting a node drops all of its subscriber connections at once, and all of it
 in one burst. To avoid that, an active node that gets `SIGTERM` while another active node is up **drains** before it
 exits, moving its clients to the other nodes gradually, and without failed requests:
 
-1. **Withdrawing** (`experimental-cluster-drain-delay`, default 15 seconds): `/v1/ready` fails at once, so your load
+1. **Withdrawing** (`cluster-drain-delay`, default 15 seconds): `/v1/ready` fails at once, so your load
    balancer stops sending the node new requests, but the node still serves everything, so requests already on their
    way succeed. In the cluster, the node acts as passive from now on: another node takes over the leader's jobs, and
    it sends no scheduled (delayed) messages.
-2. **Read-only** (`experimental-cluster-drain-duration`, default 1 minute): new subscriptions and publishes get HTTP
+2. **Read-only** (`cluster-drain-duration`, default 1 minute): new subscriptions and publishes get HTTP
    503 (incoming email gets a temporary SMTP error, so mail servers retry), and the open subscriber connections are
    closed evenly over the duration (all at once with `0`). The clients reconnect, through the load balancer, to the
    other nodes, and catch up on what they missed. Once no connections are left, the node exits.
@@ -2395,7 +2417,7 @@ once.
 `/v1/health` only covers a node's own database heartbeat. A link between two nodes that works in one direction only,
 e.g. because a firewall drops the cluster port one way, keeps both nodes healthy while messages published on one of them
 reach the other only late, through the database. To see each node's view of its peers, run `ntfy cluster status` on the
-node. It reads `experimental-cluster-listen` and `experimental-cluster-secret` from the server config, and lists the
+node. It reads `cluster-listen` and `cluster-secret` from the server config, and lists the
 node itself (its role, and whether it leads), then per peer the message batches sent there and received from there:
 
 ```
@@ -2447,8 +2469,8 @@ If a non-200 HTTP status code is returned or if the returned `healthy` field is 
 {"healthy":true,"role":"active"}
 ```
 
-Without clustering, the server is healthy whenever it answers; the endpoint does not check the database. With clustering
-(experimental, see [Clustering](#clustering-experimental)), it is unhealthy while its cluster heartbeat, a database write every
+Without clustering, the server is healthy whenever it answers; the endpoint does not check the database. With
+[clustering](#clustering), it is unhealthy while its cluster heartbeat, a database write every
 few seconds, has failed for 30 seconds.
 
 For load balancers, use `/v1/ready` instead: it returns 200 only if the server should receive clients. Without
@@ -2591,14 +2613,14 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `firebase-key-file`                        | `NTFY_FIREBASE_KEY_FILE`                        | *filename*                                          | -                 | If set, also publish messages to a Firebase Cloud Messaging (FCM) topic for your app. This is optional and only required to save battery when using the Android app. See [Firebase (FCM)](#firebase-fcm).                               |
 | `experimental-firebase-limit`              | `NTFY_EXPERIMENTAL_FIREBASE_LIMIT`              | *string*, e.g. `defaults`                           | -                 | If set, limit the messages sent to Firebase per visitor and topic, against FCM's topic fanout limit. Experimental, will go away in the future. See [Firebase (FCM)](#firebase-fcm).                                                     |
 | `database-url`                             | `NTFY_DATABASE_URL`                             | *string (connection URL)*                           | -                 | PostgreSQL connection string (e.g. `postgres://user:pass@host:5432/ntfy`). If set, uses PostgreSQL for all database-backed stores (message cache, user manager, web push) instead of SQLite. See [database options](#database-options). |
-| `experimental-cluster-node-id`             | `NTFY_EXPERIMENTAL_CLUSTER_NODE_ID`             | *string*                                            | -                 | Experimental, not ready for production. Stable per-node identifier (e.g. the hostname).                                                                                                                                                 |
-| `experimental-cluster-listen`              | `NTFY_EXPERIMENTAL_CLUSTER_LISTEN`              | `[host]:port`                                       | -                 | Experimental, not ready for production. Private listen address for node-to-node traffic; setting it enables clustering (requires `database-url`).                                                                                        |
-| `experimental-cluster-advertise-url`       | `NTFY_EXPERIMENTAL_CLUSTER_ADVERTISE_URL`       | *URL*                                               | `http://<experimental-cluster-listen>` | Experimental, not ready for production. URL under which other nodes reach this node's cluster listener.                                                                                             |
-| `experimental-cluster-secret`              | `NTFY_EXPERIMENTAL_CLUSTER_SECRET`              | *string*                                            | -                 | Experimental, not ready for production. Shared secret authenticating node-to-node traffic; must match on all nodes.                                                                                                                      |
-| `experimental-cluster-batch-linger`        | `NTFY_EXPERIMENTAL_CLUSTER_BATCH_LINGER`        | *duration*                                          | `500ms`           | Experimental, not ready for production. How long messages wait to form a node-to-node delivery batch; `0` sends immediately.                                                                                                             |
-| `experimental-cluster-role`                | `NTFY_EXPERIMENTAL_CLUSTER_ROLE`                | `active` or `passive`                               | `active`          | Experimental, not ready for production. A `passive` node never leads the cluster's singleton jobs and never closes its subscribers to send them to another node; other active nodes do not count it as a place for theirs. Use it for a node that is not behind the load balancer (check `/v1/ready`, see [Health checks](#health-checks)). While a passive node is cut off from the database, its clients can miss messages published on other nodes, so give it test clients only. |
-| `experimental-cluster-drain-delay`         | `NTFY_EXPERIMENTAL_CLUSTER_DRAIN_DELAY`         | *duration*                                          | `15s`             | Experimental, not ready for production. When [draining on shutdown](#draining-on-shutdown), how long a node withdraws: it is not ready but still serves everything, so the load balancer stops sending it requests before the node turns read-only. |
-| `experimental-cluster-drain-duration`      | `NTFY_EXPERIMENTAL_CLUSTER_DRAIN_DURATION`      | *duration*                                          | `1m`              | Experimental, not ready for production. When [draining on shutdown](#draining-on-shutdown), how long an active node takes to close its subscriber connections, so they reconnect to the other nodes gradually; `0` closes them all at once. The service manager's stop timeout must be longer than the delay plus this. |
+| `cluster-node-id`             | `NTFY_CLUSTER_NODE_ID`             | *string*                                            | -                 | Stable per-node identifier (e.g. the hostname).                                                                                                                                                 |
+| `cluster-listen`              | `NTFY_CLUSTER_LISTEN`              | `[host]:port`                                       | -                 | Private listen address for node-to-node traffic; setting it enables clustering (requires `database-url`).                                                                                        |
+| `cluster-advertise-url`       | `NTFY_CLUSTER_ADVERTISE_URL`       | *URL*                                               | `http://<cluster-listen>` | URL under which other nodes reach this node's cluster listener.                                                                                             |
+| `cluster-secret`              | `NTFY_CLUSTER_SECRET`              | *string*                                            | -                 | Shared secret authenticating node-to-node traffic; must match on all nodes.                                                                                                                      |
+| `cluster-batch-linger`        | `NTFY_CLUSTER_BATCH_LINGER`        | *duration*                                          | `500ms`           | How long messages wait to form a node-to-node delivery batch; `0` sends immediately.                                                                                                             |
+| `cluster-role`                | `NTFY_CLUSTER_ROLE`                | `active` or `passive`                               | `active`          | A `passive` node never leads the cluster's singleton jobs and never closes its subscribers to send them to another node; other active nodes do not count it as a place for theirs. Use it for a node that is not behind the load balancer (check `/v1/ready`, see [Health checks](#health-checks)). While a passive node is cut off from the database, its clients can miss messages published on other nodes, so give it test clients only. |
+| `cluster-drain-delay`         | `NTFY_CLUSTER_DRAIN_DELAY`         | *duration*                                          | `15s`             | When [draining on shutdown](#draining-on-shutdown), how long a node withdraws: it is not ready but still serves everything, so the load balancer stops sending it requests before the node turns read-only. |
+| `cluster-drain-duration`      | `NTFY_CLUSTER_DRAIN_DURATION`      | *duration*                                          | `1m`              | When [draining on shutdown](#draining-on-shutdown), how long an active node takes to close its subscriber connections, so they reconnect to the other nodes gradually; `0` closes them all at once. The service manager's stop timeout must be longer than the delay plus this. |
 | `database-replica-urls`                    | `NTFY_DATABASE_REPLICA_URLS`                    | *list of strings (connection URLs)*                 | -                 | PostgreSQL read replica connection strings. Non-critical read-only queries go to the least busy replica, with automatic fallback to primary.   Requires `database-url`.                                                   |
 | `cache-file`                               | `NTFY_CACHE_FILE`                               | *filename*                                          | -                 | If set, messages are cached in a local SQLite database instead of only in-memory. This allows for service restarts without losing messages in support of the since= parameter. See [message cache](#message-cache).                     |
 | `cache-duration`                           | `NTFY_CACHE_DURATION`                           | *duration*                                          | 12h               | Duration for which messages will be buffered before they are deleted. This is required to support the `since=...` and `poll=1` parameter. Set this to `0` to disable the cache entirely.                                                |
@@ -2660,6 +2682,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `stripe-secret-key`                        | `NTFY_STRIPE_SECRET_KEY`                        | *string*                                            | -                 | Payments: Key used for the Stripe API communication, this enables payments                                                                                                                                                              |
 | `stripe-webhook-key`                       | `NTFY_STRIPE_WEBHOOK_KEY`                       | *string*                                            | -                 | Payments: Key required to validate the authenticity of incoming webhooks from Stripe                                                                                                                                                    |
 | `billing-contact`                          | `NTFY_BILLING_CONTACT`                          | *email address* or *website*                        | -                 | Payments: Email or website displayed in Upgrade dialog as a billing contact                                                                                                                                                             |
+| `terms-url`                                | `NTFY_TERMS_URL`                                | *URL*                                               | -                 | If set, users must accept the terms of service at this URL to sign up                                                                                                                                                                   |
 | `web-push-public-key`                      | `NTFY_WEB_PUSH_PUBLIC_KEY`                      | *string*                                            | -                 | Web Push: Public Key. Run `ntfy webpush keys` to generate                                                                                                                                                                               |
 | `web-push-private-key`                     | `NTFY_WEB_PUSH_PRIVATE_KEY`                     | *string*                                            | -                 | Web Push: Private Key. Run `ntfy webpush keys` to generate                                                                                                                                                                              |
 | `web-push-file`                            | `NTFY_WEB_PUSH_FILE`                            | *string*                                            | -                 | Web Push: Database file that stores subscriptions                                                                                                                                                                                       |
@@ -2672,7 +2695,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `log-level`                                | `NTFY_LOG_LEVEL`                                | *string*                                            | `info`            | Defines the default log level, can be one of trace, debug, info, warn or error                                                                                                                                                          |
 
 The format for a *duration* is: `<number>(smhd)`, e.g. 30s, 20m, 1h or 3d.   
-The format for a *size* is: `<number>(GMK)`, e.g. 1G, 200M or 4000k.
+The format for a *size* is: `<number>(EPTGMK)`, e.g. 1G, 200M or 4000k. Units are case-insensitive and binary (1K = 1024 bytes).
 
 ## Command line options
 ```
@@ -2716,7 +2739,7 @@ OPTIONS:
    --experimental-firebase-limit value, --experimental_firebase_limit value                                               limit Firebase messages per visitor and topic, e.g. 'defaults' or 'visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m' (experimental, for FCM's topic fanout limit; will be removed in a future release) [$NTFY_EXPERIMENTAL_FIREBASE_LIMIT]
    --cache-file value, --cache_file value, -C value                                                                       cache file used for message caching [$NTFY_CACHE_FILE]
    --cache-duration since, --cache_duration since, -b since                                                               buffer messages for this time to allow since requests (default: "12h") [$NTFY_CACHE_DURATION]
-   --cache-batch-size value, --cache_batch_size value                                                                     max size of messages to batch together when writing to message cache (if zero, writes are synchronous) (default: 0) [$NTFY_BATCH_SIZE]
+   --cache-batch-size value, --cache_batch_size value                                                                     max size of messages to batch together when writing to message cache (if zero, writes are synchronous) (default: 0) [$NTFY_CACHE_BATCH_SIZE, $NTFY_BATCH_SIZE]
    --cache-batch-timeout value, --cache_batch_timeout value                                                               timeout for batched async writes to the message cache (if zero, writes are synchronous) (default: "0s") [$NTFY_CACHE_BATCH_TIMEOUT]
    --cache-startup-queries value, --cache_startup_queries value                                                           queries run when the cache database is initialized [$NTFY_CACHE_STARTUP_QUERIES]
    --auth-file value, --auth_file value, -H value                                                                         auth database file used for access control [$NTFY_AUTH_FILE]
@@ -2769,6 +2792,7 @@ OPTIONS:
    --proxy-trusted-hosts value, --proxy_trusted_hosts value                                                               comma-separated list of trusted IP addresses, hosts, or CIDRs to remove from forwarded header [$NTFY_PROXY_TRUSTED_HOSTS]
    --stripe-secret-key value, --stripe_secret_key value                                                                   key used for the Stripe API communication, this enables payments [$NTFY_STRIPE_SECRET_KEY]
    --stripe-webhook-key value, --stripe_webhook_key value                                                                 key required to validate the authenticity of incoming webhooks from Stripe [$NTFY_STRIPE_WEBHOOK_KEY]
+   --terms-url value, --terms_url value                                                                                   URL of the terms of service that users must accept to sign up [$NTFY_TERMS_URL]
    --billing-contact value, --billing_contact value                                                                       e-mail or website to display in upgrade dialog (only if payments are enabled) [$NTFY_BILLING_CONTACT]
    --enable-metrics, --enable_metrics                                                                                     if set, Prometheus metrics are exposed via the /metrics endpoint (default: false) [$NTFY_ENABLE_METRICS]
    --metrics-listen-http value, --metrics_listen_http value                                                               ip:port used to expose the metrics endpoint (implicitly enables metrics) [$NTFY_METRICS_LISTEN_HTTP]

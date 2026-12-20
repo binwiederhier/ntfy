@@ -38,6 +38,7 @@ const (
 			prefs JSON NOT NULL DEFAULT '{}',
 			sync_topic TEXT NOT NULL,
 			provisioned INT NOT NULL,
+			terms_accepted INT,
 			stats_messages INT NOT NULL DEFAULT (0),
 			stats_emails INT NOT NULL DEFAULT (0),
 			stats_calls INT NOT NULL DEFAULT (0),
@@ -439,12 +440,12 @@ const (
 	`
 )
 
-// The device tables are the registry for token-based Firebase delivery (see package device, which reads and writes them)
+// The device tables are the registry for per-device Firebase delivery (see package device, which reads and writes them)
 const (
 	sqliteCreateDeviceTablesQuery = `
 		CREATE TABLE IF NOT EXISTS device (
 			id TEXT PRIMARY KEY,
-			fcm_token TEXT NOT NULL,
+			fid TEXT NOT NULL,
 			platform TEXT NOT NULL,
 			version TEXT NOT NULL,
 			user_id TEXT NOT NULL DEFAULT '',
@@ -454,7 +455,7 @@ const (
 			created_at INT NOT NULL,
 			updated_at INT NOT NULL
 		);
-		CREATE UNIQUE INDEX IF NOT EXISTS idx_device_fcm_token ON device (fcm_token);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_device_fid ON device (fid);
 		CREATE INDEX IF NOT EXISTS idx_device_user_id ON device (user_id);
 		CREATE TABLE IF NOT EXISTS device_topic (
 			device_id TEXT NOT NULL,
@@ -467,6 +468,13 @@ const (
 
 	// 11 -> 12: The device tables
 	sqliteMigrate11To12UpdateQueries = sqliteCreateDeviceTablesQuery
+)
+
+// 12 -> 13: When the user accepted the terms of service at signup. Existing users have none.
+const (
+	sqliteMigrate12To13UpdateQueries = `
+		ALTER TABLE user ADD COLUMN terms_accepted INT;
+	`
 )
 
 var (

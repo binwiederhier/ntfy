@@ -37,6 +37,7 @@ import (
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/db/pg"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/mail"
@@ -60,7 +61,7 @@ type Server struct {
 	httpsServer       *http.Server
 	httpMetricsServer *http.Server
 	httpProfileServer *http.Server
-	httpClusterServer *http.Server // Dedicated private listener for node-to-node fan-out (experimental-cluster-listen)
+	httpClusterServer *http.Server // Dedicated private listener for node-to-node fan-out (cluster-listen)
 	unixListener      net.Listener
 	adminUnixListener net.Listener // Serves the admin API on the local admin socket, see handleAdminSocket
 	smtpServer        *smtp.Server
@@ -72,8 +73,9 @@ type Server struct {
 	topicService      *tp.Service    // Cluster-wide topic state: subscriber activity and rate visitors of the UnifiedPush topics
 	ban               *ban.Service   // Abuse ban-feed; nil when the feature is disabled (no ban file)
 	firebaseClient    *firebaseClient
-	devices           *device.Store // Devices registered for token-based Firebase delivery; nil if disabled
-	devicesCount      atomic.Int64  // Registered devices, as of the manager's last count
+	devices           *device.Store     // Devices registered for per-device Firebase delivery; nil if disabled
+	firebase          *firebase.Service // Sends to the registered devices; nil without a device registry
+	devicesCount      atomic.Int64      // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)
 	messagesHistory   []int64                             // Last n values of the messages counter, used to determine rate
@@ -180,7 +182,6 @@ const (
 	firebaseControlTopic     = "~control"                // See Android if changed
 	firebasePollTopic        = "~poll"                   // See iOS if changed (DISABLED for now)
 	emptyMessageBody         = "triggered"               // Used when a message body is empty
-	newMessageBody           = "New message"             // Used in poll requests as generic message
 	defaultAttachmentMessage = "You received a file: %s" // Used if message body is empty, and there is an attachment
 	encodingBase64           = "base64"                  // Used mainly for binary UnifiedPush messages
 	jsonBodyBytesLimit       = 131072                    // Max number of bytes for a request bodys (unless MessageLimit is higher)
@@ -370,12 +371,15 @@ func New(conf *Config) (*Server, error) {
 	s.visitors = newVisitorEnv(conf, s.limiter, messageCache, userManager)
 	s.topicService = tp.New(createTopicStore(pool, userDB))
 	s.devices = createDeviceStore(conf, pool, userDB)
+	if s.firebase, err = createFirebaseService(conf, s.devices, userManager); err != nil {
+		return nil, err
+	}
 	s.firebaseClient = firebaseClient
 	if pool != nil {
 		metrics.SetDBPoolsFunc(s.dbPoolStats)
 	}
 	s.cluster, err = cluster.New(&cluster.Config{
-		Enabled:           conf.ClusterListen != "", // Setting experimental-cluster-listen implicitly enables clustering
+		Enabled:           conf.ClusterListen != "", // Setting cluster-listen implicitly enables clustering
 		NodeID:            cluster.NodeID(conf.ClusterNodeID),
 		AdvertiseURL:      advertiseURL,
 		Role:              conf.ClusterRole,
@@ -668,6 +672,9 @@ func (s *Server) stop() {
 	}
 	if s.cluster != nil {
 		s.cluster.Close() // After the listeners, so its last round of buckets has all they used; before the databases, so it can deregister the node
+	}
+	if s.firebase != nil {
+		s.firebase.Close() // Drains the queued device sends, which may delete dead FIDs, before the databases close
 	}
 	s.limiter.Close()      // Writes the unflushed daily counts, before the databases close under it
 	s.topicService.Close() // Likewise, the changed topics
@@ -1097,6 +1104,9 @@ func (s *Server) dispatch(v *visitor, t *topic, m *model.Message, opts dispatchO
 	// Fire the requested side-effect targets
 	if s.firebaseClient != nil && opts.firebase {
 		go s.sendToFirebase(v, m)
+	}
+	if s.firebase != nil && opts.firebase {
+		go s.firebase.Send(m)
 	}
 	if s.mailer != nil && opts.email != "" {
 		go s.sendEmail(v, m, opts.email)

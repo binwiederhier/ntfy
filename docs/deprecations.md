@@ -8,7 +8,7 @@ before the behavior is changed depends on the severity of the change, and how pr
 ### ntfy server: `experimental-cluster-*` options renamed to `cluster-*`
 > Active since 2026-12-20, the old names will be removed in a future release (no earlier than v2.42.0)
 
-The [cluster options](config.md#clustering-experimental) lost their `experimental-` prefix with v2.39.0. The old names
+The [cluster options](config.md#clustering) lost their `experimental-` prefix with v2.39.0. The old names
 still work on the command line, in `server.yml` and as environment variables, but will be removed in a future release.
 Please rename them, e.g. `experimental-cluster-listen` to `cluster-listen` and `NTFY_EXPERIMENTAL_CLUSTER_LISTEN`
 to `NTFY_CLUSTER_LISTEN`. This applies to `cluster-node-id`, `cluster-listen`, `cluster-advertise-url`,

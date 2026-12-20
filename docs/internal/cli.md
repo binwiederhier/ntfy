@@ -43,7 +43,7 @@ flowchart LR
 | `token` (`cmd/token.go`) | access tokens | `add`, `remove`, `list`, `generate` |
 | `tier` (`cmd/tier.go`) | tiers | `add`, `change`, `remove`, `list` |
 | `webpush` (`cmd/webpush.go`) | VAPID keys as a `server.yml` fragment | `keys` |
-| `cluster` (`cmd/cluster.go`) | an experimental node's view of the cluster | `status` |
+| `cluster` (`cmd/cluster.go`) | a node's view of the cluster | `status` |
 
 The admin commands don't call a running server: `createUserManager` (`cmd/user.go`) opens the same database
 directly (Postgres if `database-url`, else SQLite `auth-file`), with provisioning and the access cache disabled.

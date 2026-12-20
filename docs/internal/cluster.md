@@ -4,7 +4,7 @@
 
 Several `ntfy serve` processes share one PostgreSQL database, sit behind any load balancer, and deliver every
 message to every subscriber no matter which node it connected to. This is the design view; the operator reference
-(options, example config, `ntfy cluster status`) is "Clustering (experimental)" in `docs/config.md`.
+(options, example config, `ntfy cluster status`) is "Clustering" in `docs/config.md`.
 
 | Area | Code |
 |---|---|
@@ -800,7 +800,6 @@ A one-way broken link shows as `result="error"` on one side; `ntfy cluster statu
 
 ## Known limits
 
-- **Experimental.** Option names, behavior and tables may change.
 - **`cache: no` messages** are best effort across nodes.
 - **Delayed messages are at least once.**
 - **Burst overshoot**: about one extra burst per node before the first bucket round; a few daily units at a quota's

@@ -15,7 +15,7 @@ import (
 func TestServer_Devices_Disabled(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
 		require.Equal(t, 404, rr.Code)
 	})
 }
@@ -23,7 +23,7 @@ func TestServer_Devices_Disabled(t *testing.T) {
 func TestServer_Devices_DuplicateTopics(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"token","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		targets, err := s.devices.TargetsForTopic("news")
 		require.Nil(t, err)
@@ -35,7 +35,7 @@ func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"},{"topic":"news"}]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"},{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		resp := toDeviceResponse(t, rr.Body.String())
 		require.True(t, resp.Success)
@@ -50,8 +50,8 @@ func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
 		require.Nil(t, err)
 		require.Empty(t, targets) // The app is on FCM topics (no delivery means topic)
 
-		// Same device, new token and topics
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fcm_token":"t2","platform":"ios","version":"1.9.1","delivery":"topic","topics":[{"topic":"backups"}]}`, nil)
+		// Same device, new FID and topics
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fid":"t2","platform":"ios","version":"1.9.1","delivery":"topic","topics":[{"topic":"backups"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, resp.ID, toDeviceResponse(t, rr.Body.String()).ID)
 		count, err := s.devices.Count()
@@ -60,39 +60,39 @@ func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
 	})
 }
 
-func TestServer_Devices_DefaultDeliveryToken(t *testing.T) {
+func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfig(t, databaseURL)
-		conf.FirebaseDefaultDelivery = "token"
+		conf.FirebaseDefaultDelivery = "device"
 		s := newTestServerWithDevices(t, conf)
 
-		// The server wants token, but sends follow the app, which is still on FCM topics
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"topic","topics":[{"topic":"news"}]}`, nil)
+		// The server wants FID, but sends follow the app, which is still on FCM topics
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"topic","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		resp := toDeviceResponse(t, rr.Body.String())
-		require.Equal(t, "token", resp.RequestedDelivery)
+		require.Equal(t, "device", resp.RequestedDelivery)
 		targets, err := s.devices.TargetsForTopic("news")
 		require.Nil(t, err)
 		require.Empty(t, targets)
 
-		// The app reports token: from now on it gets token sends
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"token","topics":[{"topic":"news"}]}`, nil)
+		// The app reports FID: from now on it gets FID sends
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
-		require.Equal(t, "token", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
+		require.Equal(t, "device", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
 		targets, err = s.devices.TargetsForTopic("news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, resp.ID, targets[0].DeviceID)
-		require.Equal(t, "t1", targets[0].FCMToken)
+		require.Equal(t, "t1", targets[0].FID)
 		require.Equal(t, device.PlatformIOS, targets[0].Platform)
 	})
 }
 
-func TestServer_Devices_ClientTokenWithServerTopic(t *testing.T) {
+func TestServer_Devices_ClientDeviceWithServerTopic(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// The dev toggle: the app reports token although the server wants topic, and gets token sends
+		// The dev toggle: the app reports FID although the server wants topic, and gets FID sends
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"token","topics":[{"topic":"news"}]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "topic", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
 		targets, err := s.devices.TargetsForTopic("news")
@@ -106,13 +106,13 @@ func TestServer_Devices_InvalidRequests(t *testing.T) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		for _, body := range []string{
 			`not json`,
-			`{"platform":"ios","version":"1.9.0","topics":[]}`,                                                // No token
-			`{"fcm_token":"t1","platform":"windows","version":"1.9.0","topics":[]}`,                           // Unknown platform
-			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"a/b"}]}`,                // Invalid topic
-			`{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"pigeon","topics":[]}`,           // Invalid delivery
-			`{"id":"x","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                      // Invalid ID
-			`{"fcm_token":"t 1","platform":"ios","version":"1.9.0","topics":[]}`,                              // Invalid token
-			`{"fcm_token":"` + strings.Repeat("t", 513) + `","platform":"ios","version":"1.9.0","topics":[]}`, // Token too long; Postgres can't index ~2.7 KB
+			`{"platform":"ios","version":"1.9.0","topics":[]}`,                                          // No FID
+			`{"fid":"t1","platform":"windows","version":"1.9.0","topics":[]}`,                           // Unknown platform
+			`{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"a/b"}]}`,                // Invalid topic
+			`{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"pigeon","topics":[]}`,           // Invalid delivery
+			`{"id":"x","fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`,                      // Invalid ID
+			`{"fid":"t 1","platform":"ios","version":"1.9.0","topics":[]}`,                              // Invalid FID
+			`{"fid":"` + strings.Repeat("t", 513) + `","platform":"ios","version":"1.9.0","topics":[]}`, // FID too long; Postgres can't index ~2.7 KB
 		} {
 			rr := request(t, s, "POST", "/v1/devices", body, nil)
 			require.Equal(t, 400, rr.Code, body)
@@ -124,19 +124,19 @@ func TestServer_Devices_InvalidRequests(t *testing.T) {
 func TestServer_Devices_ConflictIfChangedSinceLookup(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
 
 		// Deleted since the lookup: no new row without the creation limits
 		require.Nil(t, s.devices.Remove(id))
-		_, err := s.saveDevice(&device.Device{FCMToken: "t1", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, id)
+		_, err := s.saveDevice(&device.Device{FID: "t1", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, id)
 		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
 
-		// Token taken by another registration since the lookup
-		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
+		// FID taken by another registration since the lookup
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[{"topic":"alerts"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
-		_, err = s.saveDevice(&device.Device{FCMToken: "t2", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, "")
+		_, err = s.saveDevice(&device.Device{FID: "t2", Platform: device.PlatformIOS, Delivery: device.DeliveryTopic}, "")
 		require.ErrorIs(t, err, errHTTPConflictDeviceChanged)
 		count, err := s.devices.Count()
 		require.Nil(t, err)
@@ -151,7 +151,7 @@ func TestServer_Devices_TooManyTopics(t *testing.T) {
 		for i := 0; i < 101; i++ {
 			topics = append(topics, `{"topic":"t`+util.RandomString(10)+`"}`)
 		}
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[`+strings.Join(topics, ",")+`]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[`+strings.Join(topics, ",")+`]}`, nil)
 		require.Equal(t, 400, rr.Code)
 		require.Equal(t, 40070, toHTTPError(t, rr.Body.String()).Code)
 	})
@@ -162,12 +162,12 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
 		conf.AuthDefault = user.PermissionDenyAll
 		s := newTestServerWithDevices(t, conf)
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
-		require.Nil(t, s.userManager.AllowAccess("phil", "_phil", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionRead))
 
 		// Logged in: own topic and public topic stored, the other one rejected
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"_phil"},{"topic":"_secret"},{"topic":"public"}]}`, map[string]string{
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.24.0","topics":[{"topic":"private-alerts"},{"topic":"_secret"},{"topic":"public"}]}`, map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
 		})
 		require.Equal(t, 200, rr.Code)
@@ -177,14 +177,14 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 		require.Equal(t, 40301, resp.Rejected[0].Code)
 
 		// Anonymous: only the public topic
-		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"android","version":"1.24.0","topics":[{"topic":"_phil"},{"topic":"public"}]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"android","version":"1.24.0","topics":[{"topic":"private-alerts"},{"topic":"public"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		resp = toDeviceResponse(t, rr.Body.String())
 		require.Len(t, resp.Rejected, 1)
-		require.Equal(t, "_phil", resp.Rejected[0].Topic)
+		require.Equal(t, "private-alerts", resp.Rejected[0].Topic)
 
 		// Bad credentials fail the request instead of registering anonymously
-		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t3","platform":"android","version":"1.24.0","topics":[]}`, map[string]string{
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t3","platform":"android","version":"1.24.0","topics":[]}`, map[string]string{
 			"Authorization": util.BasicAuth("phil", "wrong"),
 		})
 		require.Equal(t, 401, rr.Code)
@@ -195,11 +195,11 @@ func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
 		s := newTestServerWithDevices(t, conf)
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"token","topics":[{"topic":"news"}]}`, map[string]string{
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
 		})
 		require.Equal(t, 200, rr.Code)
@@ -214,7 +214,7 @@ func TestServer_Devices_Delete(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfig(t, databaseURL)
 		s := newTestServerWithDevices(t, conf)
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","delivery":"token","topics":[{"topic":"news"}]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
 
@@ -270,7 +270,7 @@ func TestServer_Devices_NewDeviceLimit(t *testing.T) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		var first string
 		for i := 0; i < deviceCreationLimitBurst; i++ {
-			rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			rr := request(t, s, "POST", "/v1/devices", `{"fid":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 			require.Equal(t, 200, rr.Code)
 			if first == "" {
 				first = toDeviceResponse(t, rr.Body.String()).ID
@@ -278,10 +278,10 @@ func TestServer_Devices_NewDeviceLimit(t *testing.T) {
 		}
 
 		// One more new device is too many, but an existing device can still update
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 429, rr.Code)
 		require.Equal(t, 42912, toHTTPError(t, rr.Body.String()).Code)
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+first+`","fcm_token":"t0","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+first+`","fid":"t0","platform":"ios","version":"1.9.1","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
 	})
 }
@@ -289,21 +289,21 @@ func TestServer_Devices_NewDeviceLimit(t *testing.T) {
 func TestServer_Devices_ChangeLimit(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
 		for i := 0; i < deviceChangeLimitBurst; i++ {
-			rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 			require.Equal(t, 200, rr.Code)
 		}
 
-		// The same device, found by its token instead of its ID, is over the limit
-		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		// The same device, found by its FID instead of its ID, is over the limit
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 429, rr.Code)
 		require.Equal(t, 42913, toHTTPError(t, rr.Body.String()).Code)
 
 		// Another device is not affected
-		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
 	})
 }
@@ -311,7 +311,7 @@ func TestServer_Devices_ChangeLimit(t *testing.T) {
 func TestServer_Devices_RegistryFull(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fcm_token":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
 
@@ -321,10 +321,10 @@ func TestServer_Devices_RegistryFull(t *testing.T) {
 
 		// A full registry refuses new devices, but not updates
 		s.devicesCount.Store(deviceRegistryLimit)
-		rr = request(t, s, "POST", "/v1/devices", `{"fcm_token":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 507, rr.Code)
 		require.Equal(t, 50702, toHTTPError(t, rr.Body.String()).Code)
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fcm_token":"t1","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"ios","version":"1.9.1","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
 	})
 }

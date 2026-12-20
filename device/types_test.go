@@ -10,10 +10,10 @@ import (
 func TestTargetContextMasksSecrets(t *testing.T) {
 	target := &device.Target{
 		DeviceID: "d_abcdefghijklmnopqrstuvwx",
-		FCMToken: "secret-token",
+		FID:      "secret-fid",
 		Platform: device.PlatformIOS,
 	}
 	ctx := target.Context()
 	require.Equal(t, "d_abcdef...", ctx["device_id"])
-	require.NotContains(t, ctx, "fcm_token")
+	require.NotContains(t, ctx, "fid")
 }

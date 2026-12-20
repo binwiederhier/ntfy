@@ -153,7 +153,7 @@ func (s *Server) handleUsersAdd(w http.ResponseWriter, r *http.Request, v *visit
 		password, hashed = req.Hash, true
 	}
 	adminLog(v, r).Info("Adding user %s (role %s)", req.Username, role)
-	if err := s.userManager.AddUser(req.Username, password, role, hashed); err != nil {
+	if err := s.userManager.AddUser(req.Username, password, role, hashed, false); err != nil {
 		return mapUserErrorToHTTP(err)
 	}
 	if req.Tier != "" {
@@ -211,7 +211,7 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request, v *vi
 			password, hashed = req.Hash, true
 		}
 		adminLog(v, r).Info("Adding user %s (role %s)", req.Username, user.RoleUser)
-		if err := s.userManager.AddUser(req.Username, password, user.RoleUser, hashed); err != nil {
+		if err := s.userManager.AddUser(req.Username, password, user.RoleUser, hashed, false); err != nil {
 			return mapUserErrorToHTTP(err)
 		}
 	}

@@ -2475,7 +2475,21 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 **Features:**
 
-* Add `stripe-require-terms` option to require accepting the terms of service in Stripe Checkout. See [payments](config.md#payments)
+* [Clustering](config.md#clustering) is no longer experimental: the cluster options lost their `experimental-` prefix, e.g. `cluster-listen` instead of `experimental-cluster-listen` (and `NTFY_CLUSTER_LISTEN`); the old names are [deprecated](deprecations.md) but still work ([#2170](https://github.com/binwiederhier/ntfy/pull/2170))
+* Web app: show the message's icon (`X-Icon`) in browser notifications instead of the ntfy logo ([#1436](https://github.com/binwiederhier/ntfy/issues/1436), [#2311](https://github.com/binwiederhier/ntfy/pull/2311), thanks to [@lingo](https://github.com/lingo) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
+* Add `terms-url` option: when set, signing up requires accepting the terms of service at that URL, and the time of acceptance is stored with the new account. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2338](https://github.com/binwiederhier/ntfy/pull/2338), thanks to [@costowell](https://github.com/costowell))
+
+**Bug fixes + maintenance:**
+
+* Web app: fix topics not loading and new messages not showing up in Firefox 163 and newer, by ignoring the `Priority: i` HTTP header (RFC 9218) it now sends ([#2282](https://github.com/binwiederhier/ntfy/issues/2282), [#2287](https://github.com/binwiederhier/ntfy/pull/2287), thanks to [@fooness](https://github.com/fooness) for reporting, and [@B14CK313](https://github.com/B14CK313) for the contribution)
+* Accept `Yes`, `TRUE` and other spellings with capital letters in the `X-Email` and `X-Call` headers, like all other boolean parameters ([#2293](https://github.com/binwiederhier/ntfy/pull/2293), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Web app: strip the trailing slash from the service URL when adding a user in the settings, so the user's credentials are actually used for subscriptions on that server ([#2301](https://github.com/binwiederhier/ntfy/pull/2301), thanks to [@Dominion5254](https://github.com/Dominion5254) for the contribution)
+* Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
+* Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
 
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
@@ -2505,3 +2519,9 @@ or per subscription from the topic's menu.
 **Bug fixes + maintenance:**
 
 * Fix copying multiple selected messages including their timestamps ([#1926](https://github.com/binwiederhier/ntfy/issues/1926), thanks to [@podtor](https://github.com/podtor) for reporting)
+* Fix "Alert only once" being ignored for a topic when "Keep alerting for highest priority" is on globally ([ntfy-android#212](https://github.com/binwiederhier/ntfy-android/pull/212), thanks to [@day1118](https://github.com/day1118) for the contribution)
+* Fix insistent alert continuing to ring after the notification was cleared by an action or deleted ([ntfy-android#189](https://github.com/binwiederhier/ntfy-android/issues/189), [ntfy-android#198](https://github.com/binwiederhier/ntfy-android/pull/198), thanks to [@roypadina](https://github.com/roypadina) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)
+* Fix image preview turning blank after closing the image viewer with the back button ([#1976](https://github.com/binwiederhier/ntfy/issues/1976), [ntfy-android#207](https://github.com/binwiederhier/ntfy-android/pull/207), thanks to [@chr-col](https://github.com/chr-col) for reporting, and [@bldrdash](https://github.com/bldrdash) for the contribution)
+* Fix mixed light/dark UI when the app is opened from a notification with dark mode set in the app ([ntfy-android#206](https://github.com/binwiederhier/ntfy-android/pull/206), thanks to [@heunghingwan](https://github.com/heunghingwan) for the contribution)
+* Ask for the local network permission on Android 17 when using a self-hosted server ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))
+* Update build tools and dependencies: compile and target SDK 37 (Android 17), Gradle 9.9.4, Android Gradle Plugin 9.5.3, Kotlin 2.4.21, and newer AndroidX, Material, OkHttp, Gson, Glide and Firebase Messaging libraries ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))

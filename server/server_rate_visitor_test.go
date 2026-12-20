@@ -51,7 +51,7 @@ func TestServer_UnifiedPush_RateVisitorOnOtherNodeUsesTier(t *testing.T) {
 			Code:         "pro",
 			MessageLimit: 10,
 		}))
-		require.Nil(t, s1.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s1.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s1.userManager.ChangeTier("phil", "pro"))
 		phil, err := s1.userManager.User("phil")
 		require.Nil(t, err)
@@ -297,7 +297,7 @@ func TestServer_UnifiedPush_TierChangeAppliesRightAway(t *testing.T) {
 			Code:         "large",
 			MessageLimit: 10,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "small"))
 		rr := request(t, s, "GET", "/upAAAAAAAAAAAA/json?poll=1", "", map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
@@ -326,7 +326,7 @@ func TestServer_UnifiedPush_TierDowngradeChargesIP(t *testing.T) {
 			Code:         "pro",
 			MessageLimit: 10,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 		phil, err := s.userManager.User("phil")
 		require.Nil(t, err)
@@ -357,8 +357,8 @@ func TestServer_UnifiedPush_DeletedSubscriberChargesIP(t *testing.T) {
 			Code:         "pro",
 			MessageLimit: 10,
 		}))
-		require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("bob", "bob", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("bob", "bob", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("alice", "pro"))
 		require.Nil(t, s.userManager.ChangeTier("bob", "pro"))
 		alice, err := s.userManager.User("alice")

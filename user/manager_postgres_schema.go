@@ -35,6 +35,7 @@ const (
 			prefs JSONB NOT NULL DEFAULT '{}',
 			sync_topic TEXT NOT NULL,
 			provisioned BOOLEAN NOT NULL,
+			terms_accepted BIGINT,
 			stats_messages BIGINT NOT NULL DEFAULT 0,
 			stats_emails BIGINT NOT NULL DEFAULT 0,
 			stats_calls BIGINT NOT NULL DEFAULT 0,
@@ -164,12 +165,12 @@ const (
 	postgresMigrate10To11UpdateQueries = postgresCreateTopicTableQuery
 )
 
-// The device tables are the registry for token-based Firebase delivery (see package device, which reads and writes them)
+// The device tables are the registry for per-device Firebase delivery (see package device, which reads and writes them)
 const (
 	postgresCreateDeviceTablesQuery = `
 		CREATE TABLE IF NOT EXISTS device (
 			id TEXT PRIMARY KEY,
-			fcm_token TEXT NOT NULL UNIQUE,
+			fid TEXT NOT NULL UNIQUE,
 			platform TEXT NOT NULL,
 			version TEXT NOT NULL,
 			user_id TEXT NOT NULL DEFAULT '',
@@ -192,6 +193,13 @@ const (
 	postgresMigrate11To12UpdateQueries = postgresCreateDeviceTablesQuery
 )
 
+// 12 -> 13: When the user accepted the terms of service at signup. Existing users have none.
+const (
+	postgresMigrate12To13UpdateQueries = `
+		ALTER TABLE "user" ADD COLUMN terms_accepted BIGINT;
+	`
+)
+
 var (
 	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery)
 
@@ -204,5 +212,6 @@ var (
 		{From: 9, To: 10}:  schema.Query(postgresMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
+		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
 	}
 )

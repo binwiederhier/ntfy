@@ -131,7 +131,7 @@ func TestPayments_Tiers(t *testing.T) {
 		require.Equal(t, int64(3600), tier.Limits.AttachmentExpiryDuration)
 
 		// The billing list moved to /v1/account/billing/tiers; /v1/tiers still returns it to non-admins, for older web apps
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		billing := request(t, s, "GET", "/v1/account/billing/tiers", "", nil)
 		require.Equal(t, 200, billing.Code)
 		legacy := request(t, s, "GET", "/v1/tiers", "", nil)
@@ -140,7 +140,7 @@ func TestPayments_Tiers(t *testing.T) {
 		require.Equal(t, billing.Body.String(), legacy.Body.String())
 
 		// Admins get all tiers, as stored
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		admin := request(t, s, "GET", "/v1/tiers", "", map[string]string{"Authorization": util.BasicAuth("phil", "phil")})
 		require.Equal(t, 200, admin.Code)
 		var adminTiers []apiAdminTier
@@ -174,7 +174,7 @@ func TestPayments_SubscriptionCreate_NotAStripeCustomer_Success(t *testing.T) {
 			Code:                 "pro",
 			StripeMonthlyPriceID: "price_123",
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 
 		// Create subscription
 		response := request(t, s, "POST", "/v1/account/billing/subscription", `{"tier": "pro", "interval": "month"}`, map[string]string{
@@ -254,7 +254,7 @@ func TestPayments_SubscriptionCreate_StripeCustomer_Success(t *testing.T) {
 			Code:                 "pro",
 			StripeMonthlyPriceID: "price_123",
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
@@ -298,7 +298,7 @@ func TestPayments_AccountDelete_Cancels_Subscription(t *testing.T) {
 			Code:                 "pro",
 			StripeMonthlyPriceID: "price_123",
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
@@ -354,7 +354,7 @@ func TestPayments_Checkout_Success_And_Increase_Rate_Limits(t *testing.T) {
 			MessageLimit:          220, // 220 * 5% = 11 requests before rate limiting kicks in
 			MessageExpiryDuration: time.Hour,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false)) // No tier
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false)) // No tier
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 
@@ -535,7 +535,7 @@ func TestPayments_Webhook_Subscription_Updated_Downgrade_From_PastDue_To_Active(
 			AttachmentTotalSizeLimit: 1000000,
 			AttachmentBandwidthLimit: 1000000,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 		require.Nil(t, s.userManager.AddReservation("phil", "atopic", user.PermissionDenyAll, 0))
 		require.Nil(t, s.userManager.AddReservation("phil", "ztopic", user.PermissionDenyAll, 0))
@@ -651,7 +651,7 @@ func TestPayments_Webhook_Subscription_Deleted(t *testing.T) {
 			StripeMonthlyPriceID: "price_1234",
 			ReservationLimit:     1,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 		require.Nil(t, s.userManager.AddReservation("phil", "atopic", user.PermissionDenyAll, 0))
 
@@ -741,7 +741,7 @@ func TestPayments_Subscription_Update_Different_Tier(t *testing.T) {
 			StripeMonthlyPriceID: "price_456",
 			StripeYearlyPriceID:  "price_457",
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 		require.Nil(t, s.userManager.ChangeBilling("phil", &user.Billing{
 			StripeCustomerID:     "acct_123",
@@ -775,7 +775,7 @@ func TestPayments_Subscription_Delete_At_Period_End(t *testing.T) {
 			Return(&stripe.Subscription{}, nil)
 
 		// Create user
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeBilling("phil", &user.Billing{
 			StripeCustomerID:     "acct_123",
 			StripeSubscriptionID: "sub_123",
@@ -811,7 +811,7 @@ func TestPayments_CreatePortalSession(t *testing.T) {
 			}, nil)
 
 		// Create user
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeBilling("phil", &user.Billing{
 			StripeCustomerID:     "acct_123",
 			StripeSubscriptionID: "sub_123",
@@ -972,7 +972,7 @@ func TestPayments_Webhook_Subscription_Updated_Expired_Other_Subscription_Ignore
 			StripeYearlyPriceID:  "price_5678",
 			ReservationLimit:     1,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)

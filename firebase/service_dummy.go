@@ -1,0 +1,22 @@
+//go:build nofirebase
+
+package firebase
+
+import (
+	"heckel.io/ntfy/v2/model"
+)
+
+// Service is never created without Firebase: the device registry needs a Firebase key, which fails to
+// load in this build
+type Service struct {
+}
+
+// Send does nothing, see Service
+func (s *Service) Send(m *model.Message) {
+	// Never created, see Service
+}
+
+// Close does nothing, see Service
+func (s *Service) Close() {
+	// Never created, see Service
+}

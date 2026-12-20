@@ -374,7 +374,7 @@ func TestAccessCache_RequestReloadCoalesces(t *testing.T) {
 			AccessCacheEnabled:        true,
 			AccessCacheReloadInterval: time.Hour, // keep the background poller out of this test
 		})
-		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false, false))
 		reloads := atomic.Int32{}
 		scanned, release := make(chan struct{}), make(chan struct{})
 		testHookReloadScanned = func() {

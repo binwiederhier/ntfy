@@ -20,7 +20,7 @@ func TestVisitor_TierUserDoesNotGetAnonymousUsage(t *testing.T) {
 	c := newTestConfigWithAuthFile(t, "")
 	s := newTestServer(t, c)
 	require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "test", MessageLimit: 100}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
@@ -66,7 +66,7 @@ func TestVisitor_TierChangeKeepsBuckets(t *testing.T) {
 			Code:         "large",
 			MessageLimit: 10000,
 		})) // Burst 500
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "small"))
 		for i := 0; i < 3; i++ {
 			response := request(t, s, "PUT", "/mytopic", "test", map[string]string{
@@ -127,7 +127,7 @@ func TestVisitor_TierFieldChangeAppliesAtOnce(t *testing.T) {
 			Code:         "test",
 			MessageLimit: 2,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 		for i := 0; i < 2; i++ {
 			response := request(t, s, "PUT", "/mytopic", "test", map[string]string{
@@ -167,7 +167,7 @@ func TestVisitor_EmailDailyLimitCapsBelowBurst(t *testing.T) {
 		MessageLimit: 10,
 		EmailLimit:   2,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 	for i := 0; i < 2; i++ {
 		response := request(t, s, "PUT", "/mytopic", "test", map[string]string{
@@ -197,7 +197,7 @@ func TestVisitor_ZeroLimitsAdmitNothing(t *testing.T) {
 			CallLimit:                0,
 			AttachmentBandwidthLimit: 0,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "zero"))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
@@ -213,7 +213,7 @@ func TestVisitor_UserIsPerRequest(t *testing.T) {
 	// Untiered users and anonymous requests from one IP share a limiter key, but each request
 	// must keep its own user (#1051)
 	s := newTestServer(t, newTestConfigWithAuthFile(t, ""))
-	require.Nil(t, s.userManager.AddUser("phil", "phil12345", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil12345", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	ip := netip.MustParseAddr("9.9.9.9")
@@ -282,7 +282,7 @@ func TestVisitor_AuthLimiter_NotBypassedByConcurrentLogin(t *testing.T) {
 	c := newTestConfigWithAuthFile(t, "")
 	c.VisitorAuthFailureLimitBurst = 3
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	ip := netip.MustParseAddr("9.9.9.9")
@@ -302,7 +302,7 @@ func TestVisitor_AccountLimiter_NotDeniedByConcurrentLogin(t *testing.T) {
 	// The other direction: a concurrent login on the same IP must not deny an anonymous signup
 	c := newTestConfigWithAuthFile(t, "")
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	ip := netip.MustParseAddr("9.9.9.9")
@@ -318,7 +318,7 @@ func TestVisitor_AuthAndAccountLimitsIgnoreUser(t *testing.T) {
 	c := newTestConfigWithAuthFile(t, "")
 	c.VisitorAuthFailureLimitBurst = 1
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	v := s.visitor(netip.MustParseAddr("9.9.9.9"), u)
@@ -338,7 +338,7 @@ func TestVisitor_SharedKeyCountsOnce(t *testing.T) {
 			Code:         "test",
 			MessageLimit: 10,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
@@ -381,7 +381,7 @@ func TestVisitor_RequestLimiterZeroBurstAdmitsNothing(t *testing.T) {
 		Code:         "small",
 		MessageLimit: 10, // Burst 10 * 5% = 0
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "small"))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
@@ -423,7 +423,7 @@ func TestVisitor_TierChangeDoesNotReseedCounts(t *testing.T) {
 			Code:         "large",
 			MessageLimit: 10,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "small"))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
@@ -454,7 +454,7 @@ func TestVisitor_IPPrefixKeying(t *testing.T) {
 	c.VisitorPrefixBitsIPv4 = 24
 	c.VisitorMessageDailyLimit = 3
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	v := s.visitor(netip.MustParseAddr("1.2.3.4"), nil)
@@ -487,7 +487,7 @@ func TestVisitor_TierDowngradeReturnsToIPBucket(t *testing.T) {
 		Code:         "test",
 		MessageLimit: 10,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	ip := netip.MustParseAddr("9.9.9.9")
 	anon := s.visitor(ip, nil)
 	require.True(t, anon.MessageAllowed().OK)
@@ -534,9 +534,9 @@ func TestVisitor_ConcurrentSharedKey(t *testing.T) {
 		Code:         "test",
 		MessageLimit: 50,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "test"))
-	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false)) // No tier: shares the IP key
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false)) // No tier: shares the IP key
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	noTier, err := s.userManager.User("ben")
@@ -609,7 +609,7 @@ func TestVisitor_TierWithoutEmailsAdmitsNone(t *testing.T) {
 		MessageLimit: 10,
 		EmailLimit:   0,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "noemails"))
 	response := request(t, s, "PUT", "/mytopic", "test", map[string]string{
 		"Authorization": util.BasicAuth("phil", "phil"),
@@ -652,7 +652,7 @@ func TestVisitor_LoggedInUserWrittenFromFirstMessage(t *testing.T) {
 	// threshold on
 	c := newTestConfigWithAuthFile(t, "")
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 	u, err := s.userManager.User("ben")
 	require.Nil(t, err)
 	require.True(t, s.visitor(netip.MustParseAddr("1.1.1.1"), u).MessageAllowed().OK)

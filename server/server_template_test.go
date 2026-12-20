@@ -2,9 +2,13 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"os/exec"
 	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -283,4 +287,97 @@ func TestServer_MessageTemplate_ExecuteErrorNamesParameter(t *testing.T) {
 		require.Equal(t, errHTTPBadRequestTemplateExecuteFailed.Code, err.Code, header)
 		require.Contains(t, err.Message, want, header)
 	}
+}
+
+func TestServer_MessageTemplate_EqCyclicValueDoesNotCrashServer(t *testing.T) {
+	// Comparing a self-referential value with eq/ne formats the operand into the "non-comparable"
+	// error with %v (template/gotext/funcs.go). fmt has no cycle detection, so formatting recurses
+	// until the Go runtime aborts the whole process with "fatal error: stack overflow" -- an exit,
+	// not a recoverable panic, so one anonymous publish takes the server down
+	// (GHSA-c2h8-3v6x-r22r). The crash cannot be observed in-process, so the publishes run in a
+	// child process and the parent asserts the child did not die and the server stayed up.
+	// Template rendering does not touch storage, so SQLite alone exercises the whole code path.
+	if os.Getenv("NTFY_TEST_EQ_CYCLIC_CHILD") == "1" {
+		runEqCyclicChild(t)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	cmd.Env = append(os.Environ(), "NTFY_TEST_EQ_CYCLIC_CHILD=1")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "server process crashed rendering eq/ne on a cyclic value:\n%s", out)
+	require.NotContains(t, string(out), "stack overflow", "unexpected stack overflow:\n%s", out)
+	for _, marker := range []string{
+		"CHILD eq-same code=400",
+		"CHILD eq-mixed code=400",
+		"CHILD ne-same code=400",
+		"CHILD survived code=200",
+		"CHILD DONE",
+	} {
+		require.Contains(t, string(out), marker, "missing %q in child output:\n%s", marker, out)
+	}
+	// The child prints each error body, so these two are meaningful rather than vacuous: the error
+	// names the operand type ("non-comparable")...
+	require.Contains(t, string(out), "non-comparable", "expected a non-comparable error in the child output:\n%s", out)
+	// ...and never formats the operand value (the sentinel key inside the cyclic map).
+	require.NotContains(t, string(out), "SENTINEL_LEAK", "the comparison error leaked the operand value:\n%s", out)
+}
+
+// runEqCyclicChild is the child half of TestServer_MessageTemplate_EqCyclicValueDoesNotCrashServer.
+func runEqCyclicChild(t *testing.T) {
+	// Fail fast: a 32 MB stack overflows in milliseconds rather than growing to the 1 GB default.
+	defer debug.SetMaxStack(debug.SetMaxStack(32 << 20))
+	s := newTestServer(t, newTestConfig(t, ""))
+	// $a holds itself; SENTINEL_LEAK is a value that must never appear in an error, proving the fix
+	// prints only the operand's type and not its (cyclic) value.
+	cyclic := `{{$a := dict}}{{$_ := set $a "SENTINEL_LEAK" $a}}`
+	cases := []struct{ name, tpl string }{
+		{"eq-same", cyclic + `{{eq $a $a}}`},        // map vs map: canCompare true, map not Comparable
+		{"eq-mixed", cyclic + `{{eq $a (list 1)}}`}, // map vs slice: canCompare false
+		{"ne-same", cyclic + `{{ne $a $a}}`},        // ne delegates to eq
+	}
+	for _, c := range cases {
+		response := request(t, s, "PUT", "/mytopic", `{}`, map[string]string{
+			"X-Message":  c.tpl,
+			"X-Template": "1",
+		})
+		// Print the response body too, so the parent can check the error is clean (names the type)
+		// and did not leak the operand value.
+		fmt.Printf("CHILD %s code=%d body=%s\n", c.name, response.Code, strings.TrimSpace(response.Body.String()))
+	}
+	// The server must still serve after the attack payloads.
+	survive := request(t, s, "PUT", "/mytopic", `{"x":"ok"}`, map[string]string{
+		"X-Message":  `{{.x}}`,
+		"X-Template": "1",
+	})
+	fmt.Printf("CHILD survived code=%d\n", survive.Code)
+	fmt.Println("CHILD DONE")
+}
+
+func TestServer_MessageTemplate_EqCyclicValue_CleanError(t *testing.T) {
+	// The fix makes eq/ne on a non-comparable operand return an error naming only the operand TYPE,
+	// never its value. This runs in-process with NON-cyclic operands on purpose: it can never
+	// recurse, so it pins the error shape and the no-leak property directly and fails on a clean
+	// assertion (not a process crash) if the fix regresses -- the "sentinelkey" operand value
+	// appears in the pre-fix %v error but must be absent once only the type is printed. The cyclic
+	// crash itself is pinned by the subprocess test above.
+	s := newTestServer(t, newTestConfig(t, ""))
+	// The operand is built in a separate action ($a := ...), so "sentinelkey" reaches the error
+	// only if eq formats the operand VALUE -- not via the erroring action's source text, which Go
+	// templates echo as the error location (that text is bounded and is not the vulnerability).
+	for _, tpl := range []string{
+		`{{$a := dict "sentinelkey" 1}}{{eq $a $a}}`,                 // map vs map: canCompare true, not Comparable
+		`{{$a := dict "sentinelkey" 1}}{{$b := list 1}}{{eq $a $b}}`, // map vs slice: canCompare false
+		`{{$a := dict "sentinelkey" 1}}{{ne $a $a}}`,                 // ne delegates to eq
+	} {
+		_, err := s.renderTemplate(context.Background(), "test", tpl, "{}")
+		require.Error(t, err, tpl)
+		require.Contains(t, err.Error(), "non-comparable", tpl)
+		require.NotContains(t, err.Error(), "sentinelkey", "error must not format the operand value: %s", tpl)
+	}
+	// What must still work: legitimate comparisons of comparable values are unaffected.
+	out, err := s.renderTemplate(context.Background(), "test", `{{eq "a" "a"}}/{{eq 1 2}}/{{ne "a" "b"}}`, "{}")
+	require.NoError(t, err)
+	require.Equal(t, "true/false/true", out)
 }

@@ -496,13 +496,18 @@ func eq(arg1 reflect.Value, arg2 ...reflect.Value) (bool, error) {
 				truth = arg1.Uint() == arg.Uint()
 			default:
 				if !canCompare(arg1, arg) {
-					return false, fmt.Errorf("non-comparable types %s: %v, %s: %v", arg1, arg1.Type(), arg.Type(), arg)
+					// Format only the types, never the operand values: a value can be cyclic (a
+					// map that holds itself) and fmt has no cycle detection, so formatting it here
+					// recurses until the runtime aborts with a fatal stack overflow that no recover
+					// can catch (GHSA-c2h8-3v6x-r22r). The type is enough to diagnose the error.
+					return false, fmt.Errorf("non-comparable types: %s and %s", arg1.Type(), arg.Type())
 				}
 				if isNil(arg1) || isNil(arg) {
 					truth = isNil(arg) == isNil(arg1)
 				} else {
 					if !arg.Type().Comparable() {
-						return false, fmt.Errorf("non-comparable type %s: %v", arg, arg.Type())
+						// Types only, not the value; see the cyclic-operand note above.
+						return false, fmt.Errorf("non-comparable type: %s", arg.Type())
 					}
 					truth = arg1.Interface() == arg.Interface()
 				}

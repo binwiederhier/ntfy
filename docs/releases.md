@@ -2476,6 +2476,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 **Security:**
 
 * Require the current password to add, remove, or set the primary account e-mail address, so an access token alone can no longer swap the recovery address and take over an account via password reset ([GHSA-p5hf-29w6-882v](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-p5hf-29w6-882v), thanks to [@Yanchon918s](https://github.com/Yanchon918s) for reporting)
+* Message templates: when the two sides of an `eq` or `ne` comparison cannot be compared, the error now names only their types and no longer formats the values themselves. Before, a published template that built a self-referencing value (a map holding itself) and passed it to `eq` made the error formatting recurse until the Go runtime aborted the entire server process, so a single publish -- anonymous on a server with the default `read-write` access -- could crash the server ([GHSA-c2h8-3v6x-r22r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c2h8-3v6x-r22r), thanks to Dickson Wu of SEAL & CertiK for reporting)
 
 ### ntfy iOS app v1.8.0 (UNRELEASED)
 

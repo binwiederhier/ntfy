@@ -56,6 +56,12 @@
 #
 # experimental-firebase-limit: "visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m"
 
+# If set to "device", ask newly registered apps to get Firebase messages sent to their device's Firebase
+# installation ID instead of via FCM topics. "topic" (default) keeps FCM topics. This option is experimental
+# and temporary, and will go away once all apps use per-device delivery.
+#
+# experimental-firebase-default-delivery: topic
+
 # If "database-url" is set, ntfy will use PostgreSQL for all database-backed stores (message cache,
 # user manager, and web push subscriptions) instead of SQLite. When set, the "cache-file",
 # "auth-file", and "web-push-file" options must not be set.

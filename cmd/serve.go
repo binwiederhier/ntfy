@@ -44,7 +44,7 @@ var flagsServe = append(
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "key-file", Aliases: []string{"key_file", "K"}, EnvVars: []string{"NTFY_KEY_FILE"}, Usage: "private key file, if listen-https is set"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "cert-file", Aliases: []string{"cert_file", "E"}, EnvVars: []string{"NTFY_CERT_FILE"}, Usage: "certificate file, if listen-https is set"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "firebase-key-file", Aliases: []string{"firebase_key_file", "F"}, EnvVars: []string{"NTFY_FIREBASE_KEY_FILE"}, Usage: "Firebase credentials file; if set additionally publish to FCM topic"}),
-	altsrc.NewStringFlag(&cli.StringFlag{Name: "firebase-default-delivery", Aliases: []string{"firebase_default_delivery"}, EnvVars: []string{"NTFY_FIREBASE_DEFAULT_DELIVERY"}, Value: device.DeliveryTopic, Usage: "how newly registered apps should get Firebase messages: topic (FCM topics) or device (sent to each device's Firebase installation ID)"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "experimental-firebase-default-delivery", Aliases: []string{"experimental_firebase_default_delivery"}, EnvVars: []string{"NTFY_EXPERIMENTAL_FIREBASE_DEFAULT_DELIVERY"}, Value: device.DeliveryTopic, Usage: "how newly registered apps should get Firebase messages: topic (FCM topics) or device (sent to each device's Firebase installation ID) (experimental, temporary while apps switch; will be removed in a future release)"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "experimental-firebase-limit", Aliases: []string{"experimental_firebase_limit"}, EnvVars: []string{"NTFY_EXPERIMENTAL_FIREBASE_LIMIT"}, Usage: "limit Firebase messages per visitor and topic, e.g. 'defaults' or 'visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m' (experimental, for FCM's topic fanout limit; will be removed in a future release)"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "database-url", Aliases: []string{"database_url"}, EnvVars: []string{"NTFY_DATABASE_URL"}, Usage: "PostgreSQL connection string for database-backed stores (e.g. postgres://user:pass@host:5432/ntfy)"}),
 	altsrc.NewStringSliceFlag(&cli.StringSliceFlag{Name: "database-replica-urls", Aliases: []string{"database_replica_urls"}, EnvVars: []string{"NTFY_DATABASE_REPLICA_URLS"}, Usage: "PostgreSQL read replica connection strings for offloading read queries"}),
@@ -173,7 +173,7 @@ func execServe(c *cli.Context) error {
 	certFile := c.String("cert-file")
 	firebaseKeyFile := c.String("firebase-key-file")
 	firebaseLimitStr := c.String("experimental-firebase-limit")
-	firebaseDefaultDelivery := c.String("firebase-default-delivery")
+	firebaseDefaultDelivery := c.String("experimental-firebase-default-delivery")
 	databaseURL := c.String("database-url")
 	databaseReplicaURLs := c.StringSlice("database-replica-urls")
 	clusterNodeID := c.String("cluster-node-id")
@@ -395,7 +395,7 @@ func execServe(c *cli.Context) error {
 	} else if firebaseKeyFile != "" && !util.FileExists(firebaseKeyFile) {
 		return errors.New("if set, FCM key file must exist")
 	} else if firebaseDefaultDelivery != device.DeliveryTopic && firebaseDefaultDelivery != device.DeliveryDevice {
-		return errors.New("if set, firebase-default-delivery must be topic or device")
+		return errors.New("if set, experimental-firebase-default-delivery must be topic or device")
 	} else if firebaseKeyFile != "" && !server.FirebaseAvailable {
 		return errors.New("cannot set firebase-key-file, support for Firebase is not available (nofirebase)")
 	} else if webPushPublicKey != "" && (webPushPrivateKey == "" || (webPushFile == "" && databaseURL == "") || webPushEmailAddress == "" || baseURL == "") {
@@ -420,7 +420,7 @@ func execServe(c *cli.Context) error {
 		return errors.New("if smtp-server-listen is set, smtp-server-domain must also be set")
 	} else if attachmentCacheDir != "" && baseURL == "" {
 		return errors.New("if attachment-cache-dir is set, base-url must also be set")
-	} else if upstreamBaseURL != "" && !strings.HasPrefix(upstreamBaseURL, "http://") && !strings.HasPrefix(upstreamBaseURL, "https://") {
+	} else if upstreamBaseURL != "" && !isHTTPURL(upstreamBaseURL) {
 		return errors.New("if set, upstream-base-url must start with http:// or https://")
 	} else if upstreamBaseURL != "" && strings.HasSuffix(upstreamBaseURL, "/") {
 		return errors.New("if set, upstream-base-url must not end with a slash (/)")
@@ -430,11 +430,11 @@ func execServe(c *cli.Context) error {
 		return errors.New("base-url and upstream-base-url cannot be identical, you'll likely want to set upstream-base-url to https://ntfy.sh, see https://ntfy.sh/docs/config/#ios-instant-notifications")
 	} else if authFile == "" && databaseURL == "" && (enableSignup || enableLogin || requireLogin || enableReservations || stripeSecretKey != "") {
 		return errors.New("cannot set enable-signup, enable-login, require-login, enable-reserve-topics, or stripe-secret-key if auth-file or database-url is not set")
-	} else if termsURL != "" && !strings.HasPrefix(termsURL, "http://") && !strings.HasPrefix(termsURL, "https://") {
+	} else if termsURL != "" && !isHTTPURL(termsURL) {
 		return errors.New("if set, terms-url must start with http:// or https://")
-	} else if privacyURL != "" && !strings.HasPrefix(privacyURL, "http://") && !strings.HasPrefix(privacyURL, "https://") {
+	} else if privacyURL != "" && !isHTTPURL(privacyURL) {
 		return errors.New("if set, privacy-url must start with http:// or https://")
-	} else if legalNoticeURL != "" && !strings.HasPrefix(legalNoticeURL, "http://") && !strings.HasPrefix(legalNoticeURL, "https://") {
+	} else if legalNoticeURL != "" && !isHTTPURL(legalNoticeURL) {
 		return errors.New("if set, legal-notice-url must start with http:// or https://")
 	} else if enableSignup && !enableLogin {
 		return errors.New("cannot set enable-signup without also setting enable-login")
@@ -842,6 +842,11 @@ func maybeFromMetadata(m map[string]any, key string) string {
 
 // wildcardAddr reports whether the given listen address binds all interfaces (e.g. ":2587",
 // "0.0.0.0:2587", "[::]:2587"), in which case peers cannot derive a reachable URL from it.
+// isHTTPURL returns true if the URL starts with http:// or https://
+func isHTTPURL(u string) bool {
+	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
+}
+
 func wildcardAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {

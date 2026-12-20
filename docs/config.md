@@ -1657,6 +1657,19 @@ experimental-firebase-limit: "visitor-burst=5,visitor-refill=1m,topic-burst=10,t
     This option is experimental and will go away in the future, once ntfy delivers to each device (by Firebase installation ID) instead of FCM
     topics (see [#2249](https://github.com/binwiederhier/ntfy/issues/2249)).
 
+Apps can also register their device with the server, so that it sends messages to each device's Firebase installation ID
+instead of an FCM topic (see [#2251](https://github.com/binwiederhier/ntfy/issues/2251)). Since the server checks each
+device's read access, the device gets the full content of protected topics. `experimental-firebase-default-delivery`
+decides which one the server asks newly registered apps to use: `topic` (default) keeps FCM topics, `device` switches
+them to per-device delivery. A device only uses one of the two at a time, so it gets each message once:
+
+```
+experimental-firebase-default-delivery: device
+```
+
+!!! warning
+    This option is experimental and temporary. It will go away once all apps use per-device delivery.
+
 ## iOS instant notifications
 Unlike Android, iOS heavily restricts background processing, which sadly makes it impossible to implement instant 
 push notifications without a central server. 
@@ -2354,7 +2367,7 @@ subscribers on all of them. It requires **PostgreSQL** as the database backend (
 the tables the nodes coordinate through. If you use [attachments](#attachments), the nodes also need shared attachment
 storage, since a node's local cache directory cannot serve files uploaded via another node.
 
-Clustering is enabled by setting `cluster-listen`. (Up to v2.38.0, the cluster options were prefixed with
+Clustering is enabled by setting `cluster-listen`. (Before v2.39.0, the cluster options were prefixed with
 `experimental-`, e.g. `experimental-cluster-listen`. The old names still work for now, see
 [deprecations](deprecations.md).) Nodes find each other through the shared database and
 forward published messages to each other over a private HTTP listener. Every node also reads new messages from the
@@ -2623,6 +2636,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `cert-file`                                | `NTFY_CERT_FILE`                                | *filename*                                          | -                 | HTTPS/TLS certificate file, only used if `listen-https` is set.                                                                                                                                                                         |
 | `firebase-key-file`                        | `NTFY_FIREBASE_KEY_FILE`                        | *filename*                                          | -                 | If set, also publish messages to a Firebase Cloud Messaging (FCM) topic for your app. This is optional and only required to save battery when using the Android app. See [Firebase (FCM)](#firebase-fcm).                               |
 | `experimental-firebase-limit`              | `NTFY_EXPERIMENTAL_FIREBASE_LIMIT`              | *string*, e.g. `defaults`                           | -                 | If set, limit the messages sent to Firebase per visitor and topic, against FCM's topic fanout limit. Experimental, will go away in the future. See [Firebase (FCM)](#firebase-fcm).                                                     |
+| `experimental-firebase-default-delivery`   | `NTFY_EXPERIMENTAL_FIREBASE_DEFAULT_DELIVERY`   | `topic` or `device`                                 | `topic`           | What the server asks newly registered apps to use: FCM topics, or sending to each device's Firebase installation ID. Experimental and temporary. See [Firebase (FCM)](#firebase-fcm).                          |
 | `database-url`                             | `NTFY_DATABASE_URL`                             | *string (connection URL)*                           | -                 | PostgreSQL connection string (e.g. `postgres://user:pass@host:5432/ntfy`). If set, uses PostgreSQL for all database-backed stores (message cache, user manager, web push) instead of SQLite. See [database options](#database-options). |
 | `cluster-node-id`             | `NTFY_CLUSTER_NODE_ID`             | *string*                                            | -                 | Stable per-node identifier (e.g. the hostname).                                                                                                                                                 |
 | `cluster-listen`              | `NTFY_CLUSTER_LISTEN`              | `[host]:port`                                       | -                 | Private listen address for node-to-node traffic; setting it enables clustering (requires `database-url`).                                                                                        |
@@ -2749,6 +2763,7 @@ OPTIONS:
    --key-file value, --key_file value, -K value                                                                           private key file, if listen-https is set [$NTFY_KEY_FILE]
    --cert-file value, --cert_file value, -E value                                                                         certificate file, if listen-https is set [$NTFY_CERT_FILE]
    --firebase-key-file value, --firebase_key_file value, -F value                                                         Firebase credentials file; if set additionally publish to FCM topic [$NTFY_FIREBASE_KEY_FILE]
+   --experimental-firebase-default-delivery value, --experimental_firebase_default_delivery value                         how newly registered apps should get Firebase messages: topic (FCM topics) or device (sent to each device's Firebase installation ID) (experimental, temporary while apps switch; will be removed in a future release) (default: "topic") [$NTFY_EXPERIMENTAL_FIREBASE_DEFAULT_DELIVERY]
    --experimental-firebase-limit value, --experimental_firebase_limit value                                               limit Firebase messages per visitor and topic, e.g. 'defaults' or 'visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m' (experimental, for FCM's topic fanout limit; will be removed in a future release) [$NTFY_EXPERIMENTAL_FIREBASE_LIMIT]
    --cache-file value, --cache_file value, -C value                                                                       cache file used for message caching [$NTFY_CACHE_FILE]
    --cache-duration since, --cache_duration since, -b since                                                               buffer messages for this time to allow since requests (default: "12h") [$NTFY_CACHE_DURATION]

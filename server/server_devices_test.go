@@ -2,9 +2,11 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
@@ -22,7 +24,7 @@ func TestServer_Devices_Disabled(t *testing.T) {
 
 func TestServer_Devices_DuplicateTopics(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		s := newTestServerWithDevices(t, newTestConfigWithDefaultDelivery(t, databaseURL, device.DeliveryDevice))
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		targets, err := s.devices.TargetsForTopic("news")
@@ -90,9 +92,26 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 
 func TestServer_Devices_ClientDeviceWithServerTopic(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// The dev toggle: the app reports FID although the server wants topic, and gets FID sends
-		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
+		// The dev toggle: the app reports FID although the server wants topic. Only admins may, since a device on
+		// device delivery is never evicted from the registry; anyone else stays on FCM topics.
+		s := newTestServerWithDevices(t, newTestConfigWithAuthFile(t, databaseURL))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		body := `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`
+		rr := request(t, s, "POST", "/v1/devices", body, nil)
+		require.Equal(t, 403, rr.Code)
+		require.Equal(t, 40303, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/devices", body, map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
+		})
+		require.Equal(t, 403, rr.Code)
+		count, err := s.devices.Count()
+		require.Nil(t, err)
+		require.Equal(t, 0, count)
+
+		rr = request(t, s, "POST", "/v1/devices", body, map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "topic", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
 		targets, err := s.devices.TargetsForTopic("news")
@@ -194,6 +213,7 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.FirebaseDefaultDelivery = device.DeliveryDevice
 		s := newTestServerWithDevices(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
@@ -212,8 +232,7 @@ func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 
 func TestServer_Devices_Delete(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		conf := newTestConfig(t, databaseURL)
-		s := newTestServerWithDevices(t, conf)
+		s := newTestServerWithDevices(t, newTestConfigWithDefaultDelivery(t, databaseURL, device.DeliveryDevice))
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
@@ -245,6 +264,28 @@ func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
 		s.devices = device.NewSQLiteStore(userDB)
 	}
 	return s
+}
+
+// newTestConfigWithDefaultDelivery is newTestConfig with the delivery the server asks new devices for
+func newTestConfigWithDefaultDelivery(t *testing.T, databaseURL, delivery string) *Config {
+	conf := newTestConfig(t, databaseURL)
+	conf.FirebaseDefaultDelivery = delivery
+	return conf
+}
+
+// ageDevice sets the device's last registration to age ago
+func ageDevice(t *testing.T, s *Server, conf *Config, id string, age time.Duration) {
+	query := fmt.Sprintf("UPDATE device SET updated_at = %d WHERE id = '%s'", time.Now().Add(-age).Unix(), id)
+	if s.db != nil {
+		_, err := s.db.Exec(query)
+		require.Nil(t, err)
+		return
+	}
+	userDB, err := user.OpenSQLite(conf.AuthFile)
+	require.Nil(t, err)
+	defer userDB.Close()
+	_, err = userDB.Exec(query)
+	require.Nil(t, err)
 }
 
 func toDeviceResponse(t *testing.T, s string) *apiDeviceResponse {
@@ -310,8 +351,8 @@ func TestServer_Devices_ChangeLimit(t *testing.T) {
 
 func TestServer_Devices_RegistryFull(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		s := newTestServerWithDevices(t, newTestConfigWithDefaultDelivery(t, databaseURL, device.DeliveryDevice))
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
 
@@ -319,12 +360,56 @@ func TestServer_Devices_RegistryFull(t *testing.T) {
 		s.execManager()
 		require.Equal(t, int64(1), s.devicesCount.Load())
 
-		// A full registry refuses new devices, but not updates
+		// A full registry with nothing to evict refuses new devices, but not updates
 		s.devicesCount.Store(deviceRegistryLimit)
 		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
 		require.Equal(t, 507, rr.Code)
 		require.Equal(t, 50702, toHTTPError(t, rr.Body.String()).Code)
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"ios","version":"1.9.1","delivery":"device","topics":[]}`, nil)
 		require.Equal(t, 200, rr.Code)
+	})
+}
+
+func TestServer_Devices_RegistryFullEvictsTopicDelivery(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// A full registry makes room by evicting the device on FCM topics that registered longest ago: that app
+		// still gets its messages through FCM topics, and registers again the next time it opens
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		evicted := toDeviceResponse(t, rr.Body.String()).ID
+
+		s.devicesCount.Store(deviceRegistryLimit)
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		existing, err := s.devices.Lookup(evicted, "")
+		require.Nil(t, err)
+		require.Empty(t, existing)
+
+		// The evicted app registers again with its old ID, and gets a new row
+		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+evicted+`","fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		require.NotEqual(t, evicted, toDeviceResponse(t, rr.Body.String()).ID)
+	})
+}
+
+func TestServer_Devices_PruneExpiredTopicDelivery(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		s := newTestServerWithDevices(t, conf)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+
+		// Not refreshed for longer than the expiry: the manager deletes it
+		s.execManager()
+		existing, err := s.devices.Lookup(id, "")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		ageDevice(t, s, conf, id, deviceTopicDeliveryExpiry+time.Hour)
+		s.execManager()
+		existing, err = s.devices.Lookup(id, "")
+		require.Nil(t, err)
+		require.Empty(t, existing)
 	})
 }

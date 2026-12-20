@@ -17,6 +17,19 @@ const (
 		LEFT JOIN user u ON u.id = d.user_id AND u.deleted IS NULL
 		WHERE t.topic = ? AND d.delivery = '` + DeliveryDevice + `'
 	`
+	// No row locks: a write transaction locks the whole database
+	sqliteSelectExpiredTopicDeliveryQuery = `
+		SELECT id FROM device
+		WHERE delivery = '` + DeliveryTopic + `' AND updated_at < ?
+		ORDER BY updated_at
+		LIMIT ?
+	`
+	sqliteSelectOldestTopicDeliveryQuery = `
+		SELECT id FROM device
+		WHERE delivery = '` + DeliveryTopic + `'
+		ORDER BY updated_at
+		LIMIT 1
+	`
 	sqliteInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -39,17 +52,19 @@ func NewSQLiteStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:        sqliteSelectDeviceIDByIDQuery,
-			selectDeviceIDByFID:       sqliteSelectDeviceIDByFIDQuery,
-			selectDeviceCount:         sqliteSelectDeviceCountQuery,
-			selectTargetsForTopic:     sqliteSelectTargetsForTopicQuery,
-			insertDevice:              sqliteInsertDeviceQuery,
-			updateDevice:              sqliteUpdateDeviceQuery,
-			deleteDevice:              sqliteDeleteDeviceQuery,
-			deleteDeviceWithFID:       sqliteDeleteDeviceWithFIDQuery,
-			deleteOtherDevicesWithFID: sqliteDeleteOtherDevicesWithFIDQuery,
-			insertDeviceTopic:         sqliteInsertDeviceTopicQuery,
-			deleteDeviceTopicAll:      sqliteDeleteDeviceTopicAllQuery,
+			selectDeviceIDByID:         sqliteSelectDeviceIDByIDQuery,
+			selectDeviceIDByFID:        sqliteSelectDeviceIDByFIDQuery,
+			selectDeviceCount:          sqliteSelectDeviceCountQuery,
+			selectTargetsForTopic:      sqliteSelectTargetsForTopicQuery,
+			selectExpiredTopicDelivery: sqliteSelectExpiredTopicDeliveryQuery,
+			selectOldestTopicDelivery:  sqliteSelectOldestTopicDeliveryQuery,
+			insertDevice:               sqliteInsertDeviceQuery,
+			updateDevice:               sqliteUpdateDeviceQuery,
+			deleteDevice:               sqliteDeleteDeviceQuery,
+			deleteDeviceWithFID:        sqliteDeleteDeviceWithFIDQuery,
+			deleteOtherDevicesWithFID:  sqliteDeleteOtherDevicesWithFIDQuery,
+			insertDeviceTopic:          sqliteInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:       sqliteDeleteDeviceTopicAllQuery,
 		},
 	}
 }

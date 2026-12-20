@@ -27,8 +27,13 @@ const (
 	deviceCreationLimitRefill = time.Hour
 	deviceChangeLimitBurst    = 10 // Registrations per existing device, e.g. subscribing to a few topics
 	deviceChangeLimitRefill   = time.Minute
-	deviceRegistryLimit       = 5_000_000 // Registered devices in total, against table growth
+	deviceRegistryLimit       = 20_000_000 // Registered devices in total, against table growth; when full, devices on FCM topics are evicted
 	deviceLimitKeyPrefix      = "device:"
+
+	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
+	// the ones that stopped registering are deleted, a batch per manager run
+	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
+	devicePruneBatchSize      = 10_000
 )
 
 var (
@@ -55,6 +60,10 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	} else if err := validateDeviceRequest(req); err != nil {
 		return err
 	}
+	u := v.User()
+	if !s.deviceDeliveryAllowed(req, u) {
+		return errHTTPForbiddenDeviceDelivery
+	}
 	existingID, err := s.devices.Lookup(req.ID, req.FID)
 	if err != nil {
 		return err
@@ -62,7 +71,6 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	if err := s.deviceRegistrationAllowed(v, existingID); err != nil {
 		return err
 	}
-	u := v.User()
 	topics := make([]string, 0, len(req.Topics))
 	rejected := make([]*apiDeviceRejectedTopic, 0)
 	seen := make(map[string]bool)
@@ -140,14 +148,30 @@ func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDeliv
 	return requestedDelivery, nil
 }
 
+// deviceDeliveryAllowed allows an app to report device delivery only if the server asks new devices for it, or
+// for admins (the app's dev toggle). A device on device delivery is never evicted from a full registry, so
+// otherwise anyone could fill it for good.
+func (s *Server) deviceDeliveryAllowed(req *apiDeviceRequest, u *user.User) bool {
+	if req.Delivery != device.DeliveryDevice || s.config.FirebaseDefaultDelivery == device.DeliveryDevice {
+		return true
+	}
+	return u != nil && u.IsAdmin()
+}
+
 // deviceRegistrationAllowed limits new devices per visitor and in total, and changes per existing
-// device (existingID, from Lookup)
+// device (existingID, from Lookup). A full registry makes room by evicting a device on FCM topics.
 func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error {
 	if existingID == "" {
-		if s.devicesCount.Load() >= deviceRegistryLimit {
-			return errHTTPInsufficientStorageDevices
-		} else if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
+		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
+		} else if s.devicesCount.Load() < deviceRegistryLimit {
+			return nil
+		}
+		evicted, err := s.devices.RemoveOldestTopicDelivery()
+		if err != nil {
+			return err
+		} else if !evicted {
+			return errHTTPInsufficientStorageDevices
 		}
 		return nil
 	}
@@ -169,6 +193,19 @@ func (s *Server) countDevices() {
 		return
 	}
 	s.devicesCount.Store(int64(count))
+}
+
+// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry)
+func (s *Server) pruneDevices() {
+	if s.devices == nil {
+		return
+	}
+	removed, err := s.devices.RemoveExpiredTopicDelivery(time.Now().Add(-deviceTopicDeliveryExpiry), devicePruneBatchSize)
+	if err != nil {
+		log.Tag(tagManager).Err(err).Warn("Error pruning devices")
+		return
+	}
+	log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
 }
 
 // ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off

@@ -28,17 +28,19 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceIDByID        string
-	selectDeviceIDByFID       string
-	selectDeviceCount         string
-	selectTargetsForTopic     string
-	insertDevice              string
-	updateDevice              string
-	deleteDevice              string
-	deleteDeviceWithFID       string
-	deleteOtherDevicesWithFID string
-	insertDeviceTopic         string
-	deleteDeviceTopicAll      string
+	selectDeviceIDByID         string
+	selectDeviceIDByFID        string
+	selectDeviceCount          string
+	selectTargetsForTopic      string
+	selectExpiredTopicDelivery string
+	selectOldestTopicDelivery  string
+	insertDevice               string
+	updateDevice               string
+	deleteDevice               string
+	deleteDeviceWithFID        string
+	deleteOtherDevicesWithFID  string
+	insertDeviceTopic          string
+	deleteDeviceTopicAll       string
 }
 
 // Create adds a new device with its topics, ignoring d.ID, and returns its new ID and the delivery the
@@ -164,6 +166,49 @@ func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	return targets, rows.Err()
 }
 
+// RemoveExpiredTopicDelivery deletes up to limit devices on FCM topics that have not registered since before, oldest
+// first, and returns how many it deleted. Their apps still get messages through FCM topics, and register again
+// the next time they open. A device that registers at the same time is skipped (locked), or kept (refreshed).
+func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, error) {
+	removed := 0
+	err := db.ExecTx(s.db, func(tx *sql.Tx) error {
+		ids, err := queryIDsTx(tx, s.queries.selectExpiredTopicDelivery, before.Unix(), limit)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := s.deleteDeviceTx(tx, id); err != nil {
+				return err
+			}
+		}
+		removed = len(ids)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+// RemoveOldestTopicDelivery deletes the device on FCM topics that registered longest ago, to make room in a full
+// registry, and returns false if there is none. Devices on device delivery are never evicted: their apps left
+// their FCM topics, and would get nothing until they open again.
+func (s *Store) RemoveOldestTopicDelivery() (bool, error) {
+	removed := false
+	err := db.ExecTx(s.db, func(tx *sql.Tx) error {
+		ids, err := queryIDsTx(tx, s.queries.selectOldestTopicDelivery)
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		removed = true
+		return s.deleteDeviceTx(tx, ids[0])
+	})
+	if err != nil {
+		return false, err
+	}
+	return removed, nil
+}
+
 // Count returns the number of registered devices
 func (s *Store) Count() (int, error) {
 	var count int
@@ -171,6 +216,15 @@ func (s *Store) Count() (int, error) {
 		return 0, err
 	}
 	return count, nil
+}
+
+// deleteDeviceTx deletes the device and its topics, in the same order as Remove (see there)
+func (s *Store) deleteDeviceTx(tx *sql.Tx, id string) error {
+	if _, err := tx.Exec(s.queries.deleteDevice, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(s.queries.deleteDeviceTopicAll, id)
+	return err
 }
 
 func (s *Store) insertDeviceTopicsTx(tx *sql.Tx, id string, topics []string) error {
@@ -209,4 +263,22 @@ func (s *Store) deleteOtherDevicesWithFIDTx(tx *sql.Tx, fid, id string) error {
 		}
 	}
 	return nil
+}
+
+// queryIDsTx returns the IDs the query selects
+func queryIDsTx(tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

@@ -19,6 +19,7 @@ func (s *Server) execManager() {
 		s.pruneAttachments()
 		s.pruneMessages()
 		s.pruneAndNotifyWebPushSubscriptions()
+		s.pruneDevices()
 	}
 
 	// Device count, for the registry limit

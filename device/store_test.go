@@ -3,6 +3,7 @@ package device_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -523,4 +524,77 @@ func TestStoreTargetsForTopicNoDeviceTableScan(t *testing.T) {
 		require.Nil(t, rows.Err())
 		require.NotContains(t, strings.Join(plan, "\n"), "Seq Scan on device d", strings.Join(plan, "\n"))
 	})
+}
+
+func TestStoreRemoveExpiredTopicDelivery(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		now := time.Now()
+		oldTopic := createWithAge(t, store, d, "fid1", device.DeliveryTopic, 40*24*time.Hour, "alerts")
+		createWithAge(t, store, d, "fid2", device.DeliveryTopic, time.Hour, "alerts")
+		createWithAge(t, store, d, "fid3", device.DeliveryDevice, 40*24*time.Hour, "alerts") // Never expires: the app left its FCM topics
+		createWithAge(t, store, d, "fid4", device.DeliveryTopic, 35*24*time.Hour)
+
+		// Only one per call with a limit of 1, the oldest first
+		removed, err := store.RemoveExpiredTopicDelivery(now.Add(-30*24*time.Hour), 1)
+		require.Nil(t, err)
+		require.Equal(t, 1, removed)
+		var gone int
+		require.Nil(t, d.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM device WHERE id = '%s'", oldTopic)).Scan(&gone))
+		require.Equal(t, 0, gone)
+		removed, err = store.RemoveExpiredTopicDelivery(now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Equal(t, 1, removed)
+		removed, err = store.RemoveExpiredTopicDelivery(now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Equal(t, 0, removed)
+
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 2, count)
+		var topics int
+		require.Nil(t, d.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM device_topic WHERE device_id = '%s'", oldTopic)).Scan(&topics))
+		require.Equal(t, 0, topics)
+	})
+}
+
+func TestStoreRemoveOldestTopicDelivery(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		createWithAge(t, store, d, "fid1", device.DeliveryDevice, 20*24*time.Hour, "alerts")
+		older := createWithAge(t, store, d, "fid2", device.DeliveryTopic, 10*24*time.Hour, "alerts")
+		newer := createWithAge(t, store, d, "fid3", device.DeliveryTopic, 5*24*time.Hour, "alerts")
+
+		removed, err := store.RemoveOldestTopicDelivery()
+		require.Nil(t, err)
+		require.True(t, removed)
+		existing, err := store.Lookup(older, "")
+		require.Nil(t, err)
+		require.Empty(t, existing)
+		existing, err = store.Lookup(newer, "")
+		require.Nil(t, err)
+		require.Equal(t, newer, existing)
+
+		removed, err = store.RemoveOldestTopicDelivery()
+		require.Nil(t, err)
+		require.True(t, removed)
+
+		// Devices on device delivery are never evicted
+		removed, err = store.RemoveOldestTopicDelivery()
+		require.Nil(t, err)
+		require.False(t, removed)
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 1, count)
+	})
+}
+
+// createWithAge creates a device and sets its last registration to age ago
+func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery string, age time.Duration, topics ...string) string {
+	t.Helper()
+	dev := newTestDevice(fid, topics...)
+	dev.Delivery = delivery
+	id, _, err := store.Create(dev)
+	require.Nil(t, err)
+	_, err = d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d WHERE id = '%s'", time.Now().Add(-age).Unix(), id))
+	require.Nil(t, err)
+	return id
 }

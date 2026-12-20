@@ -17,6 +17,21 @@ const (
 		LEFT JOIN "user" u ON u.id = d.user_id AND u.deleted IS NULL
 		WHERE t.topic = $1 AND d.delivery = '` + DeliveryDevice + `'
 	`
+	// Lock the picked rows (FOR UPDATE), and skip the ones a registration holds; the WHERE is checked again on lock
+	postgresSelectExpiredTopicDeliveryQuery = `
+		SELECT id FROM device
+		WHERE delivery = '` + DeliveryTopic + `' AND updated_at < $1
+		ORDER BY updated_at
+		LIMIT $2
+		FOR UPDATE SKIP LOCKED
+	`
+	postgresSelectOldestTopicDeliveryQuery = `
+		SELECT id FROM device
+		WHERE delivery = '` + DeliveryTopic + `'
+		ORDER BY updated_at
+		LIMIT 1
+		FOR UPDATE SKIP LOCKED
+	`
 	postgresInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -39,17 +54,19 @@ func NewPostgresStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:        postgresSelectDeviceIDByIDQuery,
-			selectDeviceIDByFID:       postgresSelectDeviceIDByFIDQuery,
-			selectDeviceCount:         postgresSelectDeviceCountQuery,
-			selectTargetsForTopic:     postgresSelectTargetsForTopicQuery,
-			insertDevice:              postgresInsertDeviceQuery,
-			updateDevice:              postgresUpdateDeviceQuery,
-			deleteDevice:              postgresDeleteDeviceQuery,
-			deleteDeviceWithFID:       postgresDeleteDeviceWithFIDQuery,
-			deleteOtherDevicesWithFID: postgresDeleteOtherDevicesWithFIDQuery,
-			insertDeviceTopic:         postgresInsertDeviceTopicQuery,
-			deleteDeviceTopicAll:      postgresDeleteDeviceTopicAllQuery,
+			selectDeviceIDByID:         postgresSelectDeviceIDByIDQuery,
+			selectDeviceIDByFID:        postgresSelectDeviceIDByFIDQuery,
+			selectDeviceCount:          postgresSelectDeviceCountQuery,
+			selectTargetsForTopic:      postgresSelectTargetsForTopicQuery,
+			selectExpiredTopicDelivery: postgresSelectExpiredTopicDeliveryQuery,
+			selectOldestTopicDelivery:  postgresSelectOldestTopicDeliveryQuery,
+			insertDevice:               postgresInsertDeviceQuery,
+			updateDevice:               postgresUpdateDeviceQuery,
+			deleteDevice:               postgresDeleteDeviceQuery,
+			deleteDeviceWithFID:        postgresDeleteDeviceWithFIDQuery,
+			deleteOtherDevicesWithFID:  postgresDeleteOtherDevicesWithFIDQuery,
+			insertDeviceTopic:          postgresInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:       postgresDeleteDeviceTopicAllQuery,
 		},
 	}
 }

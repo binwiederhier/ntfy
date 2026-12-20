@@ -21,6 +21,7 @@
   "signup_form_confirm_password": "Confirm password",
   "signup_form_button_submit": "Sign up",
   "signup_form_toggle_password_visibility": "Toggle password visibility",
+  "signup_form_accept_terms": "I agree to the <Link>Terms of Service</Link>",
   "signup_already_have_account": "Already have an account? Sign in!",
   "signup_disabled": "Signup is disabled",
   "signup_error_username_taken": "Username {{username}} is already taken",

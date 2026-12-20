@@ -1792,6 +1792,22 @@ ntfy tier add \
   pro
 ```
 
+## Terms of service
+If you want people to agree to terms of service before they create an account, set `terms-url` to the address
+of your terms. When it is set:
+
+* The signup page in the web app shows an "I agree to the Terms of Service" checkbox, linking to `terms-url`.
+  The "Sign up" button stays disabled until it is ticked.
+* Signups through the API must send `"accept_terms": true`, or they are rejected with HTTP 400.
+* The time of acceptance is stored with the new account.
+
+Accounts created by an admin (e.g. via `ntfy user add`) are not asked, and have no acceptance stored. Accounts that
+existed before `terms-url` was set are not asked either. When `terms-url` is unset (the default), signup works as before.
+
+``` yaml
+terms-url: "https://ntfy.example.com/docs/terms/"
+```
+
 ## Payments
 ntfy supports paid [tiers](#tiers) via [Stripe](https://stripe.com/) as a payment provider. If payments are enabled,
 users can register, login and switch plans in the web app. The web app will behave slightly differently if payments 
@@ -2658,6 +2674,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `stripe-secret-key`                        | `NTFY_STRIPE_SECRET_KEY`                        | *string*                                            | -                 | Payments: Key used for the Stripe API communication, this enables payments                                                                                                                                                              |
 | `stripe-webhook-key`                       | `NTFY_STRIPE_WEBHOOK_KEY`                       | *string*                                            | -                 | Payments: Key required to validate the authenticity of incoming webhooks from Stripe                                                                                                                                                    |
 | `billing-contact`                          | `NTFY_BILLING_CONTACT`                          | *email address* or *website*                        | -                 | Payments: Email or website displayed in Upgrade dialog as a billing contact                                                                                                                                                             |
+| `terms-url`                                | `NTFY_TERMS_URL`                                | *URL*                                               | -                 | If set, users must accept the terms of service at this URL to sign up                                                                                                                                                                   |
 | `web-push-public-key`                      | `NTFY_WEB_PUSH_PUBLIC_KEY`                      | *string*                                            | -                 | Web Push: Public Key. Run `ntfy webpush keys` to generate                                                                                                                                                                               |
 | `web-push-private-key`                     | `NTFY_WEB_PUSH_PRIVATE_KEY`                     | *string*                                            | -                 | Web Push: Private Key. Run `ntfy webpush keys` to generate                                                                                                                                                                              |
 | `web-push-file`                            | `NTFY_WEB_PUSH_FILE`                            | *string*                                            | -                 | Web Push: Database file that stores subscriptions                                                                                                                                                                                       |
@@ -2767,6 +2784,7 @@ OPTIONS:
    --proxy-trusted-hosts value, --proxy_trusted_hosts value                                                               comma-separated list of trusted IP addresses, hosts, or CIDRs to remove from forwarded header [$NTFY_PROXY_TRUSTED_HOSTS]
    --stripe-secret-key value, --stripe_secret_key value                                                                   key used for the Stripe API communication, this enables payments [$NTFY_STRIPE_SECRET_KEY]
    --stripe-webhook-key value, --stripe_webhook_key value                                                                 key required to validate the authenticity of incoming webhooks from Stripe [$NTFY_STRIPE_WEBHOOK_KEY]
+   --terms-url value, --terms_url value                                                                                   URL of the terms of service that users must accept to sign up [$NTFY_TERMS_URL]
    --billing-contact value, --billing_contact value                                                                       e-mail or website to display in upgrade dialog (only if payments are enabled) [$NTFY_BILLING_CONTACT]
    --enable-metrics, --enable_metrics                                                                                     if set, Prometheus metrics are exposed via the /metrics endpoint (default: false) [$NTFY_ENABLE_METRICS]
    --metrics-listen-http value, --metrics_listen_http value                                                               ip:port used to expose the metrics endpoint (implicitly enables metrics) [$NTFY_METRICS_LISTEN_HTTP]

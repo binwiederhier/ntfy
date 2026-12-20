@@ -51,7 +51,7 @@ func TestFirebaseService_SendsToDevices(t *testing.T) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
 		conf.AuthDefault = user.PermissionDenyAll
 		s, sender := newTestServerWithFirebaseService(t, conf)
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
 		phil, err := s.userManager.User("phil")
@@ -94,7 +94,7 @@ func TestFirebaseService_DeletedUserIsAnonymous(t *testing.T) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
 		conf.AuthDefault = user.PermissionDenyAll
 		s, sender := newTestServerWithFirebaseService(t, conf)
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "private-alerts", user.PermissionWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))

@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useState } from "react";
-import { TextField, Button, Box, Typography, InputAdornment, IconButton } from "@mui/material";
+import { TextField, Button, Box, Typography, InputAdornment, IconButton, FormControlLabel, Checkbox, Link } from "@mui/material";
 import { NavLink } from "react-router-dom";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
@@ -22,12 +22,14 @@ const Signup = () => {
   const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const termsRequired = !!config.terms_url;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const user = { username, password };
     try {
-      await accountApi.create(user.username, user.password, email);
+      await accountApi.create(user.username, user.password, email, termsRequired && acceptTerms);
       const { token, username: canonicalUsername } = await accountApi.login(user);
       console.log(`[Signup] User signup for user ${user.username} successful, logged in as ${canonicalUsername}`);
       await session.store(canonicalUsername, token);
@@ -135,11 +137,25 @@ const Signup = () => {
             },
           }}
         />
+        {termsRequired && (
+          <FormControlLabel
+            sx={{ mt: 1 }}
+            control={<Checkbox id="accept-terms" checked={acceptTerms} onChange={(ev) => setAcceptTerms(ev.target.checked)} />}
+            label={
+              <Trans
+                i18nKey="signup_form_accept_terms"
+                components={{
+                  Link: <Link href={config.terms_url} target="_blank" rel="noopener noreferrer" />,
+                }}
+              />
+            }
+          />
+        )}
         <Button
           type="submit"
           fullWidth
           variant="contained"
-          disabled={username === "" || password === "" || password !== confirm}
+          disabled={username === "" || password === "" || password !== confirm || (termsRequired && !acceptTerms)}
           sx={{ mt: 2, mb: 2 }}
         >
           {t("signup_form_button_submit")}

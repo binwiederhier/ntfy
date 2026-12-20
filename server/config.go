@@ -230,7 +230,8 @@ type Config struct {
 	StripeWebhookKey                     string
 	StripePriceCacheDuration             time.Duration
 	BillingContact                       string
-	EnableSignup                         bool // Enable creation of accounts via API and UI
+	TermsURL                             string // If set, signups must accept the terms of service at this URL
+	EnableSignup                         bool   // Enable creation of accounts via API and UI
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics
@@ -366,6 +367,7 @@ func NewConfig() *Config {
 		StripeWebhookKey:                     "",
 		StripePriceCacheDuration:             DefaultStripePriceCacheDuration,
 		BillingContact:                       "",
+		TermsURL:                             "",
 		EnableSignup:                         false,
 		EnableLogin:                          false,
 		EnableReservations:                   false,

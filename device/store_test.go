@@ -123,8 +123,8 @@ func TestStoreCreate(t *testing.T) {
 
 func TestStoreTargetsCarryUser(t *testing.T) {
 	forEachBackendWithUsers(t, func(t *testing.T, store *device.Store, _ *db.DB, manager *user.Manager) {
-		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false, false))
 		phil, err := manager.User("phil")
 		require.Nil(t, err)
 		ben, err := manager.User("ben")

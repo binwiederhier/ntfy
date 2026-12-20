@@ -18,6 +18,8 @@ var config = {
   enable_web_push: true,
   billing_contact: "",
   terms_url: "",
+  privacy_url: "",
+  legal_notice_url: "",
   web_push_public_key: "",
   disallowed_topics: ["docs", "static", "file", "app", "account", "settings", "signup", "login", "v1"],
   config_hash: "dev", // Placeholder for development; actual value is generated server-side

@@ -381,6 +381,12 @@
 #
 # terms-url:
 
+# If set, the web app links to the privacy policy and the legal notice (imprint) at these URLs, at the
+# bottom of the navigation and on the login and signup pages. Some countries (e.g. Germany) require them.
+#
+# privacy-url:
+# legal-notice-url:
+
 # Server URL of a Firebase/APNS-connected ntfy server (likely "https://ntfy.sh").
 #
 # iOS users:

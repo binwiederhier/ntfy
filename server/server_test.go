@@ -348,6 +348,25 @@ func TestServer_WebConfig_TermsURL(t *testing.T) {
 	})
 }
 
+func TestServer_WebConfig_LegalURLs(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"privacy_url":""`)
+		require.Contains(t, rr.Body.String(), `"legal_notice_url":""`)
+
+		conf := newTestConfig(t, databaseURL)
+		conf.PrivacyURL = "https://ntfy.sh/docs/privacy/"
+		conf.LegalNoticeURL = "https://ntfy.sh/docs/imprint/"
+		s2 := newTestServer(t, conf)
+		rr = request(t, s2, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"privacy_url":"https://ntfy.sh/docs/privacy/"`)
+		require.Contains(t, rr.Body.String(), `"legal_notice_url":"https://ntfy.sh/docs/imprint/"`)
+	})
+}
+
 // TestServer_MetricsEnabled ensures that the /metrics endpoint serves the registered ntfy metrics
 // once the metrics handler is set (as Serve does when enable-metrics is configured).
 func TestServer_MetricsEnabled(t *testing.T) {

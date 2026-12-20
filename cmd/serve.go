@@ -123,6 +123,8 @@ var flagsServe = append(
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "stripe-secret-key", Aliases: []string{"stripe_secret_key"}, EnvVars: []string{"NTFY_STRIPE_SECRET_KEY"}, Value: "", Usage: "key used for the Stripe API communication, this enables payments"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "stripe-webhook-key", Aliases: []string{"stripe_webhook_key"}, EnvVars: []string{"NTFY_STRIPE_WEBHOOK_KEY"}, Value: "", Usage: "key required to validate the authenticity of incoming webhooks from Stripe"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "terms-url", Aliases: []string{"terms_url"}, EnvVars: []string{"NTFY_TERMS_URL"}, Value: "", Usage: "URL of the terms of service that users must accept to sign up"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "privacy-url", Aliases: []string{"privacy_url"}, EnvVars: []string{"NTFY_PRIVACY_URL"}, Value: "", Usage: "URL of the privacy policy, linked in the web app"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "legal-notice-url", Aliases: []string{"legal_notice_url"}, EnvVars: []string{"NTFY_LEGAL_NOTICE_URL"}, Value: "", Usage: "URL of the legal notice (imprint), linked in the web app"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "billing-contact", Aliases: []string{"billing_contact"}, EnvVars: []string{"NTFY_BILLING_CONTACT"}, Value: "", Usage: "e-mail or website to display in upgrade dialog (only if payments are enabled)"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-metrics", Aliases: []string{"enable_metrics"}, EnvVars: []string{"NTFY_ENABLE_METRICS"}, Value: false, Usage: "if set, Prometheus metrics are exposed via the /metrics endpoint"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "metrics-listen-http", Aliases: []string{"metrics_listen_http"}, EnvVars: []string{"NTFY_METRICS_LISTEN_HTTP"}, Usage: "ip:port used to expose the metrics endpoint (implicitly enables metrics)"}),
@@ -257,6 +259,8 @@ func execServe(c *cli.Context) error {
 	stripeWebhookKey := c.String("stripe-webhook-key")
 	billingContact := c.String("billing-contact")
 	termsURL := c.String("terms-url")
+	privacyURL := c.String("privacy-url")
+	legalNoticeURL := c.String("legal-notice-url")
 	metricsListenHTTP := c.String("metrics-listen-http")
 	enableMetrics := c.Bool("enable-metrics") || metricsListenHTTP != ""
 	profileListenHTTP := c.String("profile-listen-http")
@@ -428,6 +432,10 @@ func execServe(c *cli.Context) error {
 		return errors.New("cannot set enable-signup, enable-login, require-login, enable-reserve-topics, or stripe-secret-key if auth-file or database-url is not set")
 	} else if termsURL != "" && !strings.HasPrefix(termsURL, "http://") && !strings.HasPrefix(termsURL, "https://") {
 		return errors.New("if set, terms-url must start with http:// or https://")
+	} else if privacyURL != "" && !strings.HasPrefix(privacyURL, "http://") && !strings.HasPrefix(privacyURL, "https://") {
+		return errors.New("if set, privacy-url must start with http:// or https://")
+	} else if legalNoticeURL != "" && !strings.HasPrefix(legalNoticeURL, "http://") && !strings.HasPrefix(legalNoticeURL, "https://") {
+		return errors.New("if set, legal-notice-url must start with http:// or https://")
 	} else if enableSignup && !enableLogin {
 		return errors.New("cannot set enable-signup without also setting enable-login")
 	} else if requireLogin && !enableLogin {
@@ -623,6 +631,8 @@ func execServe(c *cli.Context) error {
 	conf.StripeWebhookKey = stripeWebhookKey
 	conf.BillingContact = billingContact
 	conf.TermsURL = termsURL
+	conf.PrivacyURL = privacyURL
+	conf.LegalNoticeURL = legalNoticeURL
 	conf.EnableSignup = enableSignup
 	conf.EnableLogin = enableLogin
 	conf.RequireLogin = requireLogin

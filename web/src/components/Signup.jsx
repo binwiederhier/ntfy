@@ -8,6 +8,7 @@ import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import accountApi from "../app/AccountApi";
 import AvatarBox from "./AvatarBox";
+import LegalLinks from "./LegalLinks";
 import session from "../app/Session";
 import routes from "./routes";
 import { AccountActionLimitReachedError, UserExistsError } from "../app/errors";
@@ -181,6 +182,7 @@ const Signup = () => {
           </NavLink>
         </Typography>
       )}
+      <LegalLinks sx={{ justifyContent: "center", mt: 2 }} />
     </AvatarBox>
   );
 };

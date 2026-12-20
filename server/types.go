@@ -434,6 +434,8 @@ type apiConfigResponse struct {
 	EnableWebPush       bool     `json:"enable_web_push"`
 	BillingContact      string   `json:"billing_contact"`
 	TermsURL            string   `json:"terms_url"`
+	PrivacyURL          string   `json:"privacy_url"`
+	LegalNoticeURL      string   `json:"legal_notice_url"`
 	WebPushPublicKey    string   `json:"web_push_public_key"`
 	DisallowedTopics    []string `json:"disallowed_topics"`
 	ConfigHash          string   `json:"config_hash"`

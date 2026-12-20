@@ -51,8 +51,6 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Oh Dear](https://ohdear.app/docs/notifications/ntfy) - Website monitoring: uptime, certificates, broken links, cron jobs and DNS
 - [FastHook](https://www.fasthook.io/apps/ntfy/integrations) - Workflow automation for publishing ntfy notifications and triggering workflows from incoming ntfy messages
 - [RealUptime](https://realuptime.io/kb/send-alerts-to-ntfy) - Uptime and server monitoring with status pages; sends monitor down and recovery alerts, and error alerts, to an ntfy topic
-- [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Free, open-source Mac command center for indie makers running Apple apps and websites, with App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
-- [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana dashboard with price and RSI alerts, optional rule confirmations and per-token ntfy topics
 
 ## Integration via HTTP/SMTP/etc.
 
@@ -225,10 +223,12 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Nightshift Lite](https://github.com/UtkuBuba/nightshift-lite) - Cosmos and EVM node monitor with ntfy alerts, built for recurring problems on the author’s own nodes
 - [Nodecode](https://nodecode.ai/agent) - Open-source coding agent with an [ntfy-approval cell](https://nodecode.ai/cells/ntfy-approval) that pauses risky shell commands and pushes Approve once / Approve for session / Deny action buttons via ntfy with reply-topic polling and fail-closed timeouts (Common Lisp, MIT)
 - [Herald](https://github.com/iwinties/herald) - Shows ntfy messages as cards over whatever is playing on Android TV and Google TV, with icons from tags and optional speech for priority 5 (Java)
-- [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM, with an initial admin account, private HTTPS and a persistent message cache
+- [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM
 - [NodeRings](https://noderings.com/product/compute-instance/ntfy) - One-click ntfy server on a VPS from a choice of providers
-- [PlayNHost](https://playnhost.com/apps/ntfy/) - Managed ntfy server installed for you on its own server, with HTTPS, nightly backups, an admin account made at install and no reading or publishing without signing in
-- [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev, with an admin user made at start and anonymous access denied
+- [PlayNHost](https://playnhost.com/apps/ntfy/) - Managed ntfy server with HTTPS, nightly backups and access control
+- [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev
+- [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Mac menu bar app that sends App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
+- [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana token price and RSI alerts, with an ntfy topic per token
 
 ## Blog + forum posts
 

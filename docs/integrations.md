@@ -227,6 +227,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM, with an initial admin account, private HTTPS and a persistent message cache
 - [NodeRings](https://noderings.com/product/compute-instance/ntfy) - One-click ntfy server on a VPS from a choice of providers
 - [PlayNHost](https://playnhost.com/apps/ntfy/) - Managed ntfy server installed for you on its own server, with HTTPS, nightly backups, an admin account made at install and no reading or publishing without signing in
+- [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev, with an admin user made at start and anonymous access denied
 
 ## Blog + forum posts
 

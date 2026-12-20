@@ -51,7 +51,7 @@ func newEmailTestServer(t *testing.T, databaseURL string) (*Server, *captureMail
 	s := newTestServer(t, conf)
 	mailer := newCaptureMailer()
 	s.mailer = mailer
-	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 	auth := map[string]string{"Authorization": util.BasicAuth("ben", "ben")}
 	return s, mailer, auth
 }
@@ -195,7 +195,7 @@ func TestAccount_Email_SetPrimaryCollision(t *testing.T) {
 		require.Equal(t, "shared@example.com", primaryAddr(getAccount(t, s, auth)))
 
 		// alice verifies the same address -> allowed as secondary, but it is not her primary
-		require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false, false))
 		aliceAuth := map[string]string{"Authorization": util.BasicAuth("alice", "alice")}
 		require.Equal(t, 200, request(t, s, "PUT", "/v1/account/email", `{"email":"shared@example.com","password":"alice"}`, aliceAuth).Code)
 		aliceToken := tokenFromLink(t, mailer.verifyLinks["shared@example.com"], "https://ntfy.example.com/account/email/verify/")
@@ -285,7 +285,7 @@ func TestAccount_PasswordReset_EmailLookalikeUsernameDoesNotShadow(t *testing.T)
 
 		// Account B (the squatter): a different account whose USERNAME looks like A's email, with
 		// its own, different verified primary email
-		require.Nil(t, s.userManager.AddUser("phil@example.com", "squatterpass", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil@example.com", "squatterpass", user.RoleUser, false, false))
 		squatter, err := s.userManager.User("phil@example.com")
 		require.Nil(t, err)
 		require.Nil(t, s.userManager.AddEmail(squatter.ID, "squatter@example.com"))

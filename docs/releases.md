@@ -2471,18 +2471,45 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy server v2.38.5 (UNRELEASED)
+### ntfy server v2.39.0 (UNRELEASED)
 
 **Security:**
 
 * Require the current password to add, remove, or set the primary account e-mail address, so an access token alone can no longer swap the recovery address and take over an account via password reset ([GHSA-p5hf-29w6-882v](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-p5hf-29w6-882v), thanks to [@Yanchon918s](https://github.com/Yanchon918s) for reporting)
 * Fix a server crash caused by comparing a self-referencing value with `eq` or `ne` in a message template ([GHSA-c2h8-3v6x-r22r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c2h8-3v6x-r22r), thanks to Dickson Wu of SEAL & CertiK for reporting)
 
-### ntfy iOS app v1.8.0 (UNRELEASED)
+**Features:**
+
+* [Clustering](config.md#clustering) is no longer experimental: the cluster options lost their `experimental-` prefix, e.g. `cluster-listen` instead of `experimental-cluster-listen` (and `NTFY_CLUSTER_LISTEN`); the old names are [deprecated](deprecations.md) but still work ([#2170](https://github.com/binwiederhier/ntfy/pull/2170))
+* Web app: show the message's icon (`X-Icon`) in browser notifications instead of the ntfy logo ([#1436](https://github.com/binwiederhier/ntfy/issues/1436), [#2311](https://github.com/binwiederhier/ntfy/pull/2311), thanks to [@lingo](https://github.com/lingo) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
+* Add `terms-url` option: when set, signing up requires accepting the terms of service at that URL, and the time of acceptance is stored with the new account. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2338](https://github.com/binwiederhier/ntfy/pull/2338), thanks to [@costowell](https://github.com/costowell))
+* If `terms-url` is set and payments are enabled, Stripe Checkout also requires accepting the terms of service. The terms URL must be set in the Stripe dashboard, too ([#2339](https://github.com/binwiederhier/ntfy/pull/2339), thanks to [@costowell](https://github.com/costowell))
+* Add `privacy-url` and `legal-notice-url` options, and show links to the terms of service, privacy policy and legal notice in the web app ([#1606](https://github.com/binwiederhier/ntfy/issues/1606), [#1735](https://github.com/binwiederhier/ntfy/issues/1735), [#2069](https://github.com/binwiederhier/ntfy/pull/2069), thanks to [@michaelschefczyk](https://github.com/michaelschefczyk) and [@reapply4648](https://github.com/reapply4648) for reporting, and [@Deathspeaks](https://github.com/Deathspeaks) for the first implementation)
+
+**Bug fixes + maintenance:**
+
+* Web app: fix topics not loading and new messages not showing up in Firefox 163 and newer, by ignoring the `Priority: i` HTTP header (RFC 9218) it now sends ([#2282](https://github.com/binwiederhier/ntfy/issues/2282), [#2287](https://github.com/binwiederhier/ntfy/pull/2287), thanks to [@fooness](https://github.com/fooness) for reporting, and [@B14CK313](https://github.com/B14CK313) for the contribution)
+* Accept `Yes`, `TRUE` and other spellings with capital letters in the `X-Email` and `X-Call` headers, like all other boolean parameters ([#2293](https://github.com/binwiederhier/ntfy/pull/2293), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Web app: strip the trailing slash from the service URL when adding a user in the settings, so the user's credentials are actually used for subscriptions on that server ([#2301](https://github.com/binwiederhier/ntfy/pull/2301), thanks to [@Dominion5254](https://github.com/Dominion5254) for the contribution)
+* Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
+* Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
+
+### ntfy iOS app v1.9.0 (UNRELEASED)
+
+This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
+which break through silent mode and Focus. Critical alerts can be turned on for all subscriptions in the settings,
+or per subscription from the topic's menu.
 
 **Features:**
 
-* Deliver priority 5 (max/urgent) notifications as critical alerts that bypass silent mode and Do Not Disturb ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Add display names for subscriptions, shown in the subscription list and as the topic title, and set via "Rename" in the topic's menu ([ntfy-ios#63](https://github.com/binwiederhier/ntfy-ios/pull/63), [ntfy-ios#50](https://github.com/binwiederhier/ntfy-ios/pull/50), [#1314](https://github.com/binwiederhier/ntfy/issues/1314), thanks to [@patricksthannon](https://github.com/patricksthannon) for reporting, and [@williamwmy](https://github.com/williamwmy) and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Deliver max priority (priority 5) notifications as critical alerts that bypass silent mode and Focus, opt-in via the new "Critical alerts for max priority" setting ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), [ntfy-ios#46](https://github.com/binwiederhier/ntfy-ios/pull/46), [#1235](https://github.com/binwiederhier/ntfy/issues/1235), thanks to [@miklos-szel](https://github.com/miklos-szel) for reporting, and [@am7590](https://github.com/am7590) for the contribution)
+* Override the critical alerts setting per subscription (use global, on or off) from the topic's menu ([ntfy-ios#66](https://github.com/binwiederhier/ntfy-ios/pull/66), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Ask for critical alert permission at first launch, together with the notification permission ([ntfy-ios#70](https://github.com/binwiederhier/ntfy-ios/pull/70), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 * Apply the attachment auto-download size setting to all attachment types, not just images ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 
 **Bug fixes + maintenance:**
@@ -2490,9 +2517,18 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Restore the native swipe-to-go-back gesture in the topic detail view ([ntfy-ios#45](https://github.com/binwiederhier/ntfy-ios/pull/45), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Fix saved attachments being left "in use" so they couldn't be deleted in the Files app ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Improve poll request subscription matching for protected topics so notifications resolve to the real message content, with better logging ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
 ### ntfy Android v1.26.0 (UNRELEASED)
 
 **Bug fixes + maintenance:**
 
 * Fix copying multiple selected messages including their timestamps ([#1926](https://github.com/binwiederhier/ntfy/issues/1926), thanks to [@podtor](https://github.com/podtor) for reporting)
+* Fix "Alert only once" being ignored for a topic when "Keep alerting for highest priority" is on globally ([ntfy-android#212](https://github.com/binwiederhier/ntfy-android/pull/212), thanks to [@day1118](https://github.com/day1118) for the contribution)
+* Fix insistent alert continuing to ring after the notification was cleared by an action or deleted ([ntfy-android#189](https://github.com/binwiederhier/ntfy-android/issues/189), [ntfy-android#198](https://github.com/binwiederhier/ntfy-android/pull/198), thanks to [@roypadina](https://github.com/roypadina) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)
+* Fix image preview turning blank after closing the image viewer with the back button ([#1976](https://github.com/binwiederhier/ntfy/issues/1976), [ntfy-android#207](https://github.com/binwiederhier/ntfy-android/pull/207), thanks to [@chr-col](https://github.com/chr-col) for reporting, and [@bldrdash](https://github.com/bldrdash) for the contribution)
+* Fix mixed light/dark UI when the app is opened from a notification with dark mode set in the app ([ntfy-android#206](https://github.com/binwiederhier/ntfy-android/pull/206), thanks to [@heunghingwan](https://github.com/heunghingwan) for the contribution)
+* Ask for the local network permission on Android 17 when using a self-hosted server ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))
+* Update build tools and dependencies: compile and target SDK 37 (Android 17), Gradle 9.9.4, Android Gradle Plugin 9.5.3, Kotlin 2.4.21, and newer AndroidX, Material, OkHttp, Gson, Glide and Firebase Messaging libraries ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))

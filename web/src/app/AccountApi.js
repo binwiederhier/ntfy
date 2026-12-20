@@ -73,12 +73,13 @@ class AccountApi {
     });
   }
 
-  async create(username, password, email) {
+  async create(username, password, email, acceptTerms) {
     const url = accountUrl(config.base_url);
     const body = JSON.stringify({
       username,
       password,
       email: email || "",
+      accept_terms: !!acceptTerms,
     });
     console.log(`[AccountApi] Creating user account ${url}`);
     await fetchOrThrow(url, {

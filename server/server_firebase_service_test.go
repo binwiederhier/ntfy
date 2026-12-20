@@ -1,0 +1,159 @@
+//go:build !nofirebase
+
+package server
+
+import (
+	"sort"
+	"sync"
+	"testing"
+	"time"
+
+	"firebase.google.com/go/v4/messaging"
+	"github.com/stretchr/testify/require"
+	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/firebase"
+	"heckel.io/ntfy/v2/user"
+	"heckel.io/ntfy/v2/util"
+)
+
+// testFirebaseDeviceSender records the device sends; the firebase package tests the results
+type testFirebaseDeviceSender struct {
+	messages []*messaging.Message
+	mu       sync.Mutex
+}
+
+func (s *testFirebaseDeviceSender) Send(m *messaging.Message) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.messages = append(s.messages, m)
+	return firebase.ResultOK, nil
+}
+
+func (s *testFirebaseDeviceSender) FIDs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fids := make([]string, 0, len(s.messages))
+	for _, m := range s.messages {
+		fids = append(fids, m.Fid)
+	}
+	sort.Strings(fids)
+	return fids
+}
+
+func (s *testFirebaseDeviceSender) Messages() []*messaging.Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append(make([]*messaging.Message, 0), s.messages...)
+}
+
+func TestFirebaseService_SendsToDevices(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.AuthDefault = user.PermissionDenyAll
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
+		phil, err := s.userManager.User("phil")
+		require.Nil(t, err)
+
+		registerTestDevice(t, s, "ios-anon", "", device.DeliveryDevice, "public", "private-alerts")
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "private-alerts")
+		registerTestDevice(t, s, "ios-topic", "", device.DeliveryTopic, "public") // Still on FCM topics
+
+		// Public topic: only devices that left their FCM topics get device sends
+		rr := request(t, s, "PUT", "/public", "hi everyone", nil)
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) == 1
+		})
+		time.Sleep(100 * time.Millisecond)
+		require.Equal(t, []string{"ios-anon"}, sender.FIDs())
+
+		// Protected topic: only the device of a user who can read it, with the full content
+		rr = request(t, s, "PUT", "/private-alerts", "door opened", map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) == 2
+		})
+		require.Equal(t, []string{"ios-anon", "ios-phil"}, sender.FIDs())
+		var ios *messaging.Message
+		for _, m := range sender.Messages() {
+			if m.Fid == "ios-phil" {
+				ios = m
+			}
+		}
+		require.Equal(t, "door opened", ios.APNS.Payload.Aps.Alert.Body)
+	})
+}
+
+func TestFirebaseService_DeletedUserIsAnonymous(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.AuthDefault = user.PermissionDenyAll
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AllowAccess("phil", "private-alerts", user.PermissionReadWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "private-alerts", user.PermissionWrite))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
+		phil, err := s.userManager.User("phil")
+		require.Nil(t, err)
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "private-alerts", "public")
+		require.Nil(t, s.userManager.MarkUserRemoved(phil)) // Deleted, but the row stays for a while
+
+		rr := request(t, s, "PUT", "/private-alerts", "door opened", nil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "PUT", "/public", "hi everyone", nil)
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) >= 1
+		})
+		time.Sleep(200 * time.Millisecond)
+		messages := sender.Messages()
+		require.Len(t, messages, 1) // Only what everyone can read
+		require.Equal(t, "hi everyone", messages[0].APNS.Payload.Aps.Alert.Body)
+	})
+}
+
+func TestFirebaseService_NoFirebaseNoDeviceSend(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, sender := newTestServerWithFirebaseService(t, newTestConfigWithAuthFile(t, databaseURL))
+		registerTestDevice(t, s, "ios1", "", device.DeliveryDevice, "mytopic")
+		rr := request(t, s, "PUT", "/mytopic", "not to firebase", map[string]string{
+			"Firebase": "no",
+		})
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "PUT", "/mytopic", "to firebase", nil)
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.Messages()) == 1
+		})
+		time.Sleep(100 * time.Millisecond)
+		messages := sender.Messages()
+		require.Len(t, messages, 1)
+		require.Equal(t, "to firebase", messages[0].APNS.Payload.Aps.Alert.Body)
+	})
+}
+
+// newTestServerWithFirebaseService returns a server with a device registry and device delivery, sending to a fake
+func newTestServerWithFirebaseService(t *testing.T, conf *Config) (*Server, *testFirebaseDeviceSender) {
+	s := newTestServerWithDevices(t, conf)
+	sender := &testFirebaseDeviceSender{}
+	s.firebase = firebase.NewService(sender, s.devices, s.userManager, conf.BaseURL)
+	t.Cleanup(s.firebase.Close)
+	return s, sender
+}
+
+func registerTestDevice(t *testing.T, s *Server, fid, userID, delivery string, topics ...string) {
+	_, _, err := s.devices.Create(&device.Device{
+		FID:               fid,
+		Platform:          device.PlatformIOS,
+		UserID:            userID,
+		RequestedDelivery: delivery,
+		Delivery:          delivery,
+		Topics:            topics,
+	})
+	require.Nil(t, err)
+}

@@ -39,7 +39,7 @@ If you discover a security vulnerability, please report it responsibly via [secu
 
 ## Abuse reports
 
-To report spam, phishing, or other abuse of ntfy.sh, please email [abuse@mail.ntfy.sh](mailto:abuse@mail.ntfy.sh).
+To report spam, phishing, or other abuse of ntfy.sh, please email [report-abuse@mail.ntfy.sh](mailto:report-abuse@mail.ntfy.sh).
 Please include the topic name and any relevant message details so we can investigate.
 
 ## Other inquiries

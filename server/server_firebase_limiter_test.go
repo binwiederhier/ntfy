@@ -173,7 +173,7 @@ func TestServer_FirebaseLimit_PayingUserIsNotLimited(t *testing.T) {
 			Code:         "pro",
 			MessageLimit: 1000,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 
 		// More than both bursts, all on one topic

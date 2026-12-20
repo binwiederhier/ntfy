@@ -49,7 +49,7 @@ func newCheckoutEmailTestServer(t *testing.T, databaseURL string) (*Server, *cap
 	require.Nil(t, s.userManager.AddTier(&user.Tier{
 		ID: "ti_123", Code: "starter", StripeMonthlyPriceID: "price_1234", MessageLimit: 100, MessageExpiryDuration: time.Hour,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	return s, mailer, u
@@ -101,7 +101,7 @@ func TestPayments_Checkout_SkipsBillingEmailWhenPrimaryElsewhere(t *testing.T) {
 		s.stripe = stripeCheckoutMock(u, "billing@example.com")
 
 		// The billing email is already the recovery email on another account -> skip
-		require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false, false))
 		alice, err := s.userManager.User("alice")
 		require.Nil(t, err)
 		require.Nil(t, s.userManager.AddEmail(alice.ID, "billing@example.com"))

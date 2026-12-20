@@ -48,6 +48,9 @@ func TestConfig_HashChangesWithWebAppConfig(t *testing.T) {
 		"calls":               func(c *server.Config) { c.TwilioAccount = "AC123" },
 		"emails":              func(c *server.Config) { c.SMTPSenderFrom = "ntfy@example.com" },
 		"billing contact":     func(c *server.Config) { c.BillingContact = "billing@example.com" },
+		"terms url":           func(c *server.Config) { c.TermsURL = "https://ntfy.sh/docs/terms/" },
+		"privacy url":         func(c *server.Config) { c.PrivacyURL = "https://ntfy.sh/docs/privacy/" },
+		"legal notice url":    func(c *server.Config) { c.LegalNoticeURL = "https://ntfy.sh/docs/imprint/" },
 		"web push public key": func(c *server.Config) { c.WebPushPublicKey = "public-key" },
 		"disallowed topics":   func(c *server.Config) { c.DisallowedTopics = []string{"admin"} },
 	}

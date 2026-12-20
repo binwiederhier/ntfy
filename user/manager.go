@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -183,26 +182,35 @@ func (a *Manager) AuthenticateToken(token string) (*User, error) {
 }
 
 // AddUser adds a user with the given username, password and role
-func (a *Manager) AddUser(username, password string, role Role, hashed bool) error {
+func (a *Manager) AddUser(username, password string, role Role, hashed, termsAccepted bool) error {
 	hash, err := a.maybeHashPassword(password, hashed)
 	if err != nil {
 		return err
 	}
+	var accepted time.Time
+	if termsAccepted {
+		accepted = time.Now()
+	}
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
-		return a.addUserTx(tx, username, hash, role, false)
+		return a.addUserTx(tx, username, hash, role, false, accepted)
 	})
 }
 
-// addUserTx adds a user with the given username, password hash and role to the database
-func (a *Manager) addUserTx(tx *sql.Tx, username, hash string, role Role, provisioned bool) error {
+// addUserTx adds a user with the given username, password hash and role to the database. A zero
+// termsAccepted stores no acceptance.
+func (a *Manager) addUserTx(tx *sql.Tx, username, hash string, role Role, provisioned bool, termsAccepted time.Time) error {
 	if !AllowedUsername(username) || !AllowedRole(role) {
 		return ErrInvalidArgument
 	}
 	userID := util.RandomStringPrefix(userIDPrefix, userIDLength)
 	syncTopic := util.RandomStringPrefix(syncTopicPrefix, syncTopicLength)
 	now := time.Now().Unix()
-	if _, err := tx.Exec(a.queries.insertUser, userID, username, hash, string(role), syncTopic, provisioned, now); err != nil {
-		if isUniqueConstraintError(err) {
+	var accepted sql.NullInt64
+	if !termsAccepted.IsZero() {
+		accepted = sql.NullInt64{Int64: termsAccepted.Unix(), Valid: true}
+	}
+	if _, err := tx.Exec(a.queries.insertUser, userID, username, hash, string(role), syncTopic, provisioned, accepted, now); err != nil {
+		if db.IsUniqueConstraintError(err) {
 			return ErrUserExists
 		}
 		return err
@@ -587,8 +595,8 @@ func (a *Manager) scanUser(rows *sql.Rows) (*User, error) {
 	var id, username, hash, role, prefs, syncTopic string
 	var provisioned bool
 	var stripeCustomerID, stripeSubscriptionID, stripeSubscriptionStatus, stripeSubscriptionInterval, stripeMonthlyPriceID, stripeYearlyPriceID, tierID, tierCode, tierName sql.NullString
-	var messagesLimit, messagesExpiryDuration, emailsLimit, callsLimit, reservationsLimit, attachmentFileSizeLimit, attachmentTotalSizeLimit, attachmentExpiryDuration, attachmentBandwidthLimit, stripeSubscriptionPaidUntil, stripeSubscriptionCancelAt, deleted sql.NullInt64
-	if err := rows.Scan(&id, &username, &hash, &role, &prefs, &syncTopic, &provisioned, &stripeCustomerID, &stripeSubscriptionID, &stripeSubscriptionStatus, &stripeSubscriptionInterval, &stripeSubscriptionPaidUntil, &stripeSubscriptionCancelAt, &deleted, &tierID, &tierCode, &tierName, &messagesLimit, &messagesExpiryDuration, &emailsLimit, &callsLimit, &reservationsLimit, &attachmentFileSizeLimit, &attachmentTotalSizeLimit, &attachmentExpiryDuration, &attachmentBandwidthLimit, &stripeMonthlyPriceID, &stripeYearlyPriceID); err != nil {
+	var messagesLimit, messagesExpiryDuration, emailsLimit, callsLimit, reservationsLimit, attachmentFileSizeLimit, attachmentTotalSizeLimit, attachmentExpiryDuration, attachmentBandwidthLimit, stripeSubscriptionPaidUntil, stripeSubscriptionCancelAt, deleted, termsAccepted sql.NullInt64
+	if err := rows.Scan(&id, &username, &hash, &role, &prefs, &syncTopic, &provisioned, &termsAccepted, &stripeCustomerID, &stripeSubscriptionID, &stripeSubscriptionStatus, &stripeSubscriptionInterval, &stripeSubscriptionPaidUntil, &stripeSubscriptionCancelAt, &deleted, &tierID, &tierCode, &tierName, &messagesLimit, &messagesExpiryDuration, &emailsLimit, &callsLimit, &reservationsLimit, &attachmentFileSizeLimit, &attachmentTotalSizeLimit, &attachmentExpiryDuration, &attachmentBandwidthLimit, &stripeMonthlyPriceID, &stripeYearlyPriceID); err != nil {
 		return nil, err
 	} else if err := rows.Err(); err != nil {
 		return nil, err
@@ -610,6 +618,9 @@ func (a *Manager) scanUser(rows *sql.Rows) (*User, error) {
 			StripeSubscriptionCancelAt:  time.Unix(stripeSubscriptionCancelAt.Int64, 0),                     // May be zero
 		},
 		Deleted: deleted.Valid,
+	}
+	if termsAccepted.Valid {
+		user.TermsAccepted = time.Unix(termsAccepted.Int64, 0)
 	}
 	if err := json.Unmarshal([]byte(prefs), user.Prefs); err != nil {
 		return nil, err
@@ -1433,7 +1444,7 @@ func (a *Manager) PhoneNumbers(userID string) ([]string, error) {
 // AddPhoneNumber adds a phone number to the user with the given user ID
 func (a *Manager) AddPhoneNumber(userID, phoneNumber string) error {
 	if _, err := a.db.Exec(a.queries.insertPhoneNumber, userID, phoneNumber); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrPhoneNumberExists
 		}
 		return err
@@ -1486,7 +1497,7 @@ func (a *Manager) Emails(userID string) (Emails, error) {
 // AddEmail adds a verified email address to the user with the given user ID
 func (a *Manager) AddEmail(userID, email string) error {
 	if _, err := a.db.Exec(a.queries.insertEmail, userID, email); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrEmailExists
 		}
 		return err
@@ -1564,7 +1575,7 @@ func (a *Manager) SetPrimaryEmail(userID, email string) error {
 		}
 		res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, email)
 		if err != nil {
-			if isUniqueConstraintError(err) {
+			if db.IsUniqueConstraintError(err) {
 				return ErrEmailPrimaryElsewhere
 			}
 			return err
@@ -1853,7 +1864,7 @@ func (a *Manager) maybeProvisionUsers(tx *sql.Tx, provisionUsernames []string, e
 			return u.Name == user.Name
 		})
 		if !exists {
-			if err := a.addUserTx(tx, user.Name, user.Hash, user.Role, true); err != nil && !errors.Is(err, ErrUserExists) {
+			if err := a.addUserTx(tx, user.Name, user.Hash, user.Role, true, time.Time{}); err != nil && !errors.Is(err, ErrUserExists) {
 				return fmt.Errorf("failed to add provisioned user %s: %v", user.Name, err)
 			}
 		} else {
@@ -1953,10 +1964,4 @@ func (a *Manager) Close() error {
 		}
 	}
 	return a.db.Close()
-}
-
-// isUniqueConstraintError checks if the error is a unique constraint violation for both SQLite and PostgreSQL
-func isUniqueConstraintError(err error) bool {
-	errStr := err.Error()
-	return strings.Contains(errStr, "UNIQUE constraint failed") || strings.Contains(errStr, "23505")
 }

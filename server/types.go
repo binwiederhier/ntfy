@@ -262,9 +262,10 @@ type apiAdminTierDeleteRequest struct {
 }
 
 type apiAccountCreateRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Email    string `json:"email"` // Optional; if set (and SMTP configured), a verification link is sent
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	Email       string `json:"email"`        // Optional; if set (and SMTP configured), a verification link is sent
+	AcceptTerms bool   `json:"accept_terms"` // Required if terms-url is set
 }
 
 type apiAccountPasswordChangeRequest struct {
@@ -434,6 +435,9 @@ type apiConfigResponse struct {
 	EnableReservations  bool     `json:"enable_reservations"`
 	EnableWebPush       bool     `json:"enable_web_push"`
 	BillingContact      string   `json:"billing_contact"`
+	TermsURL            string   `json:"terms_url"`
+	PrivacyURL          string   `json:"privacy_url"`
+	LegalNoticeURL      string   `json:"legal_notice_url"`
 	WebPushPublicKey    string   `json:"web_push_public_key"`
 	DisallowedTopics    []string `json:"disallowed_topics"`
 	ConfigHash          string   `json:"config_hash"`
@@ -499,6 +503,31 @@ type apiStripeSubscriptionUpdatedEvent struct {
 type apiStripeSubscriptionDeletedEvent struct {
 	ID       string `json:"id"`
 	Customer string `json:"customer"`
+}
+
+type apiDeviceRequest struct {
+	ID       string            `json:"id,omitempty"`
+	FID      string            `json:"fid"`
+	Platform string            `json:"platform"`
+	Version  string            `json:"version"`
+	Delivery string            `json:"delivery,omitempty"` // What the app does: "topic" (default) or "device"
+	Topics   []*apiDeviceTopic `json:"topics"`
+}
+
+type apiDeviceTopic struct {
+	Topic string `json:"topic"`
+}
+
+type apiDeviceResponse struct {
+	Success           bool                      `json:"success"`
+	ID                string                    `json:"id"`
+	RequestedDelivery string                    `json:"requested_delivery"` // What the server wants: "topic" or "device"
+	Rejected          []*apiDeviceRejectedTopic `json:"rejected"`
+}
+
+type apiDeviceRejectedTopic struct {
+	Topic string `json:"topic"`
+	Code  int    `json:"code"`
 }
 
 type apiWebPushUpdateSubscriptionRequest struct {

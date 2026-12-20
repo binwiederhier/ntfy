@@ -528,6 +528,8 @@
 #   Webhooks are essential up keep the local database in sync with the payment provider. See https://dashboard.stripe.com/webhooks.
 # - billing-contact is an email address or website displayed in the "Upgrade tier" dialog to let people reach
 #   out with billing questions. If unset, nothing will be displayed.
+# - If terms-url is set, Stripe Checkout also requires accepting the terms of service. Stripe links to the
+#   terms URL set in the Stripe dashboard (Settings, Public details), which must be set, or checkouts fail.
 #
 # stripe-secret-key:
 # stripe-webhook-key:

@@ -1800,6 +1800,10 @@ of your terms. When it is set:
   The "Sign up" button stays disabled until it is ticked.
 * Signups through the API must send `"accept_terms": true`, or they are rejected with HTTP 400.
 * The time of acceptance is stored with the new account.
+* If [payments](#payments) are enabled, Stripe Checkout also shows a required terms of service checkbox, and
+  blocks payment until it is ticked. Stripe links to the terms URL set in your Stripe dashboard (see
+  [Public details](https://dashboard.stripe.com/settings/public)), not to `terms-url`. That URL must be set,
+  or Stripe rejects the checkout.
 
 Accounts created by an admin (e.g. via `ntfy user add`) are not asked, and have no acceptance stored. Accounts that
 existed before `terms-url` was set are not asked either. When `terms-url` is unset (the default), signup works as before.
@@ -1826,6 +1830,10 @@ config options:
    Webhooks are essential to keep the local database in sync with the payment provider. See [Webhooks](https://dashboard.stripe.com/webhooks).
 * `billing-contact` is an email address or website displayed in the "Upgrade tier" dialog to let people reach
    out with billing questions. If unset, nothing will be displayed.
+
+If [`terms-url`](#terms-of-service) is set, Stripe Checkout requires accepting the terms of service, too. The terms URL
+must also be set in your Stripe dashboard (see [Public details](https://dashboard.stripe.com/settings/public)), or
+Stripe rejects the checkout.
 
 In addition to setting these two options, you also need to define a [Stripe webhook](https://dashboard.stripe.com/webhooks)
 for the `customer.subscription.updated` and `customer.subscription.deleted` event, which points 

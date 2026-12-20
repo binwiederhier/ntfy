@@ -187,6 +187,48 @@ func TestPayments_SubscriptionCreate_NotAStripeCustomer_Success(t *testing.T) {
 	})
 }
 
+func TestPayments_SubscriptionCreate_TermsConsent(t *testing.T) {
+	for name, termsURL := range map[string]string{"with terms-url": "https://ntfy.sh/docs/terms/", "without terms-url": ""} {
+		t.Run(name, func(t *testing.T) {
+			forEachBackend(t, func(t *testing.T, databaseURL string) {
+				stripeMock := &testStripeAPI{}
+				defer stripeMock.AssertExpectations(t)
+
+				c := newTestConfigWithAuthFile(t, databaseURL)
+				c.StripeSecretKey = "secret key"
+				c.StripeWebhookKey = "webhook key"
+				c.TermsURL = termsURL
+				s := newTestServer(t, c)
+				s.stripe = stripeMock
+
+				// With terms-url set, Stripe shows its required terms checkbox; otherwise, the request is unchanged
+				stripeMock.
+					On("NewCheckoutSession", mock.MatchedBy(func(params *stripe.CheckoutSessionParams) bool {
+						if termsURL == "" {
+							return params.ConsentCollection == nil
+						}
+						return params.ConsentCollection != nil &&
+							params.ConsentCollection.TermsOfService != nil &&
+							*params.ConsentCollection.TermsOfService == string(stripe.CheckoutSessionConsentCollectionTermsOfServiceRequired)
+					})).
+					Return(&stripe.CheckoutSession{URL: "https://billing.stripe.com/abc/def"}, nil)
+
+				require.Nil(t, s.userManager.AddTier(&user.Tier{
+					ID:                   "ti_123",
+					Code:                 "pro",
+					StripeMonthlyPriceID: "price_123",
+				}))
+				require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+
+				response := request(t, s, "POST", "/v1/account/billing/subscription", `{"tier": "pro", "interval": "month"}`, map[string]string{
+					"Authorization": util.BasicAuth("phil", "phil"),
+				})
+				require.Equal(t, 200, response.Code)
+			})
+		})
+	}
+}
+
 func TestPayments_SubscriptionCreate_StripeCustomer_Success(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		stripeMock := &testStripeAPI{}

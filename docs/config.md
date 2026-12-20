@@ -1812,6 +1812,17 @@ existed before `terms-url` was set are not asked either. When `terms-url` is uns
 terms-url: "https://ntfy.example.com/docs/terms/"
 ```
 
+## Privacy policy and legal notice
+In some countries (e.g. Germany), a website must always show links to its privacy policy and legal notice (imprint),
+even for a self-hosted server. To link to them in the web app, set `privacy-url` and `legal-notice-url`. The links
+are shown at the bottom of the navigation, and on the login and signup pages, next to the terms of service link if
+[`terms-url`](#terms-of-service) is set. Links that are not set are not shown.
+
+``` yaml
+privacy-url: "https://ntfy.example.com/docs/privacy/"
+legal-notice-url: "https://ntfy.example.com/docs/imprint/"
+```
+
 ## Payments
 ntfy supports paid [tiers](#tiers) via [Stripe](https://stripe.com/) as a payment provider. If payments are enabled,
 users can register, login and switch plans in the web app. The web app will behave slightly differently if payments 
@@ -2683,6 +2694,8 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `stripe-webhook-key`                       | `NTFY_STRIPE_WEBHOOK_KEY`                       | *string*                                            | -                 | Payments: Key required to validate the authenticity of incoming webhooks from Stripe                                                                                                                                                    |
 | `billing-contact`                          | `NTFY_BILLING_CONTACT`                          | *email address* or *website*                        | -                 | Payments: Email or website displayed in Upgrade dialog as a billing contact                                                                                                                                                             |
 | `terms-url`                                | `NTFY_TERMS_URL`                                | *URL*                                               | -                 | If set, users must accept the terms of service at this URL to sign up                                                                                                                                                                   |
+| `privacy-url`                              | `NTFY_PRIVACY_URL`                              | *URL*                                               | -                 | If set, the web app links to the privacy policy at this URL                                                                                                                                                                             |
+| `legal-notice-url`                         | `NTFY_LEGAL_NOTICE_URL`                         | *URL*                                               | -                 | If set, the web app links to the legal notice (imprint) at this URL                                                                                                                                                                     |
 | `web-push-public-key`                      | `NTFY_WEB_PUSH_PUBLIC_KEY`                      | *string*                                            | -                 | Web Push: Public Key. Run `ntfy webpush keys` to generate                                                                                                                                                                               |
 | `web-push-private-key`                     | `NTFY_WEB_PUSH_PRIVATE_KEY`                     | *string*                                            | -                 | Web Push: Private Key. Run `ntfy webpush keys` to generate                                                                                                                                                                              |
 | `web-push-file`                            | `NTFY_WEB_PUSH_FILE`                            | *string*                                            | -                 | Web Push: Database file that stores subscriptions                                                                                                                                                                                       |
@@ -2793,6 +2806,8 @@ OPTIONS:
    --stripe-secret-key value, --stripe_secret_key value                                                                   key used for the Stripe API communication, this enables payments [$NTFY_STRIPE_SECRET_KEY]
    --stripe-webhook-key value, --stripe_webhook_key value                                                                 key required to validate the authenticity of incoming webhooks from Stripe [$NTFY_STRIPE_WEBHOOK_KEY]
    --terms-url value, --terms_url value                                                                                   URL of the terms of service that users must accept to sign up [$NTFY_TERMS_URL]
+   --privacy-url value, --privacy_url value                                                                               URL of the privacy policy, linked in the web app [$NTFY_PRIVACY_URL]
+   --legal-notice-url value, --legal_notice_url value                                                                     URL of the legal notice (imprint), linked in the web app [$NTFY_LEGAL_NOTICE_URL]
    --billing-contact value, --billing_contact value                                                                       e-mail or website to display in upgrade dialog (only if payments are enabled) [$NTFY_BILLING_CONTACT]
    --enable-metrics, --enable_metrics                                                                                     if set, Prometheus metrics are exposed via the /metrics endpoint (default: false) [$NTFY_ENABLE_METRICS]
    --metrics-listen-http value, --metrics_listen_http value                                                               ip:port used to expose the metrics endpoint (implicitly enables metrics) [$NTFY_METRICS_LISTEN_HTTP]

@@ -56,7 +56,7 @@ test.describe("signup", () => {
     // The label names the checkbox for screen readers, and its link opens the terms in a new tab
     const terms = page.getByRole("checkbox", { name: "I agree to the Terms of Service" });
     await expect(terms).not.toBeChecked();
-    const link = page.getByRole("link", { name: "Terms of Service" });
+    const link = page.locator("label", { hasText: "I agree to the" }).getByRole("link", { name: "Terms of Service" });
     await expect(link).toHaveAttribute("href", serverConfig.terms_url);
     await expect(link).toHaveAttribute("target", "_blank");
 

@@ -375,11 +375,19 @@
 # enable-login: false
 # enable-reservations: false
 
-# If set, users must accept the terms of service at this URL to sign up. The web app shows a required
-# checkbox linking to it, and the time of acceptance is stored with the new account. Accounts created
-# by an admin are not asked.
+# Terms of service, privacy policy and legal notice (imprint)
+#
+# - terms-url: If set, users must accept the terms of service at this URL to sign up. The web app shows a
+#   required checkbox linking to it, and the time of acceptance is stored with the new account. Accounts
+#   created by an admin are not asked.
+# - privacy-url, legal-notice-url: If set, the web app links to the privacy policy and the legal notice
+#   (imprint) at these URLs. Some countries (e.g. Germany) require them.
+#
+# The web app links to all URLs that are set at the bottom of the navigation, and on the login and signup pages.
 #
 # terms-url:
+# privacy-url:
+# legal-notice-url:
 
 # Server URL of a Firebase/APNS-connected ntfy server (likely "https://ntfy.sh").
 #

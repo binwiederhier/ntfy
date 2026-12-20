@@ -7,9 +7,14 @@ import (
 
 // Queries on the device tables, which are part of the user schema (see package user)
 const (
-	sqliteSelectDeviceIDByIDQuery    = `SELECT id FROM device WHERE id = ?`
-	sqliteSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = ?`
-	sqliteSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
+	sqliteSelectDeviceByIDQuery            = `SELECT id, fid FROM device WHERE id = ?`
+	sqliteSelectDeviceByFIDQuery           = `SELECT id, fid FROM device WHERE fid = ?`
+	sqliteSelectDeviceCountQuery           = `SELECT COUNT(*) FROM device`
+	sqliteSelectDeviceCountByDeliveryQuery = `
+		SELECT platform, requested_delivery, delivery, COUNT(*)
+		FROM device
+		GROUP BY platform, requested_delivery, delivery
+	`
 	sqliteSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
 		FROM device_topic t
@@ -39,17 +44,18 @@ func NewSQLiteStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:        sqliteSelectDeviceIDByIDQuery,
-			selectDeviceIDByFID:       sqliteSelectDeviceIDByFIDQuery,
-			selectDeviceCount:         sqliteSelectDeviceCountQuery,
-			selectTargetsForTopic:     sqliteSelectTargetsForTopicQuery,
-			insertDevice:              sqliteInsertDeviceQuery,
-			updateDevice:              sqliteUpdateDeviceQuery,
-			deleteDevice:              sqliteDeleteDeviceQuery,
-			deleteDeviceWithFID:       sqliteDeleteDeviceWithFIDQuery,
-			deleteOtherDevicesWithFID: sqliteDeleteOtherDevicesWithFIDQuery,
-			insertDeviceTopic:         sqliteInsertDeviceTopicQuery,
-			deleteDeviceTopicAll:      sqliteDeleteDeviceTopicAllQuery,
+			selectDeviceByID:            sqliteSelectDeviceByIDQuery,
+			selectDeviceByFID:           sqliteSelectDeviceByFIDQuery,
+			selectDeviceCount:           sqliteSelectDeviceCountQuery,
+			selectDeviceCountByDelivery: sqliteSelectDeviceCountByDeliveryQuery,
+			selectTargetsForTopic:       sqliteSelectTargetsForTopicQuery,
+			insertDevice:                sqliteInsertDeviceQuery,
+			updateDevice:                sqliteUpdateDeviceQuery,
+			deleteDevice:                sqliteDeleteDeviceQuery,
+			deleteDeviceWithFID:         sqliteDeleteDeviceWithFIDQuery,
+			deleteOtherDevicesWithFID:   sqliteDeleteOtherDevicesWithFIDQuery,
+			insertDeviceTopic:           sqliteInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:        sqliteDeleteDeviceTopicAllQuery,
 		},
 	}
 }

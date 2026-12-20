@@ -21,7 +21,7 @@ func (s *Server) execManager() {
 		s.pruneAndNotifyWebPushSubscriptions()
 	}
 
-	// Device count, for the registry limit
+	// Device count, for the registry limit and the devices gauge
 	s.countDevices()
 
 	// Message count

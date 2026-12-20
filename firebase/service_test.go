@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"firebase.google.com/go/v4/messaging"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
@@ -64,6 +65,18 @@ func (s *testSender) FIDs() []string {
 	}
 	sort.Strings(fids)
 	return fids
+}
+
+// testUsers lets everyone read every topic but the denied one
+type testUsers struct {
+	denied string
+}
+
+func (u *testUsers) Authorize(_ *user.User, topic string, _ user.Permission) error {
+	if topic == u.denied {
+		return user.ErrUnauthorized
+	}
+	return nil
 }
 
 func (s *testSender) Messages() []*messaging.Message {
@@ -159,15 +172,23 @@ func TestService_QueueFullDrops(t *testing.T) {
 	sender := newTestSender()
 	sender.block = make(chan struct{})
 	s := newTestService(t, sender)
+	t.Cleanup(func() {
+		close(sender.block)
+	})
+	depth := testutil.ToFloat64(metrics.FirebaseDeviceQueueDepth)
+	require.True(t, s.enqueue(newTestJob("same-device", time.Now())))
+	waitFor(t, func() bool {
+		return testutil.ToFloat64(metrics.FirebaseDeviceQueueDepth) == depth // The worker took it, and is blocked
+	})
 	queued := 0
-	for i := 0; i < queueLimit/workerCount+2; i++ {
+	for i := 0; i < queueLimit/workerCount+1; i++ {
 		if s.enqueue(newTestJob("same-device", time.Now())) {
 			queued++
 		}
 	}
 	// One job is with the worker, the rest fill its queue; the same device always goes to the same worker
-	require.Equal(t, queueLimit/workerCount+1, queued)
-	close(sender.block)
+	require.Equal(t, queueLimit/workerCount, queued)
+	require.Equal(t, depth+float64(queued), testutil.ToFloat64(metrics.FirebaseDeviceQueueDepth)) // The dropped one is not counted
 }
 
 func TestService_CloseDrainsQueue(t *testing.T) {
@@ -194,6 +215,77 @@ func TestService_CloseStopsWorkersAfterDrainTimeout(t *testing.T) {
 	close(sender.block)
 	s.wg.Wait()
 	require.Len(t, sender.FIDs(), 1) // Only the send that was under way; the queued ones are not sent anymore
+}
+
+func TestService_MetricsSend(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "ios1", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
+	registerTestDevice(t, store, "android2", device.PlatformAndroid, "mytopic")
+	lookups, _ := histogramStats(t, metrics.FirebaseDeviceLookupDurationSeconds)
+	messages, devices := histogramStats(t, metrics.FirebaseDevicesPerMessage)
+	waits, _ := histogramStats(t, metrics.FirebaseDeviceQueueWaitSeconds)
+	sends, _ := histogramStats(t, metrics.FirebaseDeviceSendDurationSeconds)
+
+	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("nodevices", "hi")) // Looked up, but not a message with devices
+	waitFor(t, func() bool {
+		count, _ := histogramStats(t, metrics.FirebaseDeviceSendDurationSeconds)
+		return count == sends+3
+	})
+	lookupsAfter, _ := histogramStats(t, metrics.FirebaseDeviceLookupDurationSeconds)
+	messagesAfter, devicesAfter := histogramStats(t, metrics.FirebaseDevicesPerMessage)
+	waitsAfter, _ := histogramStats(t, metrics.FirebaseDeviceQueueWaitSeconds)
+	require.Equal(t, lookups+2, lookupsAfter)
+	require.Equal(t, messages+1, messagesAfter)
+	require.Equal(t, devices+3, devicesAfter)
+	require.Equal(t, waits+3, waitsAfter)
+}
+
+func TestService_MetricsAccessDenied(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, &testUsers{denied: "secret"}, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "ios1", device.PlatformIOS, "mytopic", "secret")
+	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic", "secret")
+	registerTestDevice(t, store, "android2", device.PlatformAndroid, "secret")
+	deniedIOS := testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformIOS))
+	deniedAndroid := testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformAndroid))
+	messages, devices := histogramStats(t, metrics.FirebaseDevicesPerMessage)
+
+	s.Send(model.NewDefaultMessage("secret", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 2
+	})
+	require.Equal(t, []string{"android1", "ios1"}, sender.FIDs())
+	require.Equal(t, deniedIOS+1, testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformIOS)))
+	require.Equal(t, deniedAndroid+2, testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformAndroid)))
+	messagesAfter, devicesAfter := histogramStats(t, metrics.FirebaseDevicesPerMessage)
+	require.Equal(t, messages+2, messagesAfter) // A message nobody may read counts, with no devices
+	require.Equal(t, devices+2, devicesAfter)
+}
+
+func TestService_MetricsQueueDepth(t *testing.T) {
+	sender := newTestSender()
+	sender.block = make(chan struct{})
+	s := newTestService(t, sender)
+	depth := testutil.ToFloat64(metrics.FirebaseDeviceQueueDepth)
+	for i := 0; i < 3; i++ {
+		s.enqueue(newTestJob("same-device", time.Now())) // One worker: the first send blocks, two wait
+	}
+	waitFor(t, func() bool {
+		return testutil.ToFloat64(metrics.FirebaseDeviceQueueDepth) == depth+2
+	})
+	close(sender.block)
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 3
+	})
+	require.Equal(t, depth, testutil.ToFloat64(metrics.FirebaseDeviceQueueDepth))
 }
 
 func TestService_WorkerIndexStable(t *testing.T) {
@@ -249,6 +341,17 @@ func registerTestDevice(t *testing.T, store *device.Store, fid, platform string,
 		Topics:            topics,
 	})
 	require.Nil(t, err)
+}
+
+// histogramStats returns the number of observations of a histogram, and their sum
+func histogramStats(t *testing.T, histogram prometheus.Histogram) (count uint64, sum float64) {
+	registry := prometheus.NewRegistry()
+	require.Nil(t, registry.Register(histogram))
+	families, err := registry.Gather()
+	require.Nil(t, err)
+	require.Len(t, families, 1)
+	h := families[0].GetMetric()[0].GetHistogram()
+	return h.GetSampleCount(), h.GetSampleSum()
 }
 
 func waitFor(t *testing.T, f func() bool) {

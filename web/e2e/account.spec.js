@@ -42,12 +42,58 @@ test.describe("signup", () => {
     await expect(page.getByText(username).first()).toBeVisible();
   });
 
+  test("sign up needs the terms accepted", async ({ page, users, serverConfig }) => {
+    test.skip(!serverConfig.terms_url, "terms-url not set");
+    const username = unique("user");
+    users.track(username);
+    await page.goto("/signup");
+    await page.getByRole("textbox", { name: "Username" }).fill(username);
+    await page.getByRole("textbox", { name: "Password", exact: true }).fill(password);
+    await page.getByRole("textbox", { name: "Confirm password" }).fill(password);
+    const signupButton = page.getByRole("button", { name: "Sign up" });
+    await expect(signupButton).toBeDisabled();
+
+    // The label names the checkbox for screen readers, and its link opens the terms in a new tab
+    const terms = page.getByRole("checkbox", { name: "I agree to the Terms of Service" });
+    await expect(terms).not.toBeChecked();
+    const link = page.getByRole("link", { name: "Terms of Service" });
+    await expect(link).toHaveAttribute("href", serverConfig.terms_url);
+    await expect(link).toHaveAttribute("target", "_blank");
+
+    // Ticked with the keyboard
+    await terms.focus();
+    await page.keyboard.press("Space");
+    await expect(terms).toBeChecked();
+    await expect(signupButton).toBeEnabled();
+    await signupButton.click();
+    await expect(page.getByRole("button", { name: "Subscribe to topic" })).toBeVisible();
+  });
+
+  test("no terms checkbox without terms-url", async ({ page }) => {
+    // Only the served config changes: the server may still require the terms, so don't submit
+    await page.route("**/config.js", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/"terms_url": "[^"]*"/, '"terms_url": ""');
+      await route.fulfill({ response, body });
+    });
+    await page.goto("/signup");
+    await page.getByRole("textbox", { name: "Username" }).fill(unique("user"));
+    await page.getByRole("textbox", { name: "Password", exact: true }).fill(password);
+    await page.getByRole("textbox", { name: "Confirm password" }).fill(password);
+    await expect(page.getByRole("button", { name: "Sign up" })).toBeEnabled();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+  });
+
   test("taken username is rejected", async ({ page, users }) => {
     const username = await users.create();
     await page.goto("/signup");
     await page.getByRole("textbox", { name: "Username" }).fill(username);
     await page.getByRole("textbox", { name: "Password", exact: true }).fill(password);
     await page.getByRole("textbox", { name: "Confirm password" }).fill(password);
+    const terms = page.getByRole("checkbox", { name: "I agree to the Terms of Service" });
+    if (await terms.count()) {
+      await terms.check();
+    }
     await page.getByRole("button", { name: "Sign up" }).click();
     await expect(page.getByText(`Username ${username} is already taken`)).toBeVisible();
   });

@@ -6,9 +6,9 @@ import (
 
 // Queries on the device tables, which are part of the user schema (see package user)
 const (
-	postgresSelectDeviceIDByIDQuery    = `SELECT id FROM device WHERE id = $1`
-	postgresSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = $1`
-	postgresSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
+	postgresSelectDeviceIDByIDQuery  = `SELECT id FROM device WHERE id = $1`
+	postgresSelectDeviceIDByFIDQuery = `SELECT id FROM device WHERE fid = $1`
+	postgresSelectDeviceCountQuery   = `SELECT COUNT(*) FROM device`
 	// The delivery is inlined, not a parameter, so that generic plans can use the partial index idx_device_delivery_device
 	postgresSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user_name, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')

@@ -1800,6 +1800,8 @@ of your terms. When it is set:
   The "Sign up" button stays disabled until it is ticked.
 * Signups through the API must send `"accept_terms": true`, or they are rejected with HTTP 400.
 * The time of acceptance is stored with the new account.
+* The `open` event of every subscription carries the URL as `terms_url` (see [JSON message format](subscribe/api.md#json-message-format)),
+  so clients can show it.
 * If [payments](#payments) are enabled, Stripe Checkout also shows a required terms of service checkbox, and
   blocks payment until it is ticked. Stripe links to the terms URL set in your Stripe dashboard (see
   [Public details](https://dashboard.stripe.com/settings/public)), not to `terms-url`. That URL must be set,

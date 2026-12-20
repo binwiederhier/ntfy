@@ -1803,7 +1803,7 @@ func (s *Server) handleSubscribeHTTP(w http.ResponseWriter, r *http.Request, v *
 	if err := s.authorizeSubscribed(v, topics); err != nil {
 		return err
 	}
-	if err := sub(v, model.NewOpenMessage(topicsStr)); err != nil { // Send out open message
+	if err := sub(v, s.newOpenMessage(topicsStr)); err != nil { // Send out open message
 		return err
 	}
 	if err := s.sendOldMessages(w, topics, since, scheduled, v, sub); err != nil {
@@ -1963,7 +1963,7 @@ func (s *Server) handleSubscribeWS(w http.ResponseWriter, r *http.Request, v *vi
 	if err := s.authorizeSubscribed(v, topics); err != nil {
 		return err
 	}
-	if err := sub(v, model.NewOpenMessage(topicsStr)); err != nil { // Send out open message
+	if err := sub(v, s.newOpenMessage(topicsStr)); err != nil { // Send out open message
 		return err
 	}
 	if err := s.sendOldMessages(w, topics, since, scheduled, v, sub); err != nil {
@@ -2499,4 +2499,12 @@ func (s *Server) updateAndWriteStats(messagesCount int64) {
 	s.messagesFlushed = total
 	s.messages = total + (s.messages - snapshot) // Publishes that arrived while flushing stay counted
 	s.mu.Unlock()
+}
+
+// newOpenMessage creates the open event sent to a new subscriber, which carries the terms of
+// service URL, so that clients can show it
+func (s *Server) newOpenMessage(topicsStr string) *model.Message {
+	m := model.NewOpenMessage(topicsStr)
+	m.TermsURL = s.config.TermsURL
+	return m
 }

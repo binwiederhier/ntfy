@@ -2479,6 +2479,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Web app: show the message's icon (`X-Icon`) in browser notifications instead of the ntfy logo ([#1436](https://github.com/binwiederhier/ntfy/issues/1436), [#2311](https://github.com/binwiederhier/ntfy/pull/2311), thanks to [@lingo](https://github.com/lingo) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
 * Add `terms-url` option: when set, signing up requires accepting the terms of service at that URL, and the time of acceptance is stored with the new account. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2338](https://github.com/binwiederhier/ntfy/pull/2338), thanks to [@costowell](https://github.com/costowell))
 * If `terms-url` is set and payments are enabled, Stripe Checkout also requires accepting the terms of service. The terms URL must be set in the Stripe dashboard, too ([#2339](https://github.com/binwiederhier/ntfy/pull/2339), thanks to [@costowell](https://github.com/costowell))
+* Send the `terms-url` in the `open` event of a subscription, as `terms_url`, so clients can show it
 
 **Bug fixes + maintenance:**
 

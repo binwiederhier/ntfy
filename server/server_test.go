@@ -6441,3 +6441,41 @@ func TestServer_SingleNodeDoesNotTrackBucketDeltas(t *testing.T) {
 	}
 	require.Empty(t, s.limiter.BucketDeltas())
 }
+
+func TestServer_SubscribeOpenEventTermsURL(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		c := newTestConfig(t, databaseURL)
+		c.TermsURL = "https://ntfy.sh/docs/terms/"
+		s := newTestServer(t, c)
+
+		subscribeRR := httptest.NewRecorder()
+		subscribeCancel := subscribe(t, s, "/mytopic/json", subscribeRR)
+		require.Equal(t, 200, request(t, s, "PUT", "/mytopic", "my message", nil).Code)
+		time.Sleep(500 * time.Millisecond) // Publishing is done asynchronously, this avoids races
+		subscribeCancel()
+
+		// Only the open event carries the terms URL, not the messages that follow it
+		messages := toMessages(t, subscribeRR.Body.String())
+		require.Equal(t, 2, len(messages))
+		require.Equal(t, model.OpenEvent, messages[0].Event)
+		require.Equal(t, "https://ntfy.sh/docs/terms/", messages[0].TermsURL)
+		require.Equal(t, model.MessageEvent, messages[1].Event)
+		require.Equal(t, "", messages[1].TermsURL)
+	})
+}
+
+func TestServer_SubscribeOpenEventNoTermsURL(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+
+		subscribeRR := httptest.NewRecorder()
+		subscribeCancel := subscribe(t, s, "/mytopic/json", subscribeRR)
+		time.Sleep(100 * time.Millisecond)
+		subscribeCancel()
+
+		// Without terms-url, the field is left out of the JSON entirely
+		require.NotContains(t, subscribeRR.Body.String(), "terms_url")
+		messages := toMessages(t, subscribeRR.Body.String())
+		require.Equal(t, model.OpenEvent, messages[0].Event)
+	})
+}

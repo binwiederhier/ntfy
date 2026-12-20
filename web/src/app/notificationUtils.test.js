@@ -7,6 +7,8 @@ import {
   notificationTag,
   toNotificationParams,
   messageWithSequenceId,
+  icon,
+  validMessageIcon,
   stripMarkdown,
 } from "./notificationUtils";
 
@@ -125,6 +127,40 @@ describe("toNotificationParams", () => {
       topic: "mytopic",
     });
     expect(options.tag).toBe("https://ntfy.sh/mytopic/99");
+  });
+
+  it.each(["https://example.com/icon.png", "http://example.com/icon.png"])("uses a valid message icon (%s)", (messageIcon) => {
+    const [, options] = toNotificationParams({
+      message: { ...baseMessage, icon: messageIcon },
+      defaultTitle: "fallback",
+      topicRoute: "/mytopic",
+      baseUrl: "https://ntfy.sh",
+      topic: "mytopic",
+    });
+    expect(options.icon).toBe(messageIcon);
+  });
+
+  it.each([undefined, "", "data:image/png;base64,AAAA", "javascript" + ":alert(1)", "/relative/icon.png", "not a url"])(
+    "falls back to the default icon for invalid message icon (%s)",
+    (messageIcon) => {
+      const [, options] = toNotificationParams({
+        message: { ...baseMessage, icon: messageIcon },
+        defaultTitle: "fallback",
+        topicRoute: "/mytopic",
+        baseUrl: "https://ntfy.sh",
+        topic: "mytopic",
+      });
+      expect(options.icon).toBe(icon);
+    },
+  );
+
+  it("validates message icons like the server (http/https only)", () => {
+    expect(validMessageIcon("https://example.com/i.png")).toBe(true);
+    expect(validMessageIcon("http://example.com/i.png")).toBe(true);
+    expect(validMessageIcon("ftp://example.com/i.png")).toBe(false);
+    expect(validMessageIcon("blob:https://example.com/123")).toBe(false);
+    expect(validMessageIcon(42)).toBe(false);
+    expect(validMessageIcon(undefined)).toBe(false);
   });
 
   it("strips markdown from the notification body only for markdown messages", () => {

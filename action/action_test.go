@@ -221,3 +221,17 @@ func TestParseActions(t *testing.T) {
 	require.EqualError(t, err, "parameter 'clear' cannot be 'x', only boolean values are allowed (true/yes/1/false/no/0)")
 
 }
+
+func TestParseActions_UppercaseActionWithPositionalURLOrValue(t *testing.T) {
+	// The action name is case-insensitive, so the third positional term must still be
+	// expanded to "url" (view, http) or "value" (copy) when the action is not lowercase
+	actions, err := Parse("VIEW, Open portal, https://door.lan; Http, Open door, https://door.lan/open; Copy, Copy code, 1234")
+	require.Nil(t, err)
+	require.Equal(t, 3, len(actions))
+	require.Equal(t, "view", actions[0].Action)
+	require.Equal(t, "https://door.lan", actions[0].URL)
+	require.Equal(t, "http", actions[1].Action)
+	require.Equal(t, "https://door.lan/open", actions[1].URL)
+	require.Equal(t, "copy", actions[2].Action)
+	require.Equal(t, "1234", actions[2].Value)
+}

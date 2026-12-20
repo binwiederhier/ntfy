@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"regexp"
 	"time"
@@ -16,18 +17,14 @@ import (
 const (
 	tagDevice = "device"
 
-	deviceTopicLimit       = 100
-	deviceRefreshInterval  = 24 * time.Hour
-	deviceFCMTokenMaxLen   = 4096
-	deviceVersionMaxLen    = 32
-	deviceMinPriorityFirst = 1
-	deviceMinPriorityLast  = 5
+	deviceTopicLimit    = 100
+	deviceVersionMaxLen = 32
 
-	// Anyone can mint valid FCM tokens (the key ships in the apps), so these hold against valid tokens.
+	// Anyone can mint valid FIDs (the key ships in the apps), so these hold against valid FIDs.
 	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
-	deviceCreationLimitBurst     = 3 // New devices per visitor; low, a household has a few devices
+	deviceCreationLimitBurst     = 6 // New devices per visitor; low, a household has a few devices
 	deviceCreationLimitReplenish = time.Hour
-	deviceChangeLimitBurst       = 5 // Registrations per existing device, e.g. subscribing to a few topics
+	deviceChangeLimitBurst       = 10 // Registrations per existing device, e.g. subscribing to a few topics
 	deviceChangeLimitReplenish   = time.Minute
 	deviceRegistryLimit          = 5_000_000 // Registered devices in total, against table growth
 	deviceLimitKeyPrefix         = "device:"
@@ -35,6 +32,7 @@ const (
 
 var (
 	deviceIDRegex      = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
+	deviceFIDRegex     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`) // Opaque, base64url today
 	deviceCreationRule = limit.Rule{
 		Kind:   limit.KindDevices,
 		Burst:  deviceCreationLimitBurst,
@@ -55,13 +53,23 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		return errHTTPBadRequestDeviceInvalid
 	} else if err := validateDeviceRequest(req); err != nil {
 		return err
-	} else if err := s.deviceRegistrationAllowed(v, req); err != nil {
+	}
+	existingID, err := s.devices.Lookup(req.ID, req.FID)
+	if err != nil {
+		return err
+	}
+	if err := s.deviceRegistrationAllowed(v, existingID); err != nil {
 		return err
 	}
 	u := v.User()
-	topics := make([]*device.Topic, 0, len(req.Topics))
+	topics := make([]string, 0, len(req.Topics))
 	rejected := make([]*apiDeviceRejectedTopic, 0)
+	seen := make(map[string]bool)
 	for _, t := range req.Topics {
+		if seen[t.Topic] {
+			continue // A topic is stored once per device; duplicates would violate the primary key
+		}
+		seen[t.Topic] = true
 		if s.userManager != nil {
 			if err := s.userManager.Authorize(u, t.Topic, user.PermissionRead); err != nil {
 				rejected = append(rejected, &apiDeviceRejectedTopic{
@@ -71,39 +79,32 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 				continue
 			}
 		}
-		minPriority := t.MinPriority
-		if minPriority == 0 {
-			minPriority = deviceMinPriorityFirst
-		}
-		topics = append(topics, &device.Topic{
-			Topic:       t.Topic,
-			MutedUntil:  t.MutedUntil,
-			MinPriority: minPriority,
-		})
+		topics = append(topics, t.Topic)
 	}
 	d := &device.Device{
-		ID:         req.ID,
-		FCMToken:   req.FCMToken,
-		Platform:   req.Platform,
-		Version:    req.Version,
-		UserID:     v.MaybeUserID(),
-		LastIP:     vis.Mask(v.IP(), v.env.limitsConfig).String(),
-		MutedUntil: req.MutedUntil,
-		FCMTopics:  !s.config.FirebaseTokenDelivery,
-		Topics:     topics,
+		ID:                req.ID,
+		FID:               req.FID,
+		Platform:          req.Platform,
+		Version:           req.Version,
+		UserID:            v.MaybeUserID(),
+		LastIP:            vis.Mask(v.IP(), v.env.limitsConfig).String(),
+		RequestedDelivery: s.config.FirebaseDefaultDelivery, // Only for a new row
+		Delivery:          req.Delivery,
+		Topics:            topics,
 	}
-	id, err := s.devices.Register(d)
+	if d.Delivery == "" {
+		d.Delivery = device.DeliveryTopic // Apps start on FCM topics
+	}
+	requestedDelivery, err := s.saveDevice(d, existingID)
 	if err != nil {
 		return err
 	}
-	d.ID = id
 	logvr(v, r).Tag(tagDevice).With(d).Debug("Registered device with %d topic(s), %d rejected", len(topics), len(rejected))
 	return s.writeJSON(w, &apiDeviceResponse{
-		Success:         true,
-		ID:              id,
-		FCMTopics:       d.FCMTopics,
-		Rejected:        rejected,
-		RefreshInterval: int64(deviceRefreshInterval.Seconds()),
+		Success:           true,
+		ID:                d.ID,
+		RequestedDelivery: requestedDelivery,
+		Rejected:          rejected,
 	})
 }
 
@@ -120,14 +121,28 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request, v *v
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-// deviceRegistrationAllowed limits new devices per visitor and in total, and changes per existing
-// device. The check and the registration are not atomic; a race lets one extra through, which is fine.
-func (s *Server) deviceRegistrationAllowed(v *visitor, req *apiDeviceRequest) error {
-	id, err := s.devices.Lookup(req.ID, req.FCMToken)
-	if err != nil {
-		return err
+// saveDevice creates or updates the row the limits were checked for (existingID, from Lookup), and sets d.ID.
+// If the row changed since the lookup (deleted, or its FID taken by another registration), it fails rather
+// than skip the limits; the app's retry looks it up again.
+func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDelivery string, err error) {
+	if existingID == "" {
+		d.ID, requestedDelivery, err = s.devices.Create(d)
+	} else {
+		d.ID = existingID
+		requestedDelivery, err = s.devices.Update(d)
 	}
-	if id == "" {
+	if errors.Is(err, device.ErrNotFound) || errors.Is(err, device.ErrExists) {
+		return "", errHTTPConflictDeviceChanged
+	} else if err != nil {
+		return "", err
+	}
+	return requestedDelivery, nil
+}
+
+// deviceRegistrationAllowed limits new devices per visitor and in total, and changes per existing
+// device (existingID, from Lookup)
+func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error {
+	if existingID == "" {
 		if s.devicesCount.Load() >= deviceRegistryLimit {
 			return errHTTPInsufficientStorageDevices
 		} else if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
@@ -135,7 +150,7 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, req *apiDeviceRequest) er
 		}
 		return nil
 	}
-	if d := s.limiter.Allow(deviceLimitKeyPrefix+id, deviceChangeRule, 1); !d.OK {
+	if d := s.limiter.Allow(deviceLimitKeyPrefix+existingID, deviceChangeRule, 1); !d.OK {
 		return errHTTPTooManyRequestsLimitDeviceChanges.WithLimitDecision(d)
 	}
 	return nil
@@ -166,19 +181,19 @@ func createDeviceStore(conf *Config, pool, userDB *db.DB) *device.Store {
 func validateDeviceRequest(req *apiDeviceRequest) error {
 	if req.ID != "" && !deviceIDRegex.MatchString(req.ID) {
 		return errHTTPBadRequestDeviceInvalid
-	} else if req.FCMToken == "" || len(req.FCMToken) > deviceFCMTokenMaxLen {
+	} else if !deviceFIDRegex.MatchString(req.FID) {
 		return errHTTPBadRequestDeviceInvalid
 	} else if req.Platform != device.PlatformAndroid && req.Platform != device.PlatformIOS {
 		return errHTTPBadRequestDeviceInvalid
-	} else if len(req.Version) > deviceVersionMaxLen || req.MutedUntil < 0 {
+	} else if len(req.Version) > deviceVersionMaxLen {
+		return errHTTPBadRequestDeviceInvalid
+	} else if req.Delivery != "" && req.Delivery != device.DeliveryTopic && req.Delivery != device.DeliveryDevice {
 		return errHTTPBadRequestDeviceInvalid
 	} else if len(req.Topics) > deviceTopicLimit {
 		return errHTTPBadRequestDeviceTooManyTopics
 	}
 	for _, t := range req.Topics {
-		if t == nil || !topicRegex.MatchString(t.Topic) || t.MutedUntil < 0 {
-			return errHTTPBadRequestDeviceInvalid
-		} else if t.MinPriority != 0 && (t.MinPriority < deviceMinPriorityFirst || t.MinPriority > deviceMinPriorityLast) {
+		if t == nil || !topicRegex.MatchString(t.Topic) {
 			return errHTTPBadRequestDeviceInvalid
 		}
 	}

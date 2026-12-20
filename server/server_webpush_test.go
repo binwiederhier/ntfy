@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/stretchr/testify/require"
@@ -735,6 +736,73 @@ func TestServer_WebPush_Send_NetworkErrorKeepsSubscription(t *testing.T) {
 	addSubscription(t, s, endpoint, "test-topic")
 	require.NotNil(t, s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte("message")))
 	requireSubscriptionCount(t, s, "test-topic", 1)
+}
+
+func TestServer_WebPush_Send_OversizedPayloadKeepsSubscription(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+
+	// A payload that does not fit into a record is a local encoding error, so it must not cost the subscription
+	receiver := newTestWebPushReceiver(t)
+	endpoint := receiver.URL("/push-receive")
+	addSubscription(t, s, endpoint, "test-topic")
+	err := s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte(strings.Repeat("x", 4000)))
+	require.ErrorIs(t, err, webpush.ErrMaxPadExceeded)
+	require.Equal(t, 0, receiver.Count("/push-receive"))
+	requireSubscriptionCount(t, s, "test-topic", 1)
+}
+
+func TestServer_WebPush_Publish_LongMessageKeepsSubscription(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
+
+		// A long message used to exceed the Web Push record size, which removed the subscription
+		receiver := newTestWebPushReceiver(t)
+		endpoint := receiver.URL("/push-receive")
+		addSubscription(t, s, endpoint, "test-topic")
+		request(t, s, "POST", "/test-topic", strings.Repeat("x", 4000), nil)
+
+		waitFor(t, func() bool {
+			return receiver.Count("/push-receive") == 1
+		})
+		requireSubscriptionCount(t, s, "test-topic", 1)
+	})
+}
+
+func TestMarshalWebPushMessagePayload_Truncates(t *testing.T) {
+	// Multi-byte characters and characters that are escaped in JSON (quotes, newlines) must not be split
+	m := model.NewDefaultMessage("test-topic", strings.Repeat("x", 3000)+strings.Repeat("ä\"\n", 300))
+	m.Title = strings.Repeat("ö", 100)
+	original, originalTitle := m.Message, m.Title
+
+	payload, err := marshalWebPushMessagePayload("https://ntfy.example.com/test-topic", m)
+	require.Nil(t, err)
+	require.LessOrEqual(t, len(payload), webPushPayloadSizeLimit)
+	require.True(t, json.Valid(payload))
+	require.Equal(t, original, m.Message) // Original message is never modified
+	require.Equal(t, originalTitle, m.Title)
+
+	var decoded webPushPayload
+	require.Nil(t, json.Unmarshal(payload, &decoded))
+	require.NotEmpty(t, decoded.Message.Message)
+	require.Less(t, len(decoded.Message.Message), len(original))
+	require.True(t, strings.HasPrefix(original, decoded.Message.Message))
+	require.True(t, utf8.ValidString(decoded.Message.Message))
+	require.Equal(t, originalTitle, decoded.Message.Title) // Title is only truncated if the body is gone
+}
+
+func TestMarshalWebPushMessagePayload_TruncatesTitleIfBodyIsGone(t *testing.T) {
+	m := model.NewDefaultMessage("test-topic", "")
+	m.Title = strings.Repeat("ö", 3000)
+
+	payload, err := marshalWebPushMessagePayload("https://ntfy.example.com/test-topic", m)
+	require.Nil(t, err)
+	require.LessOrEqual(t, len(payload), webPushPayloadSizeLimit)
+
+	var decoded webPushPayload
+	require.Nil(t, json.Unmarshal(payload, &decoded))
+	require.NotEmpty(t, decoded.Message.Title)
+	require.True(t, strings.HasPrefix(strings.Repeat("ö", 3000), decoded.Message.Title))
+	require.True(t, utf8.ValidString(decoded.Message.Title))
 }
 
 func init() {

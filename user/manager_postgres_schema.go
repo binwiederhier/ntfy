@@ -165,12 +165,12 @@ const (
 	postgresMigrate10To11UpdateQueries = postgresCreateTopicTableQuery
 )
 
-// The device tables are the registry for token-based Firebase delivery (see package device, which reads and writes them)
+// The device tables are the registry for per-device Firebase delivery (see package device, which reads and writes them)
 const (
 	postgresCreateDeviceTablesQuery = `
 		CREATE TABLE IF NOT EXISTS device (
 			id TEXT PRIMARY KEY,
-			fcm_token TEXT NOT NULL UNIQUE,
+			fid TEXT NOT NULL UNIQUE,
 			platform TEXT NOT NULL,
 			version TEXT NOT NULL,
 			user_id TEXT NOT NULL DEFAULT '',

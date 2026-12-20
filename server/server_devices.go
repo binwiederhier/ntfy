@@ -20,7 +20,7 @@ const (
 	deviceTopicLimit    = 100
 	deviceVersionMaxLen = 32
 
-	// Anyone can mint valid FCM tokens (the key ships in the apps), so these hold against valid tokens.
+	// Anyone can mint valid FIDs (the key ships in the apps), so these hold against valid FIDs.
 	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
 	deviceCreationLimitBurst     = 6 // New devices per visitor; low, a household has a few devices
 	deviceCreationLimitReplenish = time.Hour
@@ -31,9 +31,9 @@ const (
 )
 
 var (
-	deviceIDRegex       = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
-	deviceFCMTokenRegex = regexp.MustCompile(`^[A-Za-z0-9_:.-]{1,512}$`) // Real ones are ~160-250 chars; Postgres can't index ~2.7 KB
-	deviceCreationRule  = limit.Rule{
+	deviceIDRegex      = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
+	deviceFIDRegex     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`) // Opaque, base64url today
+	deviceCreationRule = limit.Rule{
 		Kind:   limit.KindDevices,
 		Burst:  deviceCreationLimitBurst,
 		Refill: deviceCreationLimitReplenish,
@@ -54,7 +54,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	} else if err := validateDeviceRequest(req); err != nil {
 		return err
 	}
-	existingID, err := s.devices.Lookup(req.ID, req.FCMToken)
+	existingID, err := s.devices.Lookup(req.ID, req.FID)
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	}
 	d := &device.Device{
 		ID:                req.ID,
-		FCMToken:          req.FCMToken,
+		FID:               req.FID,
 		Platform:          req.Platform,
 		Version:           req.Version,
 		UserID:            v.MaybeUserID(),
@@ -122,7 +122,7 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request, v *v
 }
 
 // saveDevice creates or updates the row the limits were checked for (existingID, from Lookup), and sets d.ID.
-// If the row changed since the lookup (deleted, or its token taken by another registration), it fails rather
+// If the row changed since the lookup (deleted, or its FID taken by another registration), it fails rather
 // than skip the limits; the app's retry looks it up again.
 func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDelivery string, err error) {
 	if existingID == "" {
@@ -181,13 +181,13 @@ func createDeviceStore(conf *Config, pool, userDB *db.DB) *device.Store {
 func validateDeviceRequest(req *apiDeviceRequest) error {
 	if req.ID != "" && !deviceIDRegex.MatchString(req.ID) {
 		return errHTTPBadRequestDeviceInvalid
-	} else if !deviceFCMTokenRegex.MatchString(req.FCMToken) {
+	} else if !deviceFIDRegex.MatchString(req.FID) {
 		return errHTTPBadRequestDeviceInvalid
 	} else if req.Platform != device.PlatformAndroid && req.Platform != device.PlatformIOS {
 		return errHTTPBadRequestDeviceInvalid
 	} else if len(req.Version) > deviceVersionMaxLen {
 		return errHTTPBadRequestDeviceInvalid
-	} else if req.Delivery != "" && req.Delivery != device.DeliveryTopic && req.Delivery != device.DeliveryToken {
+	} else if req.Delivery != "" && req.Delivery != device.DeliveryTopic && req.Delivery != device.DeliveryDevice {
 		return errHTTPBadRequestDeviceInvalid
 	} else if len(req.Topics) > deviceTopicLimit {
 		return errHTTPBadRequestDeviceTooManyTopics

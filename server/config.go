@@ -33,10 +33,10 @@ const (
 	DefaultFirebasePollInterval                 = 20 * time.Minute       // ~poll topic (iOS), max. 2-3 times per hour (see docs)
 	DefaultFirebaseQuotaExceededPenaltyDuration = 10 * time.Minute       // Time that over-users are locked out of Firebase if it returns "quota exceeded"
 	DefaultStripePriceCacheDuration             = 3 * time.Hour          // Time to keep Stripe prices cached in memory before a refresh is needed
-	DefaultClusterBatchLinger                   = 500 * time.Millisecond // How long fan-out messages wait to form a per-peer batch (experimental clustering)
-	DefaultClusterRole                          = cluster.RoleActive     // Active nodes take client traffic, lead and fence (experimental clustering)
-	DefaultClusterDrainDelay                    = 15 * time.Second       // On shutdown, how long a draining node withdraws (not ready, still serves everything); with the drain duration, fits systemd's default stop timeout (90s) (experimental clustering)
-	DefaultClusterDrainDuration                 = time.Minute            // On shutdown, how long a draining node takes to close its streams, read-only (experimental clustering)
+	DefaultClusterBatchLinger                   = 500 * time.Millisecond // How long fan-out messages wait to form a per-peer batch
+	DefaultClusterRole                          = cluster.RoleActive     // Active nodes take client traffic, lead and fence
+	DefaultClusterDrainDelay                    = 15 * time.Second       // On shutdown, how long a draining node withdraws (not ready, still serves everything); with the drain duration, fits systemd's default stop timeout (90s)
+	DefaultClusterDrainDuration                 = time.Minute            // On shutdown, how long a draining node takes to close its streams, read-only
 )
 
 // Platform-specific default paths (set in config_unix.go or config_windows.go)

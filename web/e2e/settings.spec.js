@@ -120,6 +120,19 @@ test.describe("manage users", () => {
     await expect(row).toHaveCount(0);
   });
 
+  test("trailing slash is stripped from the service URL", async ({ page }) => {
+    // Users are matched to subscriptions by exact URL, and those never end in a slash
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Add user" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add user" });
+    await dialog.getByRole("textbox", { name: "Service URL, e.g. https://ntfy.sh", exact: true }).fill("https://slash.example.com/");
+    await dialog.getByRole("textbox", { name: "Username, e.g. phil", exact: true }).fill("alice");
+    await dialog.getByRole("textbox", { name: "Password", exact: true }).fill("alice-password");
+    await dialog.getByRole("button", { name: "Add" }).click();
+    const row = page.getByRole("table", { name: "Users table" }).getByRole("row").filter({ hasText: "alice" });
+    await expect(row.getByRole("cell", { name: "Service URL" })).toHaveText("https://slash.example.com");
+  });
+
   test("duplicate service URL is rejected", async ({ page }) => {
     await page.goto("/settings");
     for (const attempt of [1, 2]) {

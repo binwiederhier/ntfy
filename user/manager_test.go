@@ -3827,13 +3827,13 @@ func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
 	var version int
 	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
 	require.Equal(t, latestSchemaVersion, version)
-	_, err := a.db.Exec(`INSERT INTO device (id, fcm_token, platform, version, last_ip, created_at, updated_at) VALUES ('d_1', 'token1', 'ios', '1.9.0', '1.2.3.0', 1793380800, 1793380800)`)
+	_, err := a.db.Exec(`INSERT INTO device (id, fid, platform, version, last_ip, requested_delivery, delivery, created_at, updated_at) VALUES ('d_1', 'fid1', 'ios', '1.9.0', '1.2.3.0', 'topic', 'topic', 1793380800, 1793380800)`)
 	require.Nil(t, err)
 	_, err = a.db.Exec(`INSERT INTO device_topic (device_id, topic) VALUES ('d_1', 'alerts')`)
 	require.Nil(t, err)
-	var token string
-	require.Nil(t, a.db.QueryRow(`SELECT d.fcm_token FROM device_topic t JOIN device d ON d.id = t.device_id WHERE t.topic = 'alerts'`).Scan(&token))
-	require.Equal(t, "token1", token)
+	var fid string
+	require.Nil(t, a.db.QueryRow(`SELECT d.fid FROM device_topic t JOIN device d ON d.id = t.device_id WHERE t.topic = 'alerts'`).Scan(&fid))
+	require.Equal(t, "fid1", fid)
 }
 
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it

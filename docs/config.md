@@ -1654,7 +1654,7 @@ experimental-firebase-limit: "visitor-burst=5,visitor-refill=1m,topic-burst=10,t
 ```
 
 !!! warning
-    This option is experimental and will go away in the future, once ntfy delivers to device tokens instead of FCM
+    This option is experimental and will go away in the future, once ntfy delivers to each device (by Firebase installation ID) instead of FCM
     topics (see [#2249](https://github.com/binwiederhier/ntfy/issues/2249)).
 
 ## iOS instant notifications
@@ -2672,7 +2672,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `log-level`                                | `NTFY_LOG_LEVEL`                                | *string*                                            | `info`            | Defines the default log level, can be one of trace, debug, info, warn or error                                                                                                                                                          |
 
 The format for a *duration* is: `<number>(smhd)`, e.g. 30s, 20m, 1h or 3d.   
-The format for a *size* is: `<number>(GMK)`, e.g. 1G, 200M or 4000k.
+The format for a *size* is: `<number>(EPTGMK)`, e.g. 1G, 200M or 4000k. Units are case-insensitive and binary (1K = 1024 bytes).
 
 ## Command line options
 ```
@@ -2716,7 +2716,7 @@ OPTIONS:
    --experimental-firebase-limit value, --experimental_firebase_limit value                                               limit Firebase messages per visitor and topic, e.g. 'defaults' or 'visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m' (experimental, for FCM's topic fanout limit; will be removed in a future release) [$NTFY_EXPERIMENTAL_FIREBASE_LIMIT]
    --cache-file value, --cache_file value, -C value                                                                       cache file used for message caching [$NTFY_CACHE_FILE]
    --cache-duration since, --cache_duration since, -b since                                                               buffer messages for this time to allow since requests (default: "12h") [$NTFY_CACHE_DURATION]
-   --cache-batch-size value, --cache_batch_size value                                                                     max size of messages to batch together when writing to message cache (if zero, writes are synchronous) (default: 0) [$NTFY_BATCH_SIZE]
+   --cache-batch-size value, --cache_batch_size value                                                                     max size of messages to batch together when writing to message cache (if zero, writes are synchronous) (default: 0) [$NTFY_CACHE_BATCH_SIZE, $NTFY_BATCH_SIZE]
    --cache-batch-timeout value, --cache_batch_timeout value                                                               timeout for batched async writes to the message cache (if zero, writes are synchronous) (default: "0s") [$NTFY_CACHE_BATCH_TIMEOUT]
    --cache-startup-queries value, --cache_startup_queries value                                                           queries run when the cache database is initialized [$NTFY_CACHE_STARTUP_QUERIES]
    --auth-file value, --auth_file value, -H value                                                                         auth database file used for access control [$NTFY_AUTH_FILE]

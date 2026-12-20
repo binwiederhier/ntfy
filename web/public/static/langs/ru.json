@@ -24,7 +24,7 @@
     "publish_dialog_priority_low": "Низкий приоритет",
     "publish_dialog_priority_default": "Стандартный приоритет",
     "publish_dialog_priority_high": "Высокий приоритет",
-    "publish_dialog_priority_max": "Максимальный приоритет",
+    "publish_dialog_priority_max": "Макс. приоритет",
     "publish_dialog_base_url_label": "URL-адрес сервиса",
     "publish_dialog_base_url_placeholder": "URL-адрес сервиса, например https://example.com",
     "publish_dialog_topic_label": "Название темы",

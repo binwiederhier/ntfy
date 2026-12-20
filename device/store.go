@@ -22,72 +22,127 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceIDByID       string
-	selectDeviceIDByFCMToken string
-	selectDeviceCount        string
-	selectTargetsForTopic    string
-	insertDevice             string
-	updateDevice             string
-	deleteDevice             string
-	deleteDeviceByFCMToken   string
-	insertDeviceTopic        string
-	deleteDeviceTopicAll     string
+	selectDeviceIDByID        string
+	selectDeviceIDByFID       string
+	selectDeviceCount         string
+	selectTargetsForTopic     string
+	insertDevice              string
+	updateDevice              string
+	deleteDevice              string
+	deleteDeviceWithFID       string
+	deleteOtherDevicesWithFID string
+	insertDeviceTopic         string
+	deleteDeviceTopicAll      string
 }
 
-// Register creates or updates a device and replaces its topics, returning the device's ID. The ID may
-// differ from d.ID: see Lookup for which row a registration updates.
-func (s *Store) Register(d *Device) (string, error) {
-	return db.QueryTx(s.db, func(tx *sql.Tx) (string, error) {
-		id, err := s.lookupTx(tx, d.ID, d.FCMToken)
-		if err != nil {
-			return "", err
+// Create adds a new device with its topics, ignoring d.ID, and returns its new ID and the delivery the
+// server wants for it (d.RequestedDelivery). If another row got the FID since the caller's Lookup, it
+// returns ErrExists.
+func (s *Store) Create(d *Device) (id string, requestedDelivery string, err error) {
+	id = util.RandomStringPrefix(idPrefix, idLength)
+	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
+		now := time.Now().Unix()
+		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, now, now); err != nil {
+			if db.IsUniqueConstraintError(err) {
+				return ErrExists
+			}
+			return err
+		}
+		return s.insertDeviceTopicsTx(tx, id, d.Topics)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return id, d.RequestedDelivery, nil
+}
+
+// Update updates the device d.ID (as found by Lookup) and replaces its topics. It returns the delivery the
+// server wants for it, which an update never overwrites. If the row was deleted since the caller's Lookup,
+// it returns ErrNotFound; if another registration takes the FID at the same time, ErrExists.
+func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
+	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
+		// The FID is unique: if another row holds it (the FID moved to this device ID), that row goes
+		if err := s.deleteOtherDevicesWithFIDTx(tx, d.FID, d.ID); err != nil {
+			return err
 		}
 		now := time.Now().Unix()
-		if id == "" {
-			id = util.RandomStringPrefix(idPrefix, idLength)
-			if _, err := tx.Exec(s.queries.insertDevice, id, d.FCMToken, d.Platform, d.Version, d.UserID, d.UserToken, d.LastIP, d.MutedUntil, d.FCMTopics, now, now); err != nil {
-				return "", err
-			}
-		} else {
-			// The token is unique: if another row holds it (the device's token moved), that row goes
-			if _, err := tx.Exec(s.queries.deleteDeviceByFCMToken, d.FCMToken, id); err != nil {
-				return "", err
-			}
-			if _, err := tx.Exec(s.queries.updateDevice, d.FCMToken, d.Platform, d.Version, d.UserID, d.UserToken, d.LastIP, d.MutedUntil, d.FCMTopics, now, id); err != nil {
-				return "", err
-			}
+		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
 		}
 		// Replace all topics
-		if _, err := tx.Exec(s.queries.deleteDeviceTopicAll, id); err != nil {
+		if _, err := tx.Exec(s.queries.deleteDeviceTopicAll, d.ID); err != nil {
+			return err
+		}
+		return s.insertDeviceTopicsTx(tx, d.ID, d.Topics)
+	})
+	if err != nil && (db.IsUniqueConstraintError(err) || db.IsDeadlockError(err)) {
+		return "", ErrExists // Taken between the delete and the update, or two devices swapping FIDs
+	} else if err != nil {
+		return "", err
+	}
+	return requestedDelivery, nil
+}
+
+// Lookup returns the ID of the row a registration with the given ID and FID updates, or "" if it
+// creates a new one: the row with the given ID, else the row that already has the FID (holding the
+// FID proves the device, as it does for sending)
+func (s *Store) Lookup(id, fid string) (string, error) {
+	if id != "" {
+		var existing string
+		if err := s.db.QueryRow(s.queries.selectDeviceIDByID, id).Scan(&existing); err == nil {
+			return existing, nil
+		} else if !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
-		for _, t := range d.Topics {
-			if _, err := tx.Exec(s.queries.insertDeviceTopic, id, t.Topic, t.MutedUntil, t.MinPriority); err != nil {
-				return "", err
-			}
-		}
-		return id, nil
-	})
+	}
+	if fid == "" {
+		return "", nil
+	}
+	var existing string
+	if err := s.db.QueryRow(s.queries.selectDeviceIDByFID, fid).Scan(&existing); errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	} else if err != nil {
+		return "", err
+	}
+	return existing, nil
 }
 
-// Lookup returns the ID of the row a registration with the given ID and FCM token would update,
-// or "" if it would create a new one
-func (s *Store) Lookup(id, fcmToken string) (string, error) {
-	return db.QueryTx(s.db, func(tx *sql.Tx) (string, error) {
-		return s.lookupTx(tx, id, fcmToken)
-	})
-}
-
-// Remove deletes the device with the given ID and its topics
+// Remove deletes the device with the given ID and its topics. The device row goes first, as in Update, so
+// concurrent transactions lock rows in the same order and don't deadlock on Postgres. Topic rows are deleted
+// explicitly: SQLite only enforces ON DELETE CASCADE on connections that enabled foreign keys.
 func (s *Store) Remove(id string) error {
-	_, err := s.db.Exec(s.queries.deleteDevice, id)
-	return err
+	return db.ExecTx(s.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(s.queries.deleteDevice, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(s.queries.deleteDeviceTopicAll, id)
+		return err
+	})
 }
 
-// TargetsForTopic returns the devices registered for the given topic that get token sends,
-// read from a replica
+// RemoveWithFID deletes the device with the given ID and its topics, but only if it still has the given FID:
+// a dead FID must not delete a device that registered a new one since the send. The device row goes first,
+// as in Remove.
+func (s *Store) RemoveWithFID(id, fid string) error {
+	return db.ExecTx(s.db, func(tx *sql.Tx) error {
+		var deleted string
+		if err := tx.QueryRow(s.queries.deleteDeviceWithFID, id, fid).Scan(&deleted); errors.Is(err, sql.ErrNoRows) {
+			return nil // Gone, or registered a new FID since the send
+		} else if err != nil {
+			return err
+		}
+		_, err := tx.Exec(s.queries.deleteDeviceTopicAll, deleted)
+		return err
+	})
+}
+
+// TargetsForTopic returns the devices registered for the given topic that get per-device sends, read from a
+// replica. Sends follow what the app reported (delivery), not what the server wants, so a
+// device is only sent to by FID once it said it left its FCM topics.
 func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
-	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic)
+	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic, DeliveryDevice)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +150,7 @@ func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	targets := make([]*Target, 0)
 	for rows.Next() {
 		t := &Target{}
-		if err := rows.Scan(&t.DeviceID, &t.FCMToken, &t.Platform, &t.UserID, &t.MutedUntil, &t.TopicMutedUntil, &t.MinPriority); err != nil {
+		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID, &t.UserName, &t.UserRole, &t.UserSyncTopic); err != nil {
 			return nil, err
 		}
 		targets = append(targets, t)
@@ -112,25 +167,40 @@ func (s *Store) Count() (int, error) {
 	return count, nil
 }
 
-// lookupTx finds the row a registration updates: the row with the given ID, else the row that
-// already has the token (holding the token proves the device, as it does for sending)
-func (s *Store) lookupTx(tx *sql.Tx, id, fcmToken string) (string, error) {
-	if id != "" {
-		var existing string
-		if err := tx.QueryRow(s.queries.selectDeviceIDByID, id).Scan(&existing); err == nil {
-			return existing, nil
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return "", err
+func (s *Store) insertDeviceTopicsTx(tx *sql.Tx, id string, topics []string) error {
+	for _, topic := range topics {
+		if _, err := tx.Exec(s.queries.insertDeviceTopic, id, topic); err != nil {
+			return err
 		}
 	}
-	if fcmToken == "" {
-		return "", nil
+	return nil
+}
+
+// deleteOtherDevicesWithFIDTx deletes the rows other than id that hold the FID, and their topics,
+// in the same order as Remove (see there)
+func (s *Store) deleteOtherDevicesWithFIDTx(tx *sql.Tx, fid, id string) error {
+	rows, err := tx.Query(s.queries.deleteOtherDevicesWithFID, fid, id)
+	if err != nil {
+		return err
 	}
-	var existing string
-	if err := tx.QueryRow(s.queries.selectDeviceIDByFCMToken, fcmToken).Scan(&existing); errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	} else if err != nil {
-		return "", err
+	ids := make([]string, 0)
+	for rows.Next() {
+		var deleted string
+		if err := rows.Scan(&deleted); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, deleted)
 	}
-	return existing, nil
+	if err := rows.Close(); err != nil {
+		return err
+	} else if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, deleted := range ids {
+		if _, err := tx.Exec(s.queries.deleteDeviceTopicAll, deleted); err != nil {
+			return err
+		}
+	}
+	return nil
 }

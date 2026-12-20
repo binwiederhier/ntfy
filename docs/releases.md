@@ -2480,6 +2480,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Web app: strip the trailing slash from the service URL when adding a user in the settings, so the user's credentials are actually used for subscriptions on that server ([#2301](https://github.com/binwiederhier/ntfy/pull/2301), thanks to [@Dominion5254](https://github.com/Dominion5254) for the contribution)
 * Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
 * Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
 
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 

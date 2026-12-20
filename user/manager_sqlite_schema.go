@@ -38,6 +38,7 @@ const (
 			prefs JSON NOT NULL DEFAULT '{}',
 			sync_topic TEXT NOT NULL,
 			provisioned INT NOT NULL,
+			terms_accepted INT,
 			stats_messages INT NOT NULL DEFAULT (0),
 			stats_emails INT NOT NULL DEFAULT (0),
 			stats_calls INT NOT NULL DEFAULT (0),
@@ -49,7 +50,6 @@ const (
 			stripe_subscription_cancel_at INT,
 			created INT NOT NULL,
 			deleted INT,
-			terms_accepted INT,
 		    FOREIGN KEY (tier_id) REFERENCES tier (id)
 		);
 		CREATE UNIQUE INDEX idx_user ON user (user);

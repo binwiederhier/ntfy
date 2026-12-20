@@ -22,8 +22,8 @@ type User struct {
 	Billing       *Billing
 	SyncTopic     string
 	Provisioned   bool      // Whether the user was provisioned by the config file
-	Deleted       bool      // Whether the user was soft-deleted
 	TermsAccepted time.Time // When the user accepted the terms of service at signup; zero if they never did
+	Deleted       bool      // Whether the user was soft-deleted
 }
 
 // TierID returns the ID of the User.Tier, or an empty string if the user has no tier,

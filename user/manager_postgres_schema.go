@@ -35,6 +35,7 @@ const (
 			prefs JSONB NOT NULL DEFAULT '{}',
 			sync_topic TEXT NOT NULL,
 			provisioned BOOLEAN NOT NULL,
+			terms_accepted BIGINT,
 			stats_messages BIGINT NOT NULL DEFAULT 0,
 			stats_emails BIGINT NOT NULL DEFAULT 0,
 			stats_calls BIGINT NOT NULL DEFAULT 0,
@@ -45,8 +46,7 @@ const (
 			stripe_subscription_paid_until BIGINT,
 			stripe_subscription_cancel_at BIGINT,
 			created BIGINT NOT NULL,
-			deleted BIGINT,
-			terms_accepted BIGINT
+			deleted BIGINT
 		);
 		CREATE TABLE IF NOT EXISTS user_access (
 			user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,

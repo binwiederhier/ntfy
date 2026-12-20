@@ -2485,6 +2485,9 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
 * Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
 * Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
+* Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
 
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 

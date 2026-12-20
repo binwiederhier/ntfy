@@ -52,6 +52,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [FastHook](https://www.fasthook.io/apps/ntfy/integrations) - Workflow automation for publishing ntfy notifications and triggering workflows from incoming ntfy messages
 - [RealUptime](https://realuptime.io/kb/send-alerts-to-ntfy) - Uptime and server monitoring with status pages; sends monitor down and recovery alerts, and error alerts, to an ntfy topic
 - [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Free, open-source Mac command center for indie makers running Apple apps and websites, with App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
+- [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana dashboard with price and RSI alerts, optional rule confirmations and per-token ntfy topics
 
 ## Integration via HTTP/SMTP/etc.
 

@@ -36,6 +36,8 @@ import (
 	"heckel.io/ntfy/v2/cluster"
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/db/pg"
+	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/mail"
@@ -71,6 +73,9 @@ type Server struct {
 	topicService      *tp.Service    // Cluster-wide topic state: subscriber activity and rate visitors of the UnifiedPush topics
 	ban               *ban.Service   // Abuse ban-feed; nil when the feature is disabled (no ban file)
 	firebaseClient    *firebaseClient
+	devices           *device.Store     // Devices registered for per-device Firebase delivery; nil if disabled
+	firebase          *firebase.Service // Sends to the registered devices; nil without a device registry
+	devicesCount      atomic.Int64      // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)
 	messagesHistory   []int64                             // Last n values of the messages counter, used to determine rate
@@ -126,6 +131,7 @@ var (
 	apiConfigPath                                        = "/v1/config"
 	apiStatsPath                                         = "/v1/stats"
 	apiWebPushPath                                       = "/v1/webpush"
+	apiDevicesPath                                       = "/v1/devices"
 	apiTiersPath                                         = "/v1/tiers"
 	apiUsersPath                                         = "/v1/users"
 	apiUsersAccessPath                                   = "/v1/users/access"
@@ -153,6 +159,7 @@ var (
 	apiAccountBillingSubscriptionCheckoutSuccessTemplate = "/v1/account/billing/subscription/success/{CHECKOUT_SESSION_ID}"
 	apiAccountBillingSubscriptionCheckoutSuccessRegex    = regexp.MustCompile(`/v1/account/billing/subscription/success/(.+)$`)
 	apiAccountReservationSingleRegex                     = regexp.MustCompile(`/v1/account/reservation/([-_A-Za-z0-9]{1,64})$`)
+	apiDevicesSingleRegex                                = regexp.MustCompile(`^/v1/devices/(d_[A-Za-z0-9]{24})$`)
 	staticRegex                                          = regexp.MustCompile(`^/(static/.+|app.html|sw.js|sw.js.map)$`)
 	docsRegex                                            = regexp.MustCompile(`^/docs(|/.*)$`)
 	fileRegex                                            = regexp.MustCompile(`^/file/([-_A-Za-z0-9]{1,64})(?:\.[A-Za-z0-9]{1,16})?$`)
@@ -175,7 +182,6 @@ const (
 	firebaseControlTopic     = "~control"                // See Android if changed
 	firebasePollTopic        = "~poll"                   // See iOS if changed (DISABLED for now)
 	emptyMessageBody         = "triggered"               // Used when a message body is empty
-	newMessageBody           = "New message"             // Used in poll requests as generic message
 	defaultAttachmentMessage = "You received a file: %s" // Used if message body is empty, and there is an attachment
 	encodingBase64           = "base64"                  // Used mainly for binary UnifiedPush messages
 	jsonBodyBytesLimit       = 131072                    // Max number of bytes for a request bodys (unless MessageLimit is higher)
@@ -355,7 +361,7 @@ func New(conf *Config) (*Server, error) {
 		if userManager != nil {
 			auther = userManager
 		}
-		firebaseClient = newFirebaseClient(sender, auther)
+		firebaseClient = newFirebaseClient(sender, auther, newFirebaseLimiterFromConfig(conf))
 	}
 	s.userManager = userManager
 	s.limiter = limit.New(&limit.Config{
@@ -364,6 +370,10 @@ func New(conf *Config) (*Server, error) {
 	})
 	s.visitors = newVisitorEnv(conf, s.limiter, messageCache, userManager)
 	s.topicService = tp.New(createTopicStore(pool, userDB))
+	s.devices = createDeviceStore(conf, pool, userDB)
+	if s.firebase, err = createFirebaseService(conf, s.devices, userManager); err != nil {
+		return nil, err
+	}
 	s.firebaseClient = firebaseClient
 	if pool != nil {
 		metrics.SetDBPoolsFunc(s.dbPoolStats)
@@ -663,6 +673,9 @@ func (s *Server) stop() {
 	if s.cluster != nil {
 		s.cluster.Close() // After the listeners, so its last round of buckets has all they used; before the databases, so it can deregister the node
 	}
+	if s.firebase != nil {
+		s.firebase.Close() // Drains the queued device sends, which may delete dead FIDs, before the databases close
+	}
 	s.limiter.Close()      // Writes the unflushed daily counts, before the databases close under it
 	s.topicService.Close() // Likewise, the changed topics
 	s.closeDatabases()
@@ -875,6 +888,10 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureWebPushEnabled(s.limitRequests(s.handleWebPushUpdate))(w, r, v)
 	} else if r.Method == http.MethodDelete && apiWebPushPath == r.URL.Path {
 		return s.ensureWebPushEnabled(s.limitRequests(s.handleWebPushDelete))(w, r, v)
+	} else if r.Method == http.MethodPost && r.URL.Path == apiDevicesPath {
+		return s.ensureDevicesEnabled(s.limitRequests(s.handleDeviceRegister))(w, r, v)
+	} else if r.Method == http.MethodDelete && apiDevicesSingleRegex.MatchString(r.URL.Path) {
+		return s.ensureDevicesEnabled(s.limitRequests(s.handleDeviceDelete))(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiStatsPath {
 		return s.handleStats(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiAccountBillingTiersPath {
@@ -1087,6 +1104,9 @@ func (s *Server) dispatch(v *visitor, t *topic, m *model.Message, opts dispatchO
 	// Fire the requested side-effect targets
 	if s.firebaseClient != nil && opts.firebase {
 		go s.sendToFirebase(v, m)
+	}
+	if s.firebase != nil && opts.firebase {
+		go s.firebase.Send(m)
 	}
 	if s.mailer != nil && opts.email != "" {
 		go s.sendEmail(v, m, opts.email)
@@ -1330,7 +1350,10 @@ func (s *Server) handleActionMessage(w http.ResponseWriter, r *http.Request, v *
 
 func (s *Server) sendToFirebase(v *visitor, m *model.Message) {
 	logvm(v, m).Tag(tagFirebase).Debug("Publishing to Firebase")
-	if err := s.firebaseClient.Send(v, m); err != nil {
+	if err := s.firebaseClient.Send(v, m); errors.Is(err, errFirebaseLimited) {
+		metrics.FirebaseLimited.Inc()
+		return
+	} else if err != nil {
 		metrics.FirebasePublishedFailure.Inc()
 		if errors.Is(err, errFirebaseTemporarilyBanned) {
 			logvm(v, m).Tag(tagFirebase).Err(err).Debug("Unable to publish to Firebase: %v", err.Error())

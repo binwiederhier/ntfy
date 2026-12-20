@@ -22,6 +22,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Healthchecks.io](https://healthchecks.io/) ⭐ - Online service for monitoring regularly running tasks such as cron jobs
 - [Apprise](https://github.com/caronc/apprise/wiki/Notify_ntfy) ⭐ - Push notifications that work with just about every platform
 - [Uptime Kuma](https://uptime.kuma.pet/) ⭐ - A self-hosted monitoring tool
+- [Nightingale](https://n9e.io/) - Open-source alerting for your existing stack, with [built-in ntfy notifications](https://github.com/ccfos/nightingale/blob/v9.3.0/doc/api/notify-channel-native.md#ntfy) for firing and resolved alerts.
 - [Robusta](https://docs.robusta.dev/master/catalog/sinks/webhook.html) ⭐ - open source platform for Kubernetes troubleshooting
 - [borgmatic](https://torsion.org/borgmatic/docs/how-to/monitor-your-backups/#third-party-monitoring-services) ⭐ - configuration-driven backup software for servers and workstations
 - [Radarr](https://radarr.video/) ⭐ - Movie collection manager for Usenet and BitTorrent users
@@ -45,6 +46,11 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Simple Observability](https://simpleobservability.com/docs/alerts/ntfy) - Server monitoring and observability platform
 - [Sifio](https://sifio.net) - Aggregate updates from RSS, social media, and other sources, then deliver them to ntfy, Slack, Notion and more
 - [SolidPing](https://docs.solidping.io/docs/configuration/notifications#ntfy) - Uptime and synthetic monitoring
+- [Expiro](https://expiro.io/integrations) - Contract renewal reminders: alerts before every renewal and notice deadline, sent to ntfy, email, Slack, Teams and more
+- [Spooky Particles](https://spookyparticles.com/docs/check-ins) - Monitoring for Vercel apps and scheduled jobs: failed deploys, down sites and missed cron runs
+- [Oh Dear](https://ohdear.app/docs/notifications/ntfy) - Website monitoring: uptime, certificates, broken links, cron jobs and DNS
+- [FastHook](https://www.fasthook.io/apps/ntfy/integrations) - Workflow automation for publishing ntfy notifications and triggering workflows from incoming ntfy messages
+- [RealUptime](https://realuptime.io/kb/send-alerts-to-ntfy) - Uptime and server monitoring with status pages; sends monitor down and recovery alerts, and error alerts, to an ntfy topic
 
 ## Integration via HTTP/SMTP/etc.
 
@@ -107,6 +113,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Ntfy App](https://github.com/rubix-studios-pty-ltd/ntfy-app) - Tauri/Rust desktop client for Windows, Linux and MacOS with push notifications.
 - [mac_ntfy](https://github.com/wangty163/mac_ntfy) - Native macOS client for ntfy (Swift)
 - [NtfyBar](https://github.com/roypadina/NtfyBar) - Native macOS menu-bar client: per-topic popups that stay, notifications, clipboard or shell-command actions, rules, history and sandboxed JavaScript plugins (Swift)
+- [mtfy](https://github.com/acidvegas/mtfy) - Native macOS menu bar client with notifications, searchable history, multiple servers, scheduled messages and an `mtfy` CLI (Swift)
 - [ntfy-admin](https://github.com/ksabev/ntfy-admin) - Web admin panel for self-hosted ntfy: users, access rules, tokens, onboarding QR codes, multiple servers (Go)
 
 ## Projects + scripts 
@@ -148,7 +155,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [ntfy_on_a_chip](https://github.com/gergepalfi/ntfy_on_a_chip) - ESP8266 and ESP32 client code to communicate with ntfy
 - [ntfy-sdk](https://github.com/yukibtc/ntfy-sdk) - ntfy client library to send notifications (Rust)
 - [ntfy_ynh](https://github.com/YunoHost-Apps/ntfy_ynh) - ntfy app for YunoHost 
-- [woodpecker-ntfy](https://codeberg.org/l-x/woodpecker-ntfy)- Woodpecker CI plugin for sending ntfy notfication from a pipeline (Go)
+- [woodpecker-ntfy](https://codeberg.org/l-x/woodpecker-ntfy)- Woodpecker CI plugin for sending ntfy notification from a pipeline (Go)
 - [drone-ntfy](https://github.com/Clortox/drone-ntfy) - Drone.io plugin for sending ntfy notifications from a pipeline (Shell)
 - [ignition-ntfy-module](https://github.com/Kyvis-Labs/ignition-ntfy-module) - Adds support for sending notifications via a ntfy server to Ignition (Java)
 - [maubot-ntfy](https://gitlab.com/999eagle/maubot-ntfy) - Matrix bot to subscribe to ntfy topics and send messages to Matrix (Python)
@@ -208,9 +215,25 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [aibot-hostkit](https://github.com/monarchsofchaos004-gif/aibot-hostkit) - Keeps an AI coding agent (Claude Code, Codex, Gemini CLI) running on a cloud Linux box and pushes an ntfy alert to your phone whenever it restarts (Bash)
 - [Wudland](https://github.com/joexk1/wudland) - Pixel-art iPhone village that receives end-to-end encrypted coding-agent status through ntfy, with [plugins for Claude Code, Codex, opencode and terminal commands](https://github.com/joexk1/wudland-plugins) (Node.js, MIT; iOS app GPL-3.0, in App Store review)
 - [Topic Watch](https://github.com/0xzerolight/topic_watch) - Self-hosted news monitor that uses an LLM to only send ntfy notifications on genuinely new information (Python)
+- [camsentry-mcp](https://github.com/14manj01/camsentry-mcp) - MCP server that lets a local vision model watch Wyze cameras and sends an ntfy push describing what happened, with urgent priority for intruder and package-taken alerts (Python)
+- [FX Logger](https://github.com/cppHusky/fx-logger) - Monitor the foreign exchange rate and send you notifications when you need (Rust)
+- [Spring Winter](https://docs.springwinter.dev/deploy/open-source/ntfy) - Deploy ntfy into your own AWS account, with PostgreSQL on Amazon RDS for the message cache, users and access control
+- [pingaling](https://www.threeluckystars.com/pingaling) - iPhone and iPad app that watches headscale, Tailscale and NetBird networks and websites; with pingaling Pro it forwards alerts to an ntfy topic and takes ntfy-style Title/Priority posts (commercial, Swift)
+- [Hostim](https://hostim.dev/docs/templates/ntfy/) - One-click ntfy server on Hostim, with users and messages in PostgreSQL, an admin user made at start and anonymous access denied
+- [Nightshift Lite](https://github.com/UtkuBuba/nightshift-lite) - Cosmos and EVM node monitor with ntfy alerts, built for recurring problems on the author’s own nodes
+- [Nodecode](https://nodecode.ai/agent) - Open-source coding agent with an [ntfy-approval cell](https://nodecode.ai/cells/ntfy-approval) that pauses risky shell commands and pushes Approve once / Approve for session / Deny action buttons via ntfy with reply-topic polling and fail-closed timeouts (Common Lisp, MIT)
+- [Herald](https://github.com/iwinties/herald) - Shows ntfy messages as cards over whatever is playing on Android TV and Google TV, with icons from tags and optional speech for priority 5 (Java)
+- [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM
+- [NodeRings](https://noderings.com/product/compute-instance/ntfy) - One-click ntfy server on a VPS from a choice of providers
+- [PlayNHost](https://playnhost.com/apps/ntfy/) - Managed ntfy server with HTTPS, nightly backups and access control
+- [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev
+- [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Mac menu bar app that sends App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
+- [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana token price and RSI alerts, with an ntfy topic per token
 
 ## Blog + forum posts
 
+- [How to know if an EA is working on MT5, and get a phone alert when the terminal stops](https://techkick.me/blog/how-to-know-if-ea-is-working) - techkick.me - 12/2026
+- [Self-host ntfy on a managed VPS: push notifications from your own server](https://www.simafri.com/en/guides/self-host-ntfy/) - simafri.com - 11/2026
 - [Get a free alert when a web page changes (price, stock, version), using GitHub Actions](https://caelum-kr-11.github.io/blog/website-change-alert-github-actions.html) - caelum-kr-11.github.io - 11/2026
 - [Push alerts for WHM using ntfy](https://rubixstudios.com.au/insights/push-alerts-for-whm-using-ntfy) - rubixstudios.com.au - 5/2026
 - [Device notifications via HTTP with ntfy](https://alistairshepherd.uk/writing/ntfy/) - alistairshepherd.uk - 6/2025

@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
+	"io"
+	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"firebase.google.com/go/v4/messaging"
 	"github.com/stretchr/testify/require"
@@ -166,6 +170,9 @@ func TestToFirebaseMessage_Message_Normal_Allowed(t *testing.T) {
 		Priority: "high",
 	}, fbm.Android)
 	require.Equal(t, &messaging.APNSConfig{
+		Headers: map[string]string{
+			"apns-collapse-id": firebase.APNSCollapseID(m),
+		},
 		Payload: &messaging.APNSPayload{
 			Aps: &messaging.Aps{
 				MutableContent: true,
@@ -258,6 +265,9 @@ func TestToFirebaseMessage_PollRequest(t *testing.T) {
 	require.Equal(t, "mytopic", fbm.Topic)
 	require.Nil(t, fbm.Android)
 	require.Equal(t, &messaging.APNSConfig{
+		Headers: map[string]string{
+			"apns-collapse-id": firebase.APNSCollapseID(m),
+		},
 		Payload: &messaging.APNSPayload{
 			Aps: &messaging.Aps{
 				MutableContent: true,
@@ -286,66 +296,20 @@ func TestToFirebaseMessage_PollRequest(t *testing.T) {
 	}, fbm.Data)
 }
 
-func TestMaybeTruncateFCMMessage(t *testing.T) {
-	origMessage := strings.Repeat("this is a long string", 300)
-	origFCMMessage := &messaging.Message{
-		Topic: "mytopic",
-		Data: map[string]string{
-			"id":       "abcdefg",
-			"time":     "1641324761",
-			"event":    "message",
-			"topic":    "mytopic",
-			"priority": "0",
-			"tags":     "",
-			"title":    "",
-			"message":  origMessage,
-		},
-		Android: &messaging.AndroidConfig{
-			Priority: "high",
-		},
-	}
-	origMessageLength := len(origFCMMessage.Data["message"])
-	serializedOrigFCMMessage, _ := json.Marshal(origFCMMessage)
-	require.Greater(t, len(serializedOrigFCMMessage), fcmMessageLimit) // Pre-condition
-
-	truncatedFCMMessage := maybeTruncateFCMMessage(origFCMMessage)
-	truncatedMessageLength := len(truncatedFCMMessage.Data["message"])
-	serializedTruncatedFCMMessage, _ := json.Marshal(truncatedFCMMessage)
-	require.Equal(t, fcmMessageLimit, len(serializedTruncatedFCMMessage))
-	require.Equal(t, "1", truncatedFCMMessage.Data["truncated"])
-	require.NotEqual(t, origMessageLength, truncatedMessageLength)
-}
-
-func TestMaybeTruncateFCMMessage_NotTooLong(t *testing.T) {
-	origMessage := "not really a long string"
-	origFCMMessage := &messaging.Message{
-		Topic: "mytopic",
-		Data: map[string]string{
-			"id":       "abcdefg",
-			"time":     "1641324761",
-			"event":    "message",
-			"topic":    "mytopic",
-			"priority": "0",
-			"tags":     "",
-			"title":    "",
-			"message":  origMessage,
-		},
-	}
-	origMessageLength := len(origFCMMessage.Data["message"])
-	serializedOrigFCMMessage, _ := json.Marshal(origFCMMessage)
-	require.LessOrEqual(t, len(serializedOrigFCMMessage), fcmMessageLimit) // Pre-condition
-
-	notTruncatedFCMMessage := maybeTruncateFCMMessage(origFCMMessage)
-	notTruncatedMessageLength := len(notTruncatedFCMMessage.Data["message"])
-	serializedNotTruncatedFCMMessage, _ := json.Marshal(notTruncatedFCMMessage)
-	require.Equal(t, origMessageLength, notTruncatedMessageLength)
-	require.Equal(t, len(serializedOrigFCMMessage), len(serializedNotTruncatedFCMMessage))
-	require.Equal(t, "", notTruncatedFCMMessage.Data["truncated"])
+func TestToFirebaseMessage_ProtectedContentNeverInTopicPayload(t *testing.T) {
+	m := model.NewDefaultMessage("private-alerts", "secret message")
+	m.Title = "secret title"
+	m.Tags = []string{"secret-tag"}
+	fbm, err := toFirebaseMessage(m, &testAuther{Allow: false})
+	require.Nil(t, err)
+	b, err := json.Marshal(fbm)
+	require.Nil(t, err)
+	require.NotContains(t, string(b), "secret")
 }
 
 func TestToFirebaseSender_Abuse(t *testing.T) {
 	sender := &testFirebaseSender{allowed: 2}
-	client := newFirebaseClient(sender, &testAuther{})
+	client := newFirebaseClient(sender, &testAuther{}, nil)
 	visitor := newVisitor(newVisitorEnv(newTestConfig(t, ""), limit.New(&limit.Config{}), newMemTestCache(t), nil), netip.MustParseAddr("1.2.3.4"), nil)
 
 	require.Nil(t, client.Send(visitor, &model.Message{Topic: "mytopic"}))
@@ -360,4 +324,68 @@ func TestToFirebaseSender_Abuse(t *testing.T) {
 	sender.messages = make([]*messaging.Message, 0) // Reset to test that time limit is working
 	require.Equal(t, errFirebaseTemporarilyBanned, client.Send(visitor, &model.Message{Topic: "mytopic"}))
 	require.Equal(t, 0, len(sender.Messages()))
+}
+
+func TestNewFirebaseResponse(t *testing.T) {
+	body := `{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}`
+	resp := &http.Response{
+		StatusCode: http.StatusTooManyRequests,
+		Header:     http.Header{"Retry-After": []string{"60"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+	response := newFirebaseResponse(resp)
+	require.Equal(t, http.StatusTooManyRequests, response.status)
+	require.Equal(t, "60", response.retryAfter)
+	require.Equal(t, body, response.body)
+}
+
+func TestNewFirebaseResponse_TruncatesBody(t *testing.T) {
+	resp := &http.Response{
+		StatusCode: http.StatusTooManyRequests,
+		Header:     http.Header{},
+		Body:       io.NopCloser(strings.NewReader(strings.Repeat("x", fcmErrorBodyLogLimit+100))),
+	}
+	response := newFirebaseResponse(resp)
+	require.Equal(t, fcmErrorBodyLogLimit, len(response.body))
+	require.Equal(t, "", response.retryAfter)
+}
+
+func TestFirebaseSendError_Context(t *testing.T) {
+	err := &firebaseSendError{
+		err: errors.New("resource has been exhausted"),
+		response: &firebaseResponse{
+			status:     429,
+			retryAfter: "60",
+			body:       `{"error":{"code":429}}`,
+			duration:   250 * time.Millisecond,
+		},
+	}
+	require.Equal(t, "resource has been exhausted", err.Error())
+	require.Equal(t, "resource has been exhausted", err.Context()["error"])
+	require.Equal(t, 429, err.Context()["firebase_http_status"])
+	require.Equal(t, "60", err.Context()["firebase_retry_after"])
+	require.Equal(t, `{"error":{"code":429}}`, err.Context()["firebase_response_body"])
+	require.Equal(t, int64(250), err.Context()["firebase_duration_ms"])
+}
+
+func TestToFirebaseMessage_APNSCollapseIDMatchesTokenPath(t *testing.T) {
+	// While a device switches between topic and device delivery it can get a message both ways; the same
+	// collapse ID makes the second alert replace the first
+	m := model.NewDefaultMessage("mytopic", "this is a message")
+	fbm, err := toFirebaseMessage(m, nil)
+	require.Nil(t, err)
+	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
+
+	m = model.NewDefaultMessage("mytopic", "updated message")
+	m.SequenceID = "seq1"
+	fbm, err = toFirebaseMessage(m, nil)
+	require.Nil(t, err)
+	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
+
+	// Protected topic: the poll request keeps the message's collapse ID, which does not give away the sequence ID
+	fbm, err = toFirebaseMessage(m, &testAuther{Allow: false})
+	require.Nil(t, err)
+	require.Equal(t, "poll_request", fbm.Data["event"])
+	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
+	require.NotContains(t, fbm.APNS.Headers["apns-collapse-id"], "seq1")
 }

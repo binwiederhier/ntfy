@@ -4,16 +4,20 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	firebase "firebase.google.com/go/v4"
+	fbapp "firebase.google.com/go/v4"
+	"firebase.google.com/go/v4/errorutils"
 	"firebase.google.com/go/v4/messaging"
 	"fmt"
 	"google.golang.org/api/option"
+	"heckel.io/ntfy/v2/firebase"
+	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
-	"strings"
+	"io"
+	"net/http"
+	"time"
 )
 
 const (
@@ -21,32 +25,54 @@ const (
 	// It can be disabled with the 'nofirebase' build tag.
 	FirebaseAvailable = true
 
-	fcmMessageLimit         = 4000
 	fcmApnsBodyMessageLimit = 100
+	fcmErrorBodyLogLimit    = 2048 // Bytes of a failed FCM response body to keep for logging
 )
 
 var (
 	errFirebaseQuotaExceeded     = errors.New("quota exceeded for Firebase messages to topic")
 	errFirebaseTemporarilyBanned = errors.New("visitor temporarily banned from using Firebase")
+	errFirebaseLimited           = errors.New("not sent to Firebase, visitor or topic over the Firebase limit")
 )
+
+// firebaseResponse holds the details of a failed FCM HTTP response. The Firebase SDK reduces a failed
+// response to its error message, which drops the error details (reason, quota metric) and the headers
+// we need to tell the different 429s apart.
+type firebaseResponse struct {
+	status     int
+	retryAfter string
+	body       string
+	duration   time.Duration // Total time of the send, including SDK retries
+}
+
+// firebaseSendError is a failed FCM send, along with the raw HTTP response details. It implements
+// log.Contexter, so the details end up as fields on the existing log line.
+type firebaseSendError struct {
+	err      error
+	response *firebaseResponse
+}
 
 // firebaseClient is a generic client that formats and sends messages to Firebase.
 // The actual Firebase implementation is implemented in firebaseSenderImpl, to make it testable.
 type firebaseClient struct {
-	sender firebaseSender
-	auther user.Auther
+	sender  firebaseSender
+	auther  user.Auther
+	limiter *firebaseLimiter // Only with experimental-firebase-limit; nil otherwise
 }
 
-func newFirebaseClient(sender firebaseSender, auther user.Auther) *firebaseClient {
+func newFirebaseClient(sender firebaseSender, auther user.Auther, limiter *firebaseLimiter) *firebaseClient {
 	return &firebaseClient{
-		sender: sender,
-		auther: auther,
+		sender:  sender,
+		auther:  auther,
+		limiter: limiter,
 	}
 }
 
 func (c *firebaseClient) Send(v *visitor, m *model.Message) error {
 	if !v.FirebaseAllowed() {
 		return errFirebaseTemporarilyBanned
+	} else if c.limiter != nil && !c.limiter.Allow(v, m) {
+		return errFirebaseLimited
 	}
 	fbm, err := toFirebaseMessage(m, c.auther)
 	if err != nil {
@@ -67,6 +93,13 @@ func (c *firebaseClient) Send(v *visitor, m *model.Message) error {
 	return err
 }
 
+// Observe counts a message a peer node sent to Firebase against the limit, so that it is cluster-wide
+func (c *firebaseClient) Observe(m *model.Message) {
+	if c.limiter != nil {
+		c.limiter.Observe(m)
+	}
+}
+
 // firebaseSender is an interface that represents a client that can send to Firebase Cloud Messaging.
 // In tests, this can be implemented with a mock.
 type firebaseSender interface {
@@ -81,7 +114,7 @@ type firebaseSenderImpl struct {
 }
 
 func newFirebaseSender(credentialsFile string) (firebaseSender, error) {
-	fb, err := firebase.NewApp(context.Background(), nil, option.WithAuthCredentialsFile(option.ServiceAccount, credentialsFile))
+	fb, err := fbapp.NewApp(context.Background(), nil, option.WithAuthCredentialsFile(option.ServiceAccount, credentialsFile))
 	if err != nil {
 		return nil, err
 	}
@@ -95,11 +128,50 @@ func newFirebaseSender(credentialsFile string) (firebaseSender, error) {
 }
 
 func (c *firebaseSenderImpl) Send(m *messaging.Message) error {
+	start := time.Now()
 	_, err := c.client.Send(context.Background(), m)
 	if err != nil && messaging.IsQuotaExceeded(err) {
 		return errFirebaseQuotaExceeded
+	} else if err != nil {
+		if resp := errorutils.HTTPResponse(err); resp != nil {
+			response := newFirebaseResponse(resp)
+			response.duration = time.Since(start)
+			return &firebaseSendError{
+				err:      err,
+				response: response,
+			}
+		}
 	}
 	return err
+}
+
+// newFirebaseResponse extracts the status, Retry-After header and (truncated) body of a failed FCM
+// response. The SDK hands out a buffered copy of the response, so reading the body here is safe.
+func newFirebaseResponse(resp *http.Response) *firebaseResponse {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, fcmErrorBodyLogLimit))
+	return &firebaseResponse{
+		status:     resp.StatusCode,
+		retryAfter: resp.Header.Get("Retry-After"),
+		body:       string(body),
+	}
+}
+
+func (e *firebaseSendError) Error() string {
+	return e.err.Error()
+}
+
+func (e *firebaseSendError) Unwrap() error {
+	return e.err
+}
+
+func (e *firebaseSendError) Context() log.Context {
+	return log.Context{
+		"error":                  e.err.Error(),
+		"firebase_http_status":   e.response.status,
+		"firebase_retry_after":   e.response.retryAfter,
+		"firebase_response_body": e.response.body,
+		"firebase_duration_ms":   e.response.duration.Milliseconds(),
+	}
 }
 
 // toFirebaseMessage converts a message to a Firebase message.
@@ -133,27 +205,15 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 			"event": m.Event,
 			"topic": m.Topic,
 		}
-		apnsConfig = createAPNSBackgroundConfig(data)
+		apnsConfig = firebase.APNSBackgroundConfig(data)
 	case model.PollRequestEvent:
-		data = map[string]string{
-			"id":      m.ID,
-			"time":    fmt.Sprintf("%d", m.Time),
-			"event":   m.Event,
-			"topic":   m.Topic,
-			"message": newMessageBody,
-			"poll_id": m.PollID,
-		}
-		apnsConfig = createAPNSAlertConfig(m, data)
+		data = firebase.PollRequestData(m)
+		apnsConfig = createAPNSAlertConfig(m, data, firebase.APNSCollapseID(m))
 	case model.MessageDeleteEvent, model.MessageClearEvent:
-		data = map[string]string{
-			"id":          m.ID,
-			"time":        fmt.Sprintf("%d", m.Time),
-			"event":       m.Event,
-			"topic":       m.Topic,
-			"sequence_id": m.SequenceID,
-		}
-		apnsConfig = createAPNSBackgroundConfig(data)
+		data = firebase.ActionData(m)
+		apnsConfig = firebase.APNSBackgroundConfig(data)
 	case model.MessageEvent:
+		collapseID := firebase.APNSCollapseID(m) // Of the message, also if it becomes a poll request below
 		if auther != nil {
 			// If "anonymous read" for a topic is not allowed, we cannot send the message along
 			// via Firebase. Instead, we send a "poll_request" message, asking the client to poll.
@@ -166,82 +226,33 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 				m = toPollRequest(m)
 			}
 		}
-		data = map[string]string{
-			"id":           m.ID,
-			"time":         fmt.Sprintf("%d", m.Time),
-			"event":        m.Event,
-			"topic":        m.Topic,
-			"sequence_id":  m.SequenceID,
-			"priority":     fmt.Sprintf("%d", m.Priority),
-			"tags":         strings.Join(m.Tags, ","),
-			"click":        m.Click,
-			"icon":         m.Icon,
-			"title":        m.Title,
-			"message":      m.Message,
-			"content_type": m.ContentType,
-			"encoding":     m.Encoding,
+		var err error
+		if data, err = firebase.MessageData(m); err != nil {
+			return nil, err
 		}
-		if len(m.Actions) > 0 {
-			actions, err := json.Marshal(m.Actions)
-			if err != nil {
-				return nil, err
-			}
-			data["actions"] = string(actions)
-		}
-		if m.Attachment != nil {
-			data["attachment_name"] = m.Attachment.Name
-			data["attachment_type"] = m.Attachment.Type
-			data["attachment_size"] = fmt.Sprintf("%d", m.Attachment.Size)
-			data["attachment_expires"] = fmt.Sprintf("%d", m.Attachment.Expires)
-			data["attachment_url"] = m.Attachment.URL
-		}
-		if m.PollID != "" {
-			data["poll_id"] = m.PollID
-		}
-		apnsConfig = createAPNSAlertConfig(m, data)
+		apnsConfig = createAPNSAlertConfig(m, data, collapseID)
 	}
-	var androidConfig *messaging.AndroidConfig
-	if m.Priority >= 4 {
-		androidConfig = &messaging.AndroidConfig{
-			Priority: "high",
-		}
-	}
-	return maybeTruncateFCMMessage(&messaging.Message{
+	return firebase.TruncateMessage(&messaging.Message{
 		Topic:   m.Topic,
 		Data:    data,
-		Android: androidConfig,
+		Android: firebase.AndroidConfig(m),
 		APNS:    apnsConfig,
 	}), nil
 }
 
-// maybeTruncateFCMMessage performs best-effort truncation of FCM messages.
-// The docs say the limit is 4000 characters, but during testing it wasn't quite clear
-// what fields matter; so we're just capping the serialized JSON to 4000 bytes.
-func maybeTruncateFCMMessage(m *messaging.Message) *messaging.Message {
-	s, err := json.Marshal(m)
-	if err != nil {
-		return m
-	}
-	if len(s) > fcmMessageLimit {
-		over := len(s) - fcmMessageLimit + 16 // = len("truncated":"1",), sigh ...
-		message, ok := m.Data["message"]
-		if ok && len(message) > over {
-			m.Data["truncated"] = "1"
-			m.Data["message"] = message[:len(message)-over]
-		}
-	}
-	return m
-}
-
 // createAPNSAlertConfig creates an APNS config for iOS notifications that show up as an alert (only relevant for iOS).
 // We must set the Alert struct ("alert"), and we need to set MutableContent ("mutable-content"), so the Notification Service
-// Extension in iOS can modify the message.
-func createAPNSAlertConfig(m *model.Message, data map[string]string) *messaging.APNSConfig {
+// Extension in iOS can modify the message. The collapse ID is the device path's, so a device that switches
+// between topic and device delivery and gets a message both ways sees the second replace the first.
+func createAPNSAlertConfig(m *model.Message, data map[string]string, collapseID string) *messaging.APNSConfig {
 	apnsData := make(map[string]any)
 	for k, v := range data {
 		apnsData[k] = v
 	}
 	return &messaging.APNSConfig{
+		Headers: map[string]string{
+			firebase.APNSHeaderCollapseID: collapseID,
+		},
 		Payload: &messaging.APNSPayload{
 			CustomData: apnsData,
 			Aps: &messaging.Aps{
@@ -251,30 +262,6 @@ func createAPNSAlertConfig(m *model.Message, data map[string]string) *messaging.
 					Body:  maybeTruncateAPNSBodyMessage(m.Message),
 				},
 			},
-		},
-	}
-}
-
-// createAPNSBackgroundConfig creates an APNS config for a silent background message (only relevant for iOS). Apple only
-// allows us to send 2-3 of these notifications per hour, and delivery not guaranteed. We use this only for the ~poll
-// topic, which triggers the iOS app to poll all topics for changes.
-//
-// See https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/pushing_background_updates_to_your_app
-func createAPNSBackgroundConfig(data map[string]string) *messaging.APNSConfig {
-	apnsData := make(map[string]any)
-	for k, v := range data {
-		apnsData[k] = v
-	}
-	return &messaging.APNSConfig{
-		Headers: map[string]string{
-			"apns-push-type": "background",
-			"apns-priority":  "5",
-		},
-		Payload: &messaging.APNSPayload{
-			Aps: &messaging.Aps{
-				ContentAvailable: true,
-			},
-			CustomData: apnsData,
 		},
 	}
 }

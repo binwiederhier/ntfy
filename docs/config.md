@@ -1802,6 +1802,7 @@ of your terms. When it is set:
 * The time of acceptance is stored with the new account.
 * The `open` event of every subscription carries the URL as `terms_url` (see [JSON message format](subscribe/api.md#json-message-format)),
   so clients can show it.
+* The response to an anonymous publish carries it as `terms_url`, too.
 * If [payments](#payments) are enabled, Stripe Checkout also shows a required terms of service checkbox, and
   blocks payment until it is ticked. Stripe links to the terms URL set in your Stripe dashboard (see
   [Public details](https://dashboard.stripe.com/settings/public)), not to `terms-url`. That URL must be set,

@@ -1263,6 +1263,13 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request, v *visito
 		return err
 	}
 	metrics.MessagesPublishedSuccess.Inc()
+	if s.config.TermsURL != "" && v.User() == nil {
+		// Anonymous publishers never accepted the terms, so remind them; the copy keeps the URL
+		// out of the message that subscribers get
+		response := *m.ForJSON()
+		response.TermsURL = s.config.TermsURL
+		return s.writeJSON(w, &response)
+	}
 	return s.writeJSON(w, m.ForJSON())
 }
 

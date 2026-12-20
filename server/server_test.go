@@ -6479,3 +6479,45 @@ func TestServer_SubscribeOpenEventNoTermsURL(t *testing.T) {
 		require.Equal(t, model.OpenEvent, messages[0].Event)
 	})
 }
+
+func TestServer_PublishTermsURL_Anonymous(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		c := newTestConfigWithAuthFile(t, databaseURL)
+		c.TermsURL = "https://ntfy.sh/docs/terms/"
+		c.AuthDefault = user.PermissionReadWrite
+		s := newTestServer(t, c)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+
+		subscribeRR := httptest.NewRecorder()
+		subscribeCancel := subscribe(t, s, "/mytopic/json", subscribeRR)
+
+		// Anonymous publishers get the terms URL in the response
+		response := request(t, s, "PUT", "/mytopic", "anonymous message", nil)
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, "https://ntfy.sh/docs/terms/", toMessage(t, response.Body.String()).TermsURL)
+
+		// Users don't
+		response = request(t, s, "PUT", "/mytopic", "user message", map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, response.Code)
+		require.NotContains(t, response.Body.String(), "terms_url")
+
+		// Subscribers never see it on messages
+		time.Sleep(500 * time.Millisecond) // Publishing is done asynchronously, this avoids races
+		subscribeCancel()
+		messages := toMessages(t, subscribeRR.Body.String())
+		require.Equal(t, 3, len(messages))
+		require.Equal(t, "", messages[1].TermsURL)
+		require.Equal(t, "", messages[2].TermsURL)
+	})
+}
+
+func TestServer_PublishTermsURL_NotSet(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		response := request(t, s, "PUT", "/mytopic", "anonymous message", nil)
+		require.Equal(t, 200, response.Code)
+		require.NotContains(t, response.Body.String(), "terms_url")
+	})
+}

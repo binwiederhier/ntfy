@@ -6480,13 +6480,14 @@ func TestServer_SubscribeOpenEventNoTermsURL(t *testing.T) {
 	})
 }
 
-func TestServer_PublishTermsURL_Anonymous(t *testing.T) {
+func TestServer_PublishTermsURL(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		c := newTestConfigWithAuthFile(t, databaseURL)
 		c.TermsURL = "https://ntfy.sh/docs/terms/"
 		c.AuthDefault = user.PermissionReadWrite
 		s := newTestServer(t, c)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, true))
 
 		subscribeRR := httptest.NewRecorder()
 		subscribeCancel := subscribe(t, s, "/mytopic/json", subscribeRR)
@@ -6496,9 +6497,16 @@ func TestServer_PublishTermsURL_Anonymous(t *testing.T) {
 		require.Equal(t, 200, response.Code)
 		require.Equal(t, "https://ntfy.sh/docs/terms/", toMessage(t, response.Body.String()).TermsURL)
 
-		// Users don't
+		// Users who have not accepted the terms get it, too
 		response = request(t, s, "PUT", "/mytopic", "user message", map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, "https://ntfy.sh/docs/terms/", toMessage(t, response.Body.String()).TermsURL)
+
+		// Users who accepted them don't
+		response = request(t, s, "PUT", "/mytopic", "user message", map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
 		})
 		require.Equal(t, 200, response.Code)
 		require.NotContains(t, response.Body.String(), "terms_url")
@@ -6507,9 +6515,10 @@ func TestServer_PublishTermsURL_Anonymous(t *testing.T) {
 		time.Sleep(500 * time.Millisecond) // Publishing is done asynchronously, this avoids races
 		subscribeCancel()
 		messages := toMessages(t, subscribeRR.Body.String())
-		require.Equal(t, 3, len(messages))
+		require.Equal(t, 4, len(messages))
 		require.Equal(t, "", messages[1].TermsURL)
 		require.Equal(t, "", messages[2].TermsURL)
+		require.Equal(t, "", messages[3].TermsURL)
 	})
 }
 

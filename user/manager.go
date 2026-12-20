@@ -182,26 +182,17 @@ func (a *Manager) AuthenticateToken(token string) (*User, error) {
 }
 
 // AddUser adds a user with the given username, password and role
-func (a *Manager) AddUser(username, password string, role Role, hashed bool) error {
-	return a.addUser(username, password, role, hashed, time.Time{})
-}
-
-// AddUserWithTermsAccepted adds a user like AddUser, and records that they accepted the terms
-// of service at the given time.
-func (a *Manager) AddUserWithTermsAccepted(username, password string, role Role, hashed bool, accepted time.Time) error {
-	if accepted.IsZero() {
-		return ErrInvalidArgument
-	}
-	return a.addUser(username, password, role, hashed, accepted)
-}
-
-func (a *Manager) addUser(username, password string, role Role, hashed bool, termsAccepted time.Time) error {
+func (a *Manager) AddUser(username, password string, role Role, hashed, termsAccepted bool) error {
 	hash, err := a.maybeHashPassword(password, hashed)
 	if err != nil {
 		return err
 	}
+	var accepted time.Time
+	if termsAccepted {
+		accepted = time.Now()
+	}
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
-		return a.addUserTx(tx, username, hash, role, false, termsAccepted)
+		return a.addUserTx(tx, username, hash, role, false, accepted)
 	})
 }
 

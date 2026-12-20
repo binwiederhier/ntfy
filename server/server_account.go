@@ -51,12 +51,7 @@ func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request, v *
 		return errHTTPConflictUserExists
 	}
 	logvr(v, r).Tag(tagAccount).Field("user_name", newAccount.Username).Info("Creating user %s", newAccount.Username)
-	if acceptTerms {
-		err = s.userManager.AddUserWithTermsAccepted(newAccount.Username, newAccount.Password, user.RoleUser, false, time.Now())
-	} else {
-		err = s.userManager.AddUser(newAccount.Username, newAccount.Password, user.RoleUser, false)
-	}
-	if err != nil {
+	if err := s.userManager.AddUser(newAccount.Username, newAccount.Password, user.RoleUser, false, acceptTerms); err != nil {
 		if errors.Is(err, user.ErrInvalidArgument) {
 			return errHTTPBadRequestInvalidUsername
 		}

@@ -314,8 +314,8 @@ func TestServer_WebPush_Delete_EndpointOnlyIgnored(t *testing.T) {
 func TestServer_WebPush_Delete_OwningUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, configureAuth(t, newTestConfigWithWebPush(t, databaseURL)))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("ben")
 		require.Nil(t, err)
 		require.Nil(t, s.webPush.UpsertSubscription(testWebPushEndpoint, testWebPushAuth, testWebPushP256dh, u.ID, netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
@@ -356,7 +356,7 @@ func TestServer_WebPush_TopicSubscribeProtected_Allowed(t *testing.T) {
 		config.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, config)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "test-topic", user.PermissionReadWrite))
 
 		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"test-topic"}, testWebPushEndpoint), map[string]string{
@@ -390,7 +390,7 @@ func TestServer_WebPush_DeleteAccountUnsubscribe(t *testing.T) {
 		config := configureAuth(t, newTestConfigWithWebPush(t, databaseURL))
 		s := newTestServer(t, config)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "test-topic", user.PermissionReadWrite))
 
 		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"test-topic"}, testWebPushEndpoint), map[string]string{
@@ -466,9 +466,9 @@ func TestServer_WebPush_Publish_RemoveOnError(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsAfterReservation(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 		push := newTestWebPushReceiver(t)
 		addSubscriptionForUser(t, s, push.URL("/anon"), "", "secret-topic")
 		addSubscriptionForUser(t, s, push.URL("/phil"), testUserID(t, s, "phil"), "secret-topic")
@@ -492,8 +492,8 @@ func TestServer_WebPush_Publish_SkipsAfterReservation(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsRevokedAccessAndResumes(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionDenyAll)
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "alerts", user.PermissionRead))
 		push := newTestWebPushReceiver(t)
 		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "alerts")
@@ -537,8 +537,8 @@ func TestServer_WebPush_Publish_SkipsAnonymousAfterAccessChange(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 		ben, err := s.userManager.User("ben")
 		require.Nil(t, err)
 		admin, err := s.userManager.User("admin")
@@ -563,7 +563,7 @@ func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsUnknownUser(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		oldID := testUserID(t, s, "ben")
 		push := newTestWebPushReceiver(t)
 		addSubscriptionForUser(t, s, push.URL("/old-ben"), oldID, "public-topic")
@@ -571,7 +571,7 @@ func TestServer_WebPush_Publish_SkipsUnknownUser(t *testing.T) {
 		// The user is gone (web push rows left behind) and the name is taken again: the old ID gets
 		// nothing, even though anonymous users could read the topic
 		require.Nil(t, s.userManager.RemoveUser("ben"))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.NotEqual(t, oldID, testUserID(t, s, "ben"))
 		publishWebPushTestMessage(s, "public-topic")
 		require.Equal(t, 0, push.Count("/old-ben"))

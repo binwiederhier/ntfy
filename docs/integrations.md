@@ -51,6 +51,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Oh Dear](https://ohdear.app/docs/notifications/ntfy) - Website monitoring: uptime, certificates, broken links, cron jobs and DNS
 - [FastHook](https://www.fasthook.io/apps/ntfy/integrations) - Workflow automation for publishing ntfy notifications and triggering workflows from incoming ntfy messages
 - [RealUptime](https://realuptime.io/kb/send-alerts-to-ntfy) - Uptime and server monitoring with status pages; sends monitor down and recovery alerts, and error alerts, to an ntfy topic
+- [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Free, open-source Mac command center for indie makers running Apple apps and websites, with App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
 
 ## Integration via HTTP/SMTP/etc.
 

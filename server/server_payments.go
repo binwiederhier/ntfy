@@ -170,8 +170,9 @@ func (s *Server) handleAccountBillingSubscriptionCreate(w http.ResponseWriter, r
 			Enabled: stripe.Bool(true),
 		},
 	}
-	if s.config.StripeRequireTerms {
+	if s.config.TermsURL != "" {
 		// Stripe draws its own required checkbox, linking to the terms URL set in the Stripe dashboard
+		// (Settings, Public details), not to terms-url; without that URL, Stripe rejects the checkout
 		params.ConsentCollection = &stripe.CheckoutSessionConsentCollectionParams{
 			TermsOfService: stripe.String(string(stripe.CheckoutSessionConsentCollectionTermsOfServiceRequired)),
 		}

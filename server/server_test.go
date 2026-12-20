@@ -332,6 +332,22 @@ func TestServer_WebEnabled(t *testing.T) {
 	})
 }
 
+func TestServer_WebConfig_TermsURL(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"terms_url":""`)
+
+		conf := newTestConfig(t, databaseURL)
+		conf.TermsURL = "https://ntfy.sh/docs/terms/"
+		s2 := newTestServer(t, conf)
+		rr = request(t, s2, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"terms_url":"https://ntfy.sh/docs/terms/"`)
+	})
+}
+
 // TestServer_MetricsEnabled ensures that the /metrics endpoint serves the registered ntfy metrics
 // once the metrics handler is set (as Serve does when enable-metrics is configured).
 func TestServer_MetricsEnabled(t *testing.T) {

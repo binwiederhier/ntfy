@@ -41,11 +41,22 @@ func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request, v *
 	if newAccount.Email != "" && !emailAddressRegex.MatchString(newAccount.Email) {
 		return errHTTPBadRequestEmailAddressInvalid
 	}
+	// Admins creating an account for someone else are exempt: nobody saw the terms, so nothing is
+	// recorded for them either
+	acceptTerms := s.config.TermsURL != "" && !u.IsAdmin()
+	if acceptTerms && !newAccount.AcceptTerms {
+		return errHTTPBadRequestTermsNotAccepted
+	}
 	if existingUser, _ := s.userManager.User(newAccount.Username); existingUser != nil {
 		return errHTTPConflictUserExists
 	}
 	logvr(v, r).Tag(tagAccount).Field("user_name", newAccount.Username).Info("Creating user %s", newAccount.Username)
-	if err := s.userManager.AddUser(newAccount.Username, newAccount.Password, user.RoleUser, false); err != nil {
+	if acceptTerms {
+		err = s.userManager.AddUserWithTermsAccepted(newAccount.Username, newAccount.Password, user.RoleUser, false, time.Now())
+	} else {
+		err = s.userManager.AddUser(newAccount.Username, newAccount.Password, user.RoleUser, false)
+	}
+	if err != nil {
 		if errors.Is(err, user.ErrInvalidArgument) {
 			return errHTTPBadRequestInvalidUsername
 		}

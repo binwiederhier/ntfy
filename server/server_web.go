@@ -94,6 +94,7 @@ func newConfigResponse(conf *Config) *apiConfigResponse {
 		EnableReservations:  conf.EnableReservations,
 		EnableWebPush:       conf.WebPushPublicKey != "",
 		BillingContact:      conf.BillingContact,
+		TermsURL:            conf.TermsURL,
 		WebPushPublicKey:    conf.WebPushPublicKey,
 		DisallowedTopics:    conf.DisallowedTopics,
 	}

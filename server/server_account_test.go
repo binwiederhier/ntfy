@@ -111,6 +111,75 @@ func TestAccount_Login_InvalidCredentials(t *testing.T) {
 	})
 }
 
+func TestAccount_Signup_TermsRequired(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		conf.TermsURL = "https://ntfy.sh/docs/terms/"
+		s := newTestServer(t, conf)
+		defer s.closeDatabases()
+
+		for _, body := range []string{
+			`{"username":"phil", "password":"mypass"}`,
+			`{"username":"phil", "password":"mypass", "accept_terms": false}`,
+		} {
+			rr := request(t, s, "POST", "/v1/account", body, nil)
+			require.Equal(t, 400, rr.Code)
+			require.Equal(t, 40073, toHTTPError(t, rr.Body.String()).Code)
+			_, err := s.userManager.User("phil")
+			require.Equal(t, user.ErrUserNotFound, err)
+		}
+
+		before := time.Now().Unix()
+		rr := request(t, s, "POST", "/v1/account", `{"username":"phil", "password":"mypass", "accept_terms": true}`, nil)
+		require.Equal(t, 200, rr.Code)
+		u, err := s.userManager.User("phil")
+		require.Nil(t, err)
+		require.GreaterOrEqual(t, u.TermsAccepted.Unix(), before)
+		require.LessOrEqual(t, u.TermsAccepted.Unix(), time.Now().Unix())
+	})
+}
+
+func TestAccount_Signup_TermsNotConfigured(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		s := newTestServer(t, conf)
+		defer s.closeDatabases()
+
+		// Without terms-url, the field changes nothing: no acceptance is stored either way
+		rr := request(t, s, "POST", "/v1/account", `{"username":"phil", "password":"mypass", "accept_terms": true}`, nil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "POST", "/v1/account", `{"username":"ben", "password":"mypass"}`, nil)
+		require.Equal(t, 200, rr.Code)
+		for _, name := range []string{"phil", "ben"} {
+			u, err := s.userManager.User(name)
+			require.Nil(t, err)
+			require.True(t, u.TermsAccepted.IsZero())
+		}
+	})
+}
+
+func TestAccount_Signup_TermsRequired_AdminExempt(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		conf.TermsURL = "https://ntfy.sh/docs/terms/"
+		s := newTestServer(t, conf)
+		defer s.closeDatabases()
+
+		// An admin creating an account accepts nothing on the user's behalf, so nothing is stored
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		rr := request(t, s, "POST", "/v1/account", `{"username":"emma", "password":"emma"}`, map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, rr.Code)
+		u, err := s.userManager.User("emma")
+		require.Nil(t, err)
+		require.True(t, u.TermsAccepted.IsZero())
+	})
+}
+
 func TestAccount_Signup_UserExists(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)

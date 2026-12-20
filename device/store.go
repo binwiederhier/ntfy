@@ -148,7 +148,7 @@ func (s *Store) RemoveWithFID(id, fid string) error {
 // replica. Sends follow what the app reported (delivery), not what the server wants, so a
 // device is only sent to by FID once it said it left its FCM topics.
 func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
-	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic, DeliveryDevice)
+	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic)
 	if err != nil {
 		return nil, err
 	}

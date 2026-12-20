@@ -15,7 +15,7 @@ const (
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
 		LEFT JOIN user u ON u.id = d.user_id AND u.deleted IS NULL
-		WHERE t.topic = ? AND d.delivery = ?
+		WHERE t.topic = ? AND d.delivery = '` + DeliveryDevice + `'
 	`
 	sqliteInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)

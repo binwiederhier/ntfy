@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/util"
 )
 
@@ -430,6 +431,7 @@ const (
 			FOREIGN KEY (device_id) REFERENCES device (id) ON DELETE CASCADE
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables

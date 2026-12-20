@@ -2471,6 +2471,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.39.0 (UNRELEASED)
+
+**Features:**
+
+* Add `stripe-require-terms` option to require accepting the terms of service in Stripe Checkout. See [payments](config.md#payments)
+
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
 This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,

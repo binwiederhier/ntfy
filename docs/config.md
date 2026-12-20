@@ -2672,7 +2672,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `log-level`                                | `NTFY_LOG_LEVEL`                                | *string*                                            | `info`            | Defines the default log level, can be one of trace, debug, info, warn or error                                                                                                                                                          |
 
 The format for a *duration* is: `<number>(smhd)`, e.g. 30s, 20m, 1h or 3d.   
-The format for a *size* is: `<number>(GMK)`, e.g. 1G, 200M or 4000k.
+The format for a *size* is: `<number>(EPTGMK)`, e.g. 1G, 200M or 4000k. Units are case-insensitive and binary (1K = 1024 bytes).
 
 ## Command line options
 ```

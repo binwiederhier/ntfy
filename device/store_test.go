@@ -486,3 +486,40 @@ func TestStoreCountEmpty(t *testing.T) {
 		require.Equal(t, 0, count)
 	})
 }
+
+func TestStoreTargetsForTopicNoDeviceTableScan(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		// Many devices on one topic, none of them on device delivery yet (as at launch)
+		_, err := d.Exec(`
+			INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
+			SELECT 'd_' || i, 'fid' || i, 'android', '1.24.0', '', '1.2.3.0', 'topic', 'topic', 0, 0
+			FROM generate_series(1, 20000) i
+		`)
+		require.Nil(t, err)
+		_, err = d.Exec(`INSERT INTO device_topic (device_id, topic) SELECT 'd_' || i, 'hot' FROM generate_series(1, 20000) i`)
+		require.Nil(t, err)
+		_, err = d.Exec(`ANALYZE device; ANALYZE device_topic`)
+		require.Nil(t, err)
+		require.Empty(t, targetFIDs(t, store, "hot"))
+
+		// The generic plan must not scan the whole device table, for any topic
+		tx, err := d.Begin()
+		require.Nil(t, err)
+		defer tx.Rollback()
+		_, err = tx.Exec(`SET LOCAL plan_cache_mode = force_generic_plan`)
+		require.Nil(t, err)
+		_, err = tx.Exec(`PREPARE targets AS ` + device.PostgresSelectTargetsForTopicQuery)
+		require.Nil(t, err)
+		rows, err := tx.Query(`EXPLAIN EXECUTE targets('hot')`)
+		require.Nil(t, err)
+		defer rows.Close()
+		plan := make([]string, 0)
+		for rows.Next() {
+			var line string
+			require.Nil(t, rows.Scan(&line))
+			plan = append(plan, line)
+		}
+		require.Nil(t, rows.Err())
+		require.NotContains(t, strings.Join(plan, "\n"), "Seq Scan on device d", strings.Join(plan, "\n"))
+	})
+}

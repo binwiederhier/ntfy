@@ -2,6 +2,7 @@ package user
 
 import (
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 )
 
 // Initial PostgreSQL schema
@@ -200,8 +201,19 @@ const (
 	`
 )
 
+// The per-publish device lookup only wants devices on device delivery. This index keeps it from scanning the whole
+// device table for a topic with many devices, as long as few of them use device delivery.
+const (
+	postgresCreateDeviceDeliveryIndexQuery = `
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
+	`
+
+	// 13 -> 14: The partial index on devices that get per-device sends
+	postgresMigrate13To14UpdateQueries = postgresCreateDeviceDeliveryIndexQuery
+)
+
 var (
-	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery)
+	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery + postgresCreateDeviceDeliveryIndexQuery)
 
 	// postgresMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -213,5 +225,6 @@ var (
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(postgresMigrate13To14UpdateQueries),
 	}
 )

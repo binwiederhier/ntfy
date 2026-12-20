@@ -49,6 +49,7 @@ const (
 			stripe_subscription_cancel_at INT,
 			created INT NOT NULL,
 			deleted INT,
+			terms_accepted INT,
 		    FOREIGN KEY (tier_id) REFERENCES tier (id)
 		);
 		CREATE UNIQUE INDEX idx_user ON user (user);
@@ -435,6 +436,13 @@ const (
 	sqliteMigrate11To12UpdateQueries = sqliteCreateDeviceTablesQuery
 )
 
+// 12 -> 13: When the user accepted the terms of service at signup. Existing users have none.
+const (
+	sqliteMigrate12To13UpdateQueries = `
+		ALTER TABLE user ADD COLUMN terms_accepted INT;
+	`
+)
+
 var (
 	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
 
@@ -452,6 +460,7 @@ var (
 		{From: 9, To: 10}:  schema.Query(sqliteMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(sqliteMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
+		{From: 12, To: 13}: schema.Query(sqliteMigrate12To13UpdateQueries),
 	}
 )
 

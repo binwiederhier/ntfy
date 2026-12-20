@@ -12,17 +12,18 @@ import (
 
 // User is a struct that represents a user
 type User struct {
-	ID          string
-	Name        string
-	Hash        string // Password hash (bcrypt)
-	Token       string // Only set if token was used to log in
-	Role        Role
-	Prefs       *Prefs
-	Tier        *Tier
-	Billing     *Billing
-	SyncTopic   string
-	Provisioned bool // Whether the user was provisioned by the config file
-	Deleted     bool // Whether the user was soft-deleted
+	ID            string
+	Name          string
+	Hash          string // Password hash (bcrypt)
+	Token         string // Only set if token was used to log in
+	Role          Role
+	Prefs         *Prefs
+	Tier          *Tier
+	Billing       *Billing
+	SyncTopic     string
+	Provisioned   bool      // Whether the user was provisioned by the config file
+	Deleted       bool      // Whether the user was soft-deleted
+	TermsAccepted time.Time // When the user accepted the terms of service at signup; zero if they never did
 }
 
 // TierID returns the ID of the User.Tier, or an empty string if the user has no tier,

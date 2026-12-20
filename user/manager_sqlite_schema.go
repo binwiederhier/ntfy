@@ -431,6 +431,7 @@ const (
 			FOREIGN KEY (device_id) REFERENCES device (id) ON DELETE CASCADE
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables
@@ -444,19 +445,8 @@ const (
 	`
 )
 
-// The per-publish device lookup only wants devices on device delivery. This index keeps it from scanning the whole
-// device table for a topic with many devices, as long as few of them use device delivery.
-const (
-	sqliteCreateDeviceDeliveryIndexQuery = `
-		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
-	`
-
-	// 13 -> 14: The partial index on devices that get per-device sends
-	sqliteMigrate13To14UpdateQueries = sqliteCreateDeviceDeliveryIndexQuery
-)
-
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery + sqliteCreateDeviceDeliveryIndexQuery)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -473,7 +463,6 @@ var (
 		{From: 10, To: 11}: schema.Query(sqliteMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(sqliteMigrate12To13UpdateQueries),
-		{From: 13, To: 14}: schema.Query(sqliteMigrate13To14UpdateQueries),
 	}
 )
 

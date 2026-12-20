@@ -23,7 +23,7 @@ import (
 
 const (
 	minBcryptTimingMillis = int64(40) // Ideally should be >100ms, but this should also run on a Raspberry Pi without massive resources
-	latestSchemaVersion   = 14        // The user schema's version after all migrations; bump with every migration
+	latestSchemaVersion   = 13        // The user schema's version after all migrations; bump with every migration
 )
 
 // newManagerFunc creates a Manager with the given config. Calling it multiple
@@ -3791,7 +3791,7 @@ func TestMigrationFrom11To12SQLite(t *testing.T) {
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	testMigrationFrom11To12(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 11 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	checkMigrated11To12(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigrated11To12(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_device_delivery_device'`)
 	checkMigratedSqliteSchema(t, filename)
 }
 
@@ -3806,7 +3806,7 @@ func TestMigrationFrom11To12Postgres(t *testing.T) {
 		return a
 	}
 	testMigrationFrom11To12(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 11 WHERE store = 'user'`)
-	checkMigrated11To12(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+	checkMigrated11To12(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_device_delivery_device'`)
 }
 
 // testMigrationFrom11To12 turns the manager's database back into a version 11 one, and closes it
@@ -3821,8 +3821,8 @@ func testMigrationFrom11To12(t *testing.T, a *Manager, setVersionQuery string) {
 	require.Nil(t, a.Close())
 }
 
-// checkMigrated11To12 checks that the migration created the device tables
-func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
+// checkMigrated11To12 checks that the migration created the device tables and the partial index on device delivery
+func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery, countIndexQuery string) {
 	t.Helper()
 	var version int
 	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
@@ -3834,6 +3834,9 @@ func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
 	var fid string
 	require.Nil(t, a.db.QueryRow(`SELECT d.fid FROM device_topic t JOIN device d ON d.id = t.device_id WHERE t.topic = 'alerts'`).Scan(&fid))
 	require.Equal(t, "fid1", fid)
+	var indexes int
+	require.Nil(t, a.db.QueryRow(countIndexQuery).Scan(&indexes))
+	require.Equal(t, 1, indexes)
 }
 
 func TestManager_AddUserTermsAccepted(t *testing.T) {
@@ -3898,49 +3901,6 @@ func checkMigrated12To13(t *testing.T, a *Manager, selectVersionQuery string) {
 	ben, err := a.User("ben")
 	require.Nil(t, err)
 	require.WithinDuration(t, time.Now(), ben.TermsAccepted, 5*time.Second)
-}
-
-func TestMigrationFrom13To14SQLite(t *testing.T) {
-	filename := filepath.Join(t.TempDir(), "user.db")
-	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom13To14(t, a, `UPDATE schemaVersion SET version = 13 WHERE id = 1`)
-	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	checkMigrated13To14(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_device_delivery_device'`)
-	checkMigratedSqliteSchema(t, filename)
-}
-
-func TestMigrationFrom13To14Postgres(t *testing.T) {
-	schemaDSN := dbtest.CreateTestPostgresSchema(t)
-	open := func() *Manager {
-		host, err := pg.Open(schemaDSN)
-		require.Nil(t, err)
-		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
-		require.Nil(t, err)
-		t.Cleanup(func() { a.Close() })
-		return a
-	}
-	testMigrationFrom13To14(t, open(), `UPDATE schema_version SET version = 13 WHERE store = 'user'`)
-	checkMigrated13To14(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_device_delivery_device'`)
-}
-
-// testMigrationFrom13To14 turns the manager's database back into a version 13 one, and closes it
-func testMigrationFrom13To14(t *testing.T, a *Manager, setVersionQuery string) {
-	t.Helper()
-	_, err := a.db.Exec(`DROP INDEX idx_device_delivery_device`)
-	require.Nil(t, err)
-	_, err = a.db.Exec(setVersionQuery)
-	require.Nil(t, err)
-	require.Nil(t, a.Close())
-}
-
-// checkMigrated13To14 checks that the migration created the partial index on device delivery
-func checkMigrated13To14(t *testing.T, a *Manager, selectVersionQuery, countIndexQuery string) {
-	t.Helper()
-	var version, indexes int
-	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
-	require.Equal(t, latestSchemaVersion, version)
-	require.Nil(t, a.db.QueryRow(countIndexQuery).Scan(&indexes))
-	require.Equal(t, 1, indexes)
 }
 
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it

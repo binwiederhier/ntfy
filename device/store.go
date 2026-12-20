@@ -3,6 +3,7 @@ package device
 import (
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"heckel.io/ntfy/v2/db"
@@ -12,6 +13,11 @@ import (
 const (
 	idPrefix = "d_"
 	idLength = 26 // Includes the prefix: 24 random characters
+)
+
+var (
+	// IDPattern matches the device IDs that Create generates, for the server's routes and request checks
+	IDPattern = idPrefix + "[A-Za-z0-9]{" + strconv.Itoa(idLength-len(idPrefix)) + "}"
 )
 
 // Store holds the database connection and queries for registered devices.

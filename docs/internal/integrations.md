@@ -89,7 +89,7 @@ A device is on one path or the other (both only for a moment while it switches),
 | `FirebaseKeepaliveInterval` | `~control` keepalive interval, default 3h (`server/config.go`, no flag) |
 | `FirebasePollInterval` | `~poll` interval, default 20m (no flag, currently unused) |
 | `FirebaseQuotaExceededPenaltyDuration` | Visitor lockout after a quota error, default 10m (no flag) |
-| `firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
+| `experimental-firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
 
 The `nofirebase` build tag compiles FCM out (`server/server_firebase_dummy.go`,
 `server/server_firebase_service_dummy.go`, `firebase/service_dummy.go`).
@@ -262,7 +262,7 @@ a device gets the full content of protected topics, and no poll request is neede
 | `server/server_firebase_service.go` | `createFirebaseService`; the server field is `s.firebase` |
 
 **Registration and switching.** A device row has `requested_delivery` (what the server wants, set from
-`firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
+`experimental-firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
 does). The app starts on `topic`, reads `requested_delivery` from the response, registers again with
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.

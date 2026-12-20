@@ -51,6 +51,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Oh Dear](https://ohdear.app/docs/notifications/ntfy) - Website monitoring: uptime, certificates, broken links, cron jobs and DNS
 - [FastHook](https://www.fasthook.io/apps/ntfy/integrations) - Workflow automation for publishing ntfy notifications and triggering workflows from incoming ntfy messages
 - [RealUptime](https://realuptime.io/kb/send-alerts-to-ntfy) - Uptime and server monitoring with status pages; sends monitor down and recovery alerts, and error alerts, to an ntfy topic
+- [Proxmint](https://proxmint.com/docs/ntfy) - Proxy service; sends a push when a bandwidth pack has less than 10% left and when it runs out
 
 ## Integration via HTTP/SMTP/etc.
 

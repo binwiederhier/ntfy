@@ -375,6 +375,12 @@
 # enable-login: false
 # enable-reservations: false
 
+# If set, users must accept the terms of service at this URL to sign up. The web app shows a required
+# checkbox linking to it, and the time of acceptance is stored with the new account. Accounts created
+# by an admin are not asked.
+#
+# terms-url:
+
 # Server URL of a Firebase/APNS-connected ntfy server (likely "https://ntfy.sh").
 #
 # iOS users:

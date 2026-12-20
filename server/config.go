@@ -228,6 +228,7 @@ type Config struct {
 	ProxyTrustedPrefixes                 []netip.Prefix // List of trusted proxy networks (IPv4 or IPv6) that will be stripped from the Forwarded header if BehindProxy is true
 	StripeSecretKey                      string
 	StripeWebhookKey                     string
+	StripeRequireTerms                   bool // If set, Stripe Checkout requires accepting the terms of service (URL set in the Stripe dashboard)
 	StripePriceCacheDuration             time.Duration
 	BillingContact                       string
 	EnableSignup                         bool // Enable creation of accounts via API and UI
@@ -364,6 +365,7 @@ func NewConfig() *Config {
 		ProxyForwardedHeader:                 "X-Forwarded-For",            // Default header for reverse proxy client IPs
 		StripeSecretKey:                      "",
 		StripeWebhookKey:                     "",
+		StripeRequireTerms:                   false,
 		StripePriceCacheDuration:             DefaultStripePriceCacheDuration,
 		BillingContact:                       "",
 		EnableSignup:                         false,

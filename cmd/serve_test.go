@@ -777,3 +777,11 @@ func TestCLI_Serve_BanThresholdTooLarge(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "ban-threshold")
 }
+
+func TestCLI_Serve_StripeRequireTermsValidation(t *testing.T) {
+	configFile := newEmptyFile(t) // Avoid issues with existing server.yml file on system
+	app, _, _, _ := newTestApp()
+	err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--stripe-require-terms"})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "stripe-require-terms requires stripe-secret-key")
+}

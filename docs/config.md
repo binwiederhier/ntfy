@@ -924,7 +924,7 @@ has a token `tk_f099we8uzj7xi5qshzajwp6jffvkz` with the label "Backup script".
     The admin socket is **experimental**. Options and behavior may still change between releases. The `ntfy user`,
     `ntfy access`, `ntfy token` and `ntfy tier` commands do not use it yet; they still write to the database directly.
 
-ntfy can serve its admin API on a local unix socket, set with `listen-admin-unix` (e.g.
+ntfy can serve its admin API on a local unix socket, set with `experimental-listen-admin-unix` (e.g.
 `/run/ntfy/admin.sock`). It is off by default.
 
 The socket needs no password or token: **being able to open the socket is the authorization**. It is created with
@@ -2323,8 +2323,9 @@ subscribers on all of them. It requires **PostgreSQL** as the database backend (
 the tables the nodes coordinate through. If you use [attachments](#attachments), the nodes also need shared attachment
 storage, since a node's local cache directory cannot serve files uploaded via another node.
 
-Clustering is enabled by setting `cluster-listen`. (Before v2.38.0 the cluster options were prefixed with
-`experimental-`, e.g. `experimental-cluster-listen`; the old names still work.) Nodes find each other through the shared database and
+Clustering is enabled by setting `cluster-listen`. (Up to v2.38.0, the cluster options were prefixed with
+`experimental-`, e.g. `experimental-cluster-listen`. The old names still work for now, see
+[deprecations](deprecations.md).) Nodes find each other through the shared database and
 forward published messages to each other over a private HTTP listener. Every node also reads new messages from the
 database and delivers those its subscribers have not had yet, so a message a peer failed to forward still arrives, a
 little later. Scheduled (delayed) messages are claimed by one node, so each is sent once, and jobs that must run only
@@ -2586,7 +2587,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `listen-https`                             | `NTFY_LISTEN_HTTPS`                             | `[host]:port`                                       | -                 | Listen address for the HTTPS web server. If set, you also need to set `key-file` and `cert-file`.                                                                                                                                       |
 | `listen-unix`                              | `NTFY_LISTEN_UNIX`                              | *filename*                                          | -                 | Path to a Unix socket to listen on                                                                                                                                                                                                      |
 | `listen-unix-mode`                         | `NTFY_LISTEN_UNIX_MODE`                         | *file mode*                                         | *system default*  | File mode of the Unix socket, e.g. 0700 or 0777                                                                                                                                                                                         |
-| `listen-admin-unix`           | `NTFY_LISTEN_ADMIN_UNIX`           | *filename*                                          | -                 | Experimental. Path of the local [admin socket](#admin-socket), e.g. `/run/ntfy/admin.sock`; off if empty or `"-"`. Only opened if auth is configured; not available on Windows |
+| `experimental-listen-admin-unix`           | `NTFY_EXPERIMENTAL_LISTEN_ADMIN_UNIX`           | *filename*                                          | -                 | Experimental. Path of the local [admin socket](#admin-socket), e.g. `/run/ntfy/admin.sock`; off if empty or `"-"`. Only opened if auth is configured; not available on Windows |
 | `key-file`                                 | `NTFY_KEY_FILE`                                 | *filename*                                          | -                 | HTTPS/TLS private key file, only used if `listen-https` is set.                                                                                                                                                                         |
 | `cert-file`                                | `NTFY_CERT_FILE`                                | *filename*                                          | -                 | HTTPS/TLS certificate file, only used if `listen-https` is set.                                                                                                                                                                         |
 | `firebase-key-file`                        | `NTFY_FIREBASE_KEY_FILE`                        | *filename*                                          | -                 | If set, also publish messages to a Firebase Cloud Messaging (FCM) topic for your app. This is optional and only required to save battery when using the Android app. See [Firebase (FCM)](#firebase-fcm).                               |
@@ -2710,7 +2711,7 @@ OPTIONS:
    --listen-https value, --listen_https value, -L value                                                                   ip:port used as HTTPS listen address [$NTFY_LISTEN_HTTPS]
    --listen-unix value, --listen_unix value, -U value                                                                     listen on unix socket path [$NTFY_LISTEN_UNIX]
    --listen-unix-mode value, --listen_unix_mode value                                                                     file permissions of unix socket, e.g. 0700 (default: system default) [$NTFY_LISTEN_UNIX_MODE]
-   --listen-admin-unix value, --listen_admin_unix value                                         experimental: unix socket path for credential-less local admin API access, e.g. /run/ntfy/admin.sock; empty or "-" disables it [$NTFY_LISTEN_ADMIN_UNIX]
+   --experimental-listen-admin-unix value, --experimental_listen_admin_unix value                                         experimental: unix socket path for credential-less local admin API access, e.g. /run/ntfy/admin.sock; empty or "-" disables it [$NTFY_EXPERIMENTAL_LISTEN_ADMIN_UNIX]
    --key-file value, --key_file value, -K value                                                                           private key file, if listen-https is set [$NTFY_KEY_FILE]
    --cert-file value, --cert_file value, -E value                                                                         certificate file, if listen-https is set [$NTFY_CERT_FILE]
    --firebase-key-file value, --firebase_key_file value, -F value                                                         Firebase credentials file; if set additionally publish to FCM topic [$NTFY_FIREBASE_KEY_FILE]

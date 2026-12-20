@@ -500,7 +500,7 @@ func TestCLI_Serve_ListenAdminUnixDisabled(t *testing.T) {
 	configFile := newEmptyFile(t)
 	go func() {
 		app, _, _, _ := newTestApp()
-		err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--listen-http=-", "--listen-unix=" + sockFile, "--auth-file=" + filepath.Join(dir, "user.db"), "--listen-admin-unix=-"})
+		err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--listen-http=-", "--listen-unix=" + sockFile, "--auth-file=" + filepath.Join(dir, "user.db"), "--experimental-listen-admin-unix=-"})
 		require.Nil(t, err)
 	}()
 	for i := 0; i < 40 && !util.FileExists(sockFile); i++ {
@@ -516,7 +516,7 @@ func TestCLI_Serve_ExperimentalListenAdminUnix(t *testing.T) {
 	configFile := newEmptyFile(t)
 	go func() {
 		app, _, _, _ := newTestApp()
-		err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--listen-http=-", "--listen-unix=" + filepath.Join(dir, "ntfy.sock"), "--auth-file=" + filepath.Join(dir, "user.db"), "--listen-admin-unix=" + adminSockFile})
+		err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--listen-http=-", "--listen-unix=" + filepath.Join(dir, "ntfy.sock"), "--auth-file=" + filepath.Join(dir, "user.db"), "--experimental-listen-admin-unix=" + adminSockFile})
 		require.Nil(t, err)
 	}()
 	for i := 0; i < 40 && !util.FileExists(adminSockFile); i++ {
@@ -646,7 +646,7 @@ func TestIP_Host_Parsing(t *testing.T) {
 }
 
 func TestCLI_Serve_ClusterFlagsWithoutExperimentalPrefix(t *testing.T) {
-	// The cluster and admin socket flags dropped "experimental-"; the old names keep working on the
+	// The cluster flags dropped "experimental-"; the old names keep working on the
 	// command line and in server.yml, so existing configs need no change
 	configFile := newEmptyFile(t)
 	app, _, _, _ := newTestApp()
@@ -797,6 +797,42 @@ func TestCLI_Serve_BanThresholdTooLarge(t *testing.T) {
 	err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--ban-file=" + banFile, "--ban-threshold=10000000000000000", "--auth-default-access=invalid"})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "ban-threshold")
+}
+
+func TestServe_ClusterFlagsOldNames(t *testing.T) {
+	// The "experimental-" names are deprecated but must keep working for a few releases, see docs/deprecations.md
+	names := []string{
+		"cluster-node-id",
+		"cluster-listen",
+		"cluster-advertise-url",
+		"cluster-secret",
+		"cluster-role",
+		"cluster-batch-linger",
+		"cluster-drain-delay",
+		"cluster-drain-duration",
+	}
+	for _, name := range names {
+		oldName := "experimental-" + name
+		run := func(t *testing.T, args []string) string {
+			var value string
+			app := cli.NewApp()
+			app.Flags = flagsServe
+			app.Before = initConfigFileInputSourceFunc("config", flagsServe, nil)
+			app.Action = func(c *cli.Context) error {
+				value = c.String(name)
+				return nil
+			}
+			require.Nil(t, app.Run(append([]string{"ntfy", "--config=" + newEmptyFile(t)}, args...)))
+			return value
+		}
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, "from-cli", run(t, []string{"--" + oldName + "=from-cli"}))
+
+			configFile := filepath.Join(t.TempDir(), "server.yml")
+			require.Nil(t, os.WriteFile(configFile, []byte(oldName+": from-config\n"), 0600))
+			require.Equal(t, "from-config", run(t, []string{"--config=" + configFile}))
+		})
+	}
 }
 
 func TestServe_CacheBatchSizeEnvVars(t *testing.T) {

@@ -230,7 +230,7 @@ sequenceDiagram
 | Firebase | Note the `user.Auther` nil-interface dance (issue #641) |
 | Limit service | `limit.New` with a usage store on the user database (`createUsageStore`), or memory only |
 | Visitor env, topic service | `newVisitorEnv`; `tp.New` with `createTopicStore` |
-| Cluster | `cluster.New`; nop unless `experimental-cluster-listen` is set |
+| Cluster | `cluster.New`; nop unless `cluster-listen` is set |
 | Tail | Only with a message cache; starts `runTail` |
 | Start | `s.limiter.Start`, `s.topicService.Start` load their state |
 

@@ -31,11 +31,11 @@
 # listen-unix: <socket-path>
 # listen-unix-mode: <linux permissions, e.g. 0700>
 
-# Local admin socket that serves the admin API without credentials. Whoever can open the
+# Experimental: local admin socket that serves the admin API without credentials. Whoever can open the
 # socket (mode 0660: the ntfy user and group, and root) can manage users without a password. Off by default.
 # The socket is only opened if auth-file or database-url is set. Not available on Windows.
 #
-# listen-admin-unix: "/run/ntfy/admin.sock"
+# experimental-listen-admin-unix: "/run/ntfy/admin.sock"
 
 # Path to the private key & cert file for the HTTPS web server. Not used if "listen-https" is not set.
 #
@@ -90,7 +90,7 @@
 # node of a cluster that shares a PostgreSQL database. Messages a node misses (e.g. a dropped
 # node-to-node batch) are recovered from the database. Request rate limits are enforced per node,
 # not across the cluster; daily message, e-mail and phone call limits are shared through the
-# database. The names with an "experimental-" prefix (e.g. experimental-cluster-listen) still work.
+# database. The deprecated names with an "experimental-" prefix (e.g. experimental-cluster-listen) still work.
 #
 # - cluster-listen is the ip:port of the dedicated fan-out listener that peer nodes
 #   talk to. Bind it to a private network interface (e.g. "10.0.0.5:2587"); the public listeners

@@ -204,7 +204,7 @@ ntfy serve
    |  +- user.NewPostgresManager / NewSQLiteManager
    |  +- newFirebaseClient
    |  +- limit.New, newVisitorEnv, topicService
-   |  +- cluster.New                      enabled by experimental-cluster-listen
+   |  +- cluster.New                      enabled by cluster-listen
    |  +- go runTail, limiter.Start, topicService.Start
    +- go sigHandlerShutdown               SIGTERM/SIGINT: Drain, then Stop
    +- s.Run()                             blocks on first listener error

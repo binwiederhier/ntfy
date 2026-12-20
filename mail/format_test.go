@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -206,4 +207,42 @@ Attachment: https://example.com/cat.jpg (cat.jpg)
 --
 This message was sent by 1.2.3.4 at Fri, 24 Dec 2021 21:43:24 UTC via https://ntfy.sh/alerts`
 	require.Equal(t, expected, actual)
+}
+
+func TestFormatMail_PlaceholderInTitleNotSubstituted(t *testing.T) {
+	actual, err := formatMail("https://ntfy.sh", "1.2.3.4", "ntfy@ntfy.sh", "phil@example.com", &model.Message{
+		ID:      "abc",
+		Time:    1640382204,
+		Event:   "message",
+		Topic:   "alerts",
+		Title:   "{message}",
+		Message: "x\r\nReply-To: attacker@example.com\r\nX-Injected: yes\r\n\r\n<h1>hi</h1>",
+	})
+	require.Nil(t, err)
+	headers := actual[:strings.Index(actual, "\n\n")]
+	require.Contains(t, headers, "\nSubject: {message}\n")
+	require.NotContains(t, headers, "X-Injected")
+	require.NotContains(t, headers, "Reply-To")
+}
+
+func TestFormatMail_PlaceholderInToNotSubstituted(t *testing.T) {
+	actual, err := formatMail("https://ntfy.sh", "1.2.3.4", "ntfy@ntfy.sh", "phil+{message}@example.com", &model.Message{
+		ID:      "abc",
+		Time:    1640382204,
+		Event:   "message",
+		Topic:   "alerts",
+		Title:   "t",
+		Message: "x\nX-Injected: yes",
+	})
+	require.Nil(t, err)
+	require.Contains(t, actual, "\nTo: phil+{message}@example.com\n")
+	require.Equal(t, 1, strings.Count(actual, "X-Injected"))
+}
+
+func TestFormatMail_NewlineInHeaderValueRejected(t *testing.T) {
+	m := &model.Message{ID: "abc", Time: 1640382204, Event: "message", Topic: "alerts", Message: "hi"}
+	_, err := formatMail("https://ntfy.sh", "1.2.3.4", "ntfy@ntfy.sh", "phil@example.com\r\nBcc: x@example.com", m)
+	require.Error(t, err)
+	_, err = formatMail("https://ntfy.sh", "1.2.3.4", "ntfy@ntfy.sh\nBcc: x@example.com", "phil@example.com", m)
+	require.Error(t, err)
 }

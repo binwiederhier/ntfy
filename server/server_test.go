@@ -85,7 +85,7 @@ func TestServer_PublishWithFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		response := request(t, s, "PUT", "/mytopic", "my first message", nil)
 		msg1 := toMessage(t, response.Body.String())
@@ -104,7 +104,7 @@ func TestServer_PublishWithoutFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		response := request(t, s, "PUT", "/mytopic", "my first message", map[string]string{
 			"firebase": "no",
@@ -978,6 +978,12 @@ func TestServer_PollWithQueryFilters(t *testing.T) {
 			messages := toMessages(t, response.Body.String())
 			require.Equal(t, 0, len(messages), "Query failed: "+query)
 		}
+
+		response = request(t, s, "GET", "/mytopic/json?poll=1", "", map[string]string{
+			"Priority": "i",
+		})
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, 2, len(toMessages(t, response.Body.String())))
 	})
 }
 
@@ -1591,6 +1597,31 @@ func TestServer_PublishEmailVerify_BoolValueNoVerifyUsesPrimary(t *testing.T) {
 		require.Equal(t, 200, response.Code)
 		waitFor(t, func() bool { return mailer.LastTo() != "" }) // E-Mail publishing happens in a Go routine
 		require.Equal(t, "zzz@example.com", mailer.LastTo())
+	})
+}
+
+func TestServer_PublishEmailVerify_BoolValueCaseInsensitive(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		mailer := &testMailer{}
+		s.mailer = mailer
+		defer s.closeDatabases()
+
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		u, err := s.userManager.User("phil")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.AddEmail(u.ID, "phil@example.com"))
+
+		// Like all other boolean parameters, "Yes"/"TRUE" must work, and not be rejected as an invalid address
+		for _, val := range []string{"Yes", "TRUE"} {
+			response := request(t, s, "PUT", "/mytopic", "hi", map[string]string{
+				"Email":         val,
+				"Authorization": util.BasicAuth("phil", "phil"),
+			})
+			require.Equal(t, 200, response.Code, "expected 200 for email: %s", val)
+		}
+		waitFor(t, func() bool { return mailer.LastTo() != "" }) // E-Mail publishing happens in a Go routine
+		require.Equal(t, "phil@example.com", mailer.LastTo())
 	})
 }
 
@@ -2270,7 +2301,7 @@ func TestServer_PublishAsJSON_WithoutFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		body := `{"topic":"mytopic","message": "my first message","firebase":"no"}`
 		response := request(t, s, "PUT", "/", body, nil)
@@ -5040,7 +5071,7 @@ func TestServer_DeleteMessage_WithFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		// Publish a message
 		response := request(t, s, "PUT", "/mytopic/firebase-seq", "test message", nil)
@@ -5065,7 +5096,7 @@ func TestServer_ClearMessage_WithFirebase(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		sender := newTestFirebaseSender(10)
 		s := newTestServer(t, newTestConfig(t, databaseURL))
-		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+		s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 		// Publish a message
 		response := request(t, s, "PUT", "/mytopic/firebase-clear-seq", "test message", nil)
@@ -5940,7 +5971,7 @@ func TestServer_Publish_InvalidUTF8WithFirebase(t *testing.T) {
 	// receives clean UTF-8 strings rather than invalid byte sequences
 	sender := newTestFirebaseSender(10)
 	s := newTestServer(t, newTestConfig(t, ""))
-	s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true})
+	s.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
 
 	response := request(t, s, "PUT", "/mytopic", "", map[string]string{
 		"X-Message": "notificaci\xf3n: alerta",
@@ -6384,4 +6415,13 @@ func TestServer_AnonymousEmailDailyCapShared(t *testing.T) {
 		require.Equal(t, 429, response.Code)
 		require.Equal(t, 42902, toHTTPError(t, response.Body.String()).Code)
 	})
+}
+
+func TestServer_SingleNodeDoesNotTrackBucketDeltas(t *testing.T) {
+	// Without a cluster nothing drains the deltas, so the limiter does not keep them
+	s := newTestServer(t, newTestConfig(t, ""))
+	for i := 0; i < 5; i++ {
+		require.Equal(t, 200, request(t, s, "GET", "/mytopic/json?poll=1", "", nil).Code)
+	}
+	require.Empty(t, s.limiter.BucketDeltas())
 }

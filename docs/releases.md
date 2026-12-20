@@ -6,11 +6,115 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 | Component        | Version | Release date  |
 |------------------|---------|---------------|
-| ntfy server      | v2.37.2 | Nov 3, 2026   |
+| ntfy server      | v2.38.4 | Dec 8, 2026   |
 | ntfy Android app | v1.25.2 | July 23, 2026 |
 | ntfy iOS app     | v1.7.0  | May 30, 2026  |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
+
+## ntfy server v2.38.4
+Released December 8, 2026
+
+This is a security release. Web push subscriptions now stop receiving messages as soon as read access to the topic
+is revoked, and only their own browser or user can change or delete them. It also fixes header injection in e-mail
+notifications and rate limits e-mail publishers by their own IP address. Upgrading is recommended, especially if you
+enable web push or e-mail.
+
+**Security:**
+
+* E-mail notifications: fill in the email template in a single pass, so a title like `{message}` can no longer pull the message body (and any line breaks in it) into the email headers, and reject header values containing line breaks ([GHSA-7xx5-g7x3-8c3r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-7xx5-g7x3-8c3r), thanks to [@setiabudhi21](https://github.com/setiabudhi21) for reporting)
+* E-mail publishing: rate limit each sender by its own IP address instead of putting all senders into one shared visitor (0.0.0.0) when `behind-proxy` is off, so one sender can no longer use up the e-mail publishing limits of everyone else (thanks to Nikita Bakutov of [Sandboxer](https://sandboxer.ru) for reporting)
+* Web push: only the browser that created a web push subscription (proven by its secret `auth` key) or the user it belongs to can change or delete it. Before, knowing the subscription's endpoint URL was enough to delete it or to replace its keys and topics, silently stopping notifications to that browser. Web app tabs opened before the upgrade need a reload before turning off notifications works there without being logged in ([GHSA-c8r6-45rw-g75r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c8r6-45rw-g75r), thanks to [@leediay153](https://github.com/leediay153) for reporting)
+* Web push: check read access to the topic again before every web push notification, so a subscription stops receiving messages once access is revoked (ACL reset, topic reserved, account deleted). Before, it kept receiving them until it expired, up to 60 days later. Access granted again resumes delivery without re-subscribing ([GHSA-c7vj-j428-357f](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c7vj-j428-357f), [GHSA-76j2-55xc-h6qr](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-76j2-55xc-h6qr), [GHSA-xx95-qxxg-mxcp](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-xx95-qxxg-mxcp); thanks to [@xIllunight](https://github.com/xIllunight), [@haxowl](https://github.com/haxowl), [@mega-wave-inc](https://github.com/mega-wave-inc), Ugur Celik ([ucsurf](https://uc.surf)) and Dickson Wu of SEAL & CertiK for reporting)
+
+**Bug fixes + maintenance:**
+
+* Update Go and web app dependencies
+
+## ntfy server v2.38.3
+Released November 27, 2026
+
+This is a security release. It closes a gap in the web push endpoint check, which let anyone who can read a topic
+make the server send requests to hosts of their choosing, and adds an option to limit Firebase messages per visitor
+and topic. Upgrading is recommended if you enable web push.
+
+**Security:**
+
+* Web push: check endpoints against the parsed URL host instead of the raw string, so endpoints like `https://attacker.example?x.mozaws.net/` that only look like an allowed push service are rejected; such endpoints that were already stored are removed, and redirects are no longer followed ([GHSA-j5px-666m-5p3f](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-j5px-666m-5p3f), [GHSA-h4w9-5cmv-92hv](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-h4w9-5cmv-92hv), thanks to [@jpabeem](https://github.com/jpabeem), [@brennocm](https://github.com/brennocm), and a researcher via [VulnCheck](https://www.vulncheck.com) (VC-CVD-02258) for reporting)
+
+**Bug fixes + maintenance:**
+
+* Add `experimental-firebase-limit` option to limit Firebase messages per visitor and topic for users without a paid plan (this option will go away in a future release) to stay within FCM's hourly fanout budget, which recently caused about half of all Firebase messages to fail ([#2249](https://github.com/binwiederhier/ntfy/issues/2249))
+
+## ntfy server v2.38.2
+Released November 25, 2026
+
+This is a security release. It upgrades the SMTP server library used for e-mail publishing, which fixes a memory
+exhaustion attack, and closes two holes in topic reservations, where a user could reserve topics covered by an
+admin's wildcard access entry, or reserve topics at all on a tier without reservations. It also stops clients behind
+proxies like HAProxy from spoofing their IP address to get around rate limits. Upgrading is recommended if you
+enable e-mail publishing, reservations, or run ntfy behind a proxy.
+
+**Security:**
+
+* E-mail publishing: upgrade the SMTP server library ([go-smtp](https://github.com/emersion/go-smtp)) from v0.17.0 to v0.26.0, which fixes unbounded memory allocation when a client sends a command between two `BDAT` chunks ([GO-2026-7029](https://pkg.go.dev/vuln/GO-2026-7029)); incoming mail now has to use CRLF line endings, as required by the SMTP standard
+* Reservations: wildcard access entries with an underscore (e.g. `mytopic_*`) now block reservations of topics they cover, so users can no longer reserve a topic inside such a namespace and become its owner (thanks to [@DogukanK](https://github.com/DogukanK) for reporting)
+* Reservations: users on a tier with a reservation limit of 0 can no longer reserve topics (the limit was treated as unlimited) (thanks to [@DogukanK](https://github.com/DogukanK) for reporting)
+* Rate limiting: read all `X-Forwarded-For` (or configured proxy header) lines, not just the first, so clients behind proxies like HAProxy can no longer spoof their IP address to bypass the per-IP rate and login limits (thanks to [@immanuel-lam](https://github.com/immanuel-lam) for reporting)
+
+**Bug fixes + maintenance:**
+
+* Web app: the config hash is now the same on all nodes of a cluster, so the web app no longer asks for a refresh when a version check lands on another node, and it no longer covers the database and S3 URLs (which can contain credentials)
+* Firebase: log the HTTP status, `Retry-After` header and response body of failed sends, to help diagnose quota errors ([#2222](https://github.com/binwiederhier/ntfy/pull/2222))
+* E-mail publishing: line breaks in messages published by e-mail no longer contain a carriage return (`\r`) from the mail's CRLF line endings
+* Update Go and web app dependencies
+
+## ntfy server v2.38.1
+Released November 16, 2026
+
+This is a security release. It hardens message templating against a set of denial-of-service attacks, where a
+crafted template could crash the server, exhaust its memory or outrun the execution deadline in a single request.
+It also stops slow S3 attachment uploads and unresponsive web push endpoints from tying up memory, connections and
+goroutines, and applies the web push subscription limit per IP prefix. Upgrading is strongly recommended if you
+allow message templates (`Template: yes`), which any publisher can use.
+
+**Security:**
+
+* Message templating: values are now checked before they are printed or JSON-encoded, so a template can no longer crash the server by printing a value that references itself, or build a huge string by printing a list of many references to one value
+* Message templating: `printf` only accepts plain directives (no explicit argument indexes or `%p`) and no lists or dicts as arguments, and the `html`, `js` and `urlquery` functions are no longer allowed
+* Message templating: the execution deadline is now also enforced inside a single template action, so a long pipeline or deeply nested function calls can no longer outrun it
+* Message templating: the `regexMatch`, `regexFind`, `regexFindAll`, `regexReplaceAll`, `regexReplaceAllLiteral` and `regexSplit` functions (and their `must` variants) now reject patterns longer than 1024 bytes or that compile to more than 5000 instructions, so a template can no longer make the server compile and run a huge regular expression
+* Message templating: limit the result size of the `cat`, `toPrettyJSON`, `concat` and `keys` functions, and the list size of `uniq`, `without` and `has`, so a small template can no longer build a huge string or list in a single call
+* Message templating: apply the iteration limit of `until`, `untilStep` and `seq` to decreasing sequences too, so a negative step can no longer build an unbounded list
+* Attachments: buffer S3 uploads of unknown size in small chunks as data arrives, instead of allocating a full 5 MB part up front (and a second one for multipart uploads), so that slow or stalled uploads no longer pin 5-10 MB of memory each
+* Web push: use a timeout for deliveries and always close the push service response, so slow or unresponsive push endpoints can no longer leak connections and goroutines; a timeout or network error no longer removes the subscription
+* Web push: count the subscription limit per IP prefix (the same IPv6 /64 or configured prefix as all other limits) instead of per full IP address, so rotating addresses within one prefix no longer bypasses it
+
+**Bug fixes + maintenance:**
+
+* Stripe billing: when an abandoned checkout expires (`incomplete_expired`) after the user paid for another subscription, the webhook no longer replaces the paying subscription with the expired one ([#2199](https://github.com/binwiederhier/ntfy/pull/2199))
+* Message templating: errors in an inline message template (`X-Message` with `X-Template: yes`) now name the message parameter instead of the priority parameter
+
+## ntfy server v2.38.0
+Released November 15, 2026
+
+This release shares every visitor's rate limits across the nodes of a cluster: a client spread over several nodes
+is now limited once instead of once per node, and a node that restarts or crashes takes the limits over from its
+peers instead of forgetting them. It also fixes a denial-of-service bug in message templating, where a crafted
+template could build an oversized string and crash the server, and builds ntfy with Go 1.27.4 (security fixes).
+
+**Features:**
+
+* Cluster: the nodes share every visitor's rate limits (requests, failed logins, signups and password resets, topic creation, e-mails, attachment bandwidth, Firebase pauses) over the mesh every second, so a client spread over several nodes gets its limits once, not once per node; a node that restarts or crashes takes the limits over from its peers before it serves ([#2182](https://github.com/binwiederhier/ntfy/pull/2182))
+
+**Bug fixes + maintenance:**
+
+* Message templating: the `replace`, `regexReplaceAll` and `join` functions now cap the size of the string they build, so a template can no longer amplify small inputs into a multi-gigabyte string and crash the server with an out-of-memory error (thanks to Robert Flosbach of Neodyme for the responsible disclosure)
+* WebSocket subscribers that a node closes while draining are no longer counted and logged as internal server errors (HTTP 500, ntfy error 50001); on ntfy.sh, each node's drain counted ~18k of them and tripped the 5xx alert, although clients never saw an error ([#2171](https://github.com/binwiederhier/ntfy/pull/2171))
+
+**Security:**
+
+* Build with Go 1.27.4, which includes security fixes to cgo, the go command, the compiler, the linker and `net/http`
 
 ## ntfy server v2.37.2
 Released November 3, 2026
@@ -2367,17 +2471,36 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy server v2.38.0 (UNRELEASED)
+### ntfy server v2.39.0 (UNRELEASED)
 
 **Features:**
 
-* The cluster and admin socket options lost their `experimental-` prefix, e.g. `cluster-listen` instead of `experimental-cluster-listen` (and `NTFY_CLUSTER_LISTEN`); the old names still work ([#2154](https://github.com/binwiederhier/ntfy/pull/2154))
+* Web app: show the message's icon (`X-Icon`) in browser notifications instead of the ntfy logo ([#1436](https://github.com/binwiederhier/ntfy/issues/1436), [#2311](https://github.com/binwiederhier/ntfy/pull/2311), thanks to [@lingo](https://github.com/lingo) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
 
-### ntfy iOS app v1.8.0 (UNRELEASED)
+**Bug fixes + maintenance:**
+
+* Web app: fix topics not loading and new messages not showing up in Firefox 163 and newer, by ignoring the `Priority: i` HTTP header (RFC 9218) it now sends ([#2282](https://github.com/binwiederhier/ntfy/issues/2282), [#2287](https://github.com/binwiederhier/ntfy/pull/2287), thanks to [@fooness](https://github.com/fooness) for reporting, and [@B14CK313](https://github.com/B14CK313) for the contribution)
+* Accept `Yes`, `TRUE` and other spellings with capital letters in the `X-Email` and `X-Call` headers, like all other boolean parameters ([#2293](https://github.com/binwiederhier/ntfy/pull/2293), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Web app: strip the trailing slash from the service URL when adding a user in the settings, so the user's credentials are actually used for subscriptions on that server ([#2301](https://github.com/binwiederhier/ntfy/pull/2301), thanks to [@Dominion5254](https://github.com/Dominion5254) for the contribution)
+* Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
+* Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
+
+### ntfy iOS app v1.9.0 (UNRELEASED)
+
+This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
+which break through silent mode and Focus. Critical alerts can be turned on for all subscriptions in the settings,
+or per subscription from the topic's menu.
 
 **Features:**
 
-* Deliver priority 5 (max/urgent) notifications as critical alerts that bypass silent mode and Do Not Disturb ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Add display names for subscriptions, shown in the subscription list and as the topic title, and set via "Rename" in the topic's menu ([ntfy-ios#63](https://github.com/binwiederhier/ntfy-ios/pull/63), [ntfy-ios#50](https://github.com/binwiederhier/ntfy-ios/pull/50), [#1314](https://github.com/binwiederhier/ntfy/issues/1314), thanks to [@patricksthannon](https://github.com/patricksthannon) for reporting, and [@williamwmy](https://github.com/williamwmy) and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Deliver max priority (priority 5) notifications as critical alerts that bypass silent mode and Focus, opt-in via the new "Critical alerts for max priority" setting ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), [ntfy-ios#46](https://github.com/binwiederhier/ntfy-ios/pull/46), [#1235](https://github.com/binwiederhier/ntfy/issues/1235), thanks to [@miklos-szel](https://github.com/miklos-szel) for reporting, and [@am7590](https://github.com/am7590) for the contribution)
+* Override the critical alerts setting per subscription (use global, on or off) from the topic's menu ([ntfy-ios#66](https://github.com/binwiederhier/ntfy-ios/pull/66), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Ask for critical alert permission at first launch, together with the notification permission ([ntfy-ios#70](https://github.com/binwiederhier/ntfy-ios/pull/70), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 * Apply the attachment auto-download size setting to all attachment types, not just images ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 
 **Bug fixes + maintenance:**
@@ -2385,9 +2508,18 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Restore the native swipe-to-go-back gesture in the topic detail view ([ntfy-ios#45](https://github.com/binwiederhier/ntfy-ios/pull/45), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Fix saved attachments being left "in use" so they couldn't be deleted in the Files app ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Improve poll request subscription matching for protected topics so notifications resolve to the real message content, with better logging ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
 ### ntfy Android v1.26.0 (UNRELEASED)
 
 **Bug fixes + maintenance:**
 
 * Fix copying multiple selected messages including their timestamps ([#1926](https://github.com/binwiederhier/ntfy/issues/1926), thanks to [@podtor](https://github.com/podtor) for reporting)
+* Fix "Alert only once" being ignored for a topic when "Keep alerting for highest priority" is on globally ([ntfy-android#212](https://github.com/binwiederhier/ntfy-android/pull/212), thanks to [@day1118](https://github.com/day1118) for the contribution)
+* Fix insistent alert continuing to ring after the notification was cleared by an action or deleted ([ntfy-android#189](https://github.com/binwiederhier/ntfy-android/issues/189), [ntfy-android#198](https://github.com/binwiederhier/ntfy-android/pull/198), thanks to [@roypadina](https://github.com/roypadina) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)
+* Fix image preview turning blank after closing the image viewer with the back button ([#1976](https://github.com/binwiederhier/ntfy/issues/1976), [ntfy-android#207](https://github.com/binwiederhier/ntfy-android/pull/207), thanks to [@chr-col](https://github.com/chr-col) for reporting, and [@bldrdash](https://github.com/bldrdash) for the contribution)
+* Fix mixed light/dark UI when the app is opened from a notification with dark mode set in the app ([ntfy-android#206](https://github.com/binwiederhier/ntfy-android/pull/206), thanks to [@heunghingwan](https://github.com/heunghingwan) for the contribution)
+* Ask for the local network permission on Android 17 when using a self-hosted server ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))
+* Update build tools and dependencies: compile and target SDK 37 (Android 17), Gradle 9.9.4, Android Gradle Plugin 9.5.3, Kotlin 2.4.21, and newer AndroidX, Material, OkHttp, Gson, Glide and Firebase Messaging libraries ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))

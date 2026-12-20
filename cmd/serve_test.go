@@ -14,6 +14,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v2"
 	"heckel.io/ntfy/v2/client"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/test"
@@ -796,4 +797,21 @@ func TestCLI_Serve_BanThresholdTooLarge(t *testing.T) {
 	err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--ban-file=" + banFile, "--ban-threshold=10000000000000000", "--auth-default-access=invalid"})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "ban-threshold")
+}
+
+func TestServe_CacheBatchSizeEnvVars(t *testing.T) {
+	for _, name := range []string{"NTFY_CACHE_BATCH_SIZE", "NTFY_BATCH_SIZE"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "25")
+			var batchSize int
+			app := cli.NewApp()
+			app.Flags = flagsServe
+			app.Action = func(c *cli.Context) error {
+				batchSize = c.Int("cache-batch-size")
+				return nil
+			}
+			require.Nil(t, app.Run([]string{"ntfy"}))
+			require.Equal(t, 25, batchSize)
+		})
+	}
 }

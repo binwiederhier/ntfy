@@ -2339,6 +2339,31 @@ func TestServer_PublishAsJSON_Invalid(t *testing.T) {
 	})
 }
 
+// TestServer_PublishAsJSON_MessageOverSizeLimit_BecomesAttachment is a regression test for #2341:
+// transformBodyJSON replaced r.Body with the message but kept the JSON request's ContentLength,
+// so an oversized JSON message failed in the attachment path with "content length mismatch" (500)
+// instead of becoming an attachment like a plain PUT/POST of the same body.
+func TestServer_PublishAsJSON_MessageOverSizeLimit_BecomesAttachment(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		content := strings.Repeat("a", 5000) // > 4096 (default message-size-limit)
+		body := fmt.Sprintf(`{"topic":"mytopic","message":%q}`, content)
+		response := request(t, s, "POST", "/", body, nil)
+		require.Equal(t, 200, response.Code)
+
+		msg := toMessage(t, response.Body.String())
+		require.NotNil(t, msg.Attachment)
+		require.Equal(t, "attachment.txt", msg.Attachment.Name)
+		require.Equal(t, int64(len(content)), msg.Attachment.Size)
+		require.FileExists(t, filepath.Join(s.config.AttachmentCacheDir, msg.ID))
+
+		path := strings.TrimPrefix(msg.Attachment.URL, "http://127.0.0.1:12345")
+		response = request(t, s, "GET", path, "", nil)
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, content, response.Body.String())
+	})
+}
+
 func TestServer_PublishWithTierBasedMessageLimitAndExpiry(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		c := newTestConfigWithAuthFile(t, databaseURL)

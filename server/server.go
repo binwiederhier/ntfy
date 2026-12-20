@@ -2384,6 +2384,7 @@ func (s *Server) transformBodyJSON(next handleFunc) handleFunc {
 		}
 		r.URL.Path = "/" + m.Topic
 		r.Body = io.NopCloser(strings.NewReader(m.Message))
+		r.ContentLength = int64(len(m.Message)) // Body was replaced; the JSON request's length no longer applies (#2341)
 		if m.Title != "" {
 			r.Header.Set("X-Title", m.Title)
 		}

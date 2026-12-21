@@ -25,13 +25,6 @@ const (
 		LIMIT $2
 		FOR UPDATE SKIP LOCKED
 	`
-	postgresSelectOldestTopicDeliveryQuery = `
-		SELECT id FROM device
-		WHERE delivery = '` + DeliveryTopic + `'
-		ORDER BY updated_at
-		LIMIT 1
-		FOR UPDATE SKIP LOCKED
-	`
 	postgresInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -59,7 +52,6 @@ func NewPostgresStore(d *db.DB) *Store {
 			selectDeviceCount:          postgresSelectDeviceCountQuery,
 			selectTargetsForTopic:      postgresSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: postgresSelectExpiredTopicDeliveryQuery,
-			selectOldestTopicDelivery:  postgresSelectOldestTopicDeliveryQuery,
 			insertDevice:               postgresInsertDeviceQuery,
 			updateDevice:               postgresUpdateDeviceQuery,
 			deleteDevice:               postgresDeleteDeviceQuery,

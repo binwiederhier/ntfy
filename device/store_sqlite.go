@@ -24,12 +24,6 @@ const (
 		ORDER BY updated_at
 		LIMIT ?
 	`
-	sqliteSelectOldestTopicDeliveryQuery = `
-		SELECT id FROM device
-		WHERE delivery = '` + DeliveryTopic + `'
-		ORDER BY updated_at
-		LIMIT 1
-	`
 	sqliteInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -57,7 +51,6 @@ func NewSQLiteStore(d *db.DB) *Store {
 			selectDeviceCount:          sqliteSelectDeviceCountQuery,
 			selectTargetsForTopic:      sqliteSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: sqliteSelectExpiredTopicDeliveryQuery,
-			selectOldestTopicDelivery:  sqliteSelectOldestTopicDeliveryQuery,
 			insertDevice:               sqliteInsertDeviceQuery,
 			updateDevice:               sqliteUpdateDeviceQuery,
 			deleteDevice:               sqliteDeleteDeviceQuery,

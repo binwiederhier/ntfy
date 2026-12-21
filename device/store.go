@@ -33,7 +33,6 @@ type queries struct {
 	selectDeviceCount          string
 	selectTargetsForTopic      string
 	selectExpiredTopicDelivery string
-	selectOldestTopicDelivery  string
 	insertDevice               string
 	updateDevice               string
 	deleteDevice               string
@@ -186,25 +185,6 @@ func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, er
 	})
 	if err != nil {
 		return 0, err
-	}
-	return removed, nil
-}
-
-// RemoveOldestTopicDelivery deletes the device on FCM topics that registered longest ago, to make room in a full
-// registry, and returns false if there is none. Devices on device delivery are never evicted: their apps left
-// their FCM topics, and would get nothing until they open again.
-func (s *Store) RemoveOldestTopicDelivery() (bool, error) {
-	removed := false
-	err := db.ExecTx(s.db, func(tx *sql.Tx) error {
-		ids, err := queryIDsTx(tx, s.queries.selectOldestTopicDelivery)
-		if err != nil || len(ids) == 0 {
-			return err
-		}
-		removed = true
-		return s.deleteDeviceTx(tx, ids[0])
-	})
-	if err != nil {
-		return false, err
 	}
 	return removed, nil
 }

@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
 )
@@ -93,7 +95,7 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 func TestServer_Devices_ClientDeviceWithServerTopic(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		// The dev toggle: the app reports FID although the server wants topic. Only admins may, since a device on
-		// device delivery is never evicted from the registry; anyone else stays on FCM topics.
+		// device delivery never expires from the registry; anyone else stays on FCM topics.
 		s := newTestServerWithDevices(t, newTestConfigWithAuthFile(t, databaseURL))
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
@@ -349,47 +351,16 @@ func TestServer_Devices_ChangeLimit(t *testing.T) {
 	})
 }
 
-func TestServer_Devices_RegistryFull(t *testing.T) {
+func TestServer_Devices_CountGauge(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		s := newTestServerWithDevices(t, newTestConfigWithDefaultDelivery(t, databaseURL, device.DeliveryDevice))
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[]}`, nil)
-		require.Equal(t, 200, rr.Code)
-		id := toDeviceResponse(t, rr.Body.String()).ID
-
-		// The manager keeps the count
-		s.execManager()
-		require.Equal(t, int64(1), s.devicesCount.Load())
-
-		// A full registry with nothing to evict refuses new devices, but not updates
-		s.devicesCount.Store(deviceRegistryLimit)
-		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
-		require.Equal(t, 507, rr.Code)
-		require.Equal(t, 50702, toHTTPError(t, rr.Body.String()).Code)
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"ios","version":"1.9.1","delivery":"device","topics":[]}`, nil)
-		require.Equal(t, 200, rr.Code)
-	})
-}
-
-func TestServer_Devices_RegistryFullEvictsTopicDelivery(t *testing.T) {
-	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// A full registry makes room by evicting the device on FCM topics that registered longest ago: that app
-		// still gets its messages through FCM topics, and registers again the next time it opens
+		// There is no cap on the registry; the manager exports its size, so an alert can catch it growing
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
-		require.Equal(t, 200, rr.Code)
-		evicted := toDeviceResponse(t, rr.Body.String()).ID
-
-		s.devicesCount.Store(deviceRegistryLimit)
-		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
-		require.Equal(t, 200, rr.Code)
-		existing, err := s.devices.Lookup(evicted, "")
-		require.Nil(t, err)
-		require.Empty(t, existing)
-
-		// The evicted app registers again with its old ID, and gets a new row
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+evicted+`","fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
-		require.Equal(t, 200, rr.Code)
-		require.NotEqual(t, evicted, toDeviceResponse(t, rr.Body.String()).ID)
+		for _, fid := range []string{"t1", "t2", "t3"} {
+			rr := request(t, s, "POST", "/v1/devices", `{"fid":"`+fid+`","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			require.Equal(t, 200, rr.Code)
+		}
+		s.execManager()
+		require.Equal(t, float64(3), testutil.ToFloat64(metrics.Devices))
 	})
 }
 

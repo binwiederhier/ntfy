@@ -557,36 +557,6 @@ func TestStoreRemoveExpiredTopicDelivery(t *testing.T) {
 	})
 }
 
-func TestStoreRemoveOldestTopicDelivery(t *testing.T) {
-	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
-		createWithAge(t, store, d, "fid1", device.DeliveryDevice, 20*24*time.Hour, "alerts")
-		older := createWithAge(t, store, d, "fid2", device.DeliveryTopic, 10*24*time.Hour, "alerts")
-		newer := createWithAge(t, store, d, "fid3", device.DeliveryTopic, 5*24*time.Hour, "alerts")
-
-		removed, err := store.RemoveOldestTopicDelivery()
-		require.Nil(t, err)
-		require.True(t, removed)
-		existing, err := store.Lookup(older, "")
-		require.Nil(t, err)
-		require.Empty(t, existing)
-		existing, err = store.Lookup(newer, "")
-		require.Nil(t, err)
-		require.Equal(t, newer, existing)
-
-		removed, err = store.RemoveOldestTopicDelivery()
-		require.Nil(t, err)
-		require.True(t, removed)
-
-		// Devices on device delivery are never evicted
-		removed, err = store.RemoveOldestTopicDelivery()
-		require.Nil(t, err)
-		require.False(t, removed)
-		count, err := store.Count()
-		require.Nil(t, err)
-		require.Equal(t, 1, count)
-	})
-}
-
 // createWithAge creates a device and sets its last registration to age ago
 func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery string, age time.Duration, topics ...string) string {
 	t.Helper()

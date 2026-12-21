@@ -267,14 +267,13 @@ does). The app starts on `topic`, reads `requested_delivery` from the response, 
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.
 
-**Registry size.** The registry holds up to 20M devices (`deviceRegistryLimit`). A device on `topic` delivery loses
-nothing when its row goes: its app still gets FCM topic messages, and registers again (as a new row) the next time it
-opens. So the leader deletes `topic` rows not refreshed for 30 days, up to 10k per manager run
-(`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`), and a full registry evicts the oldest `topic` row to make room
-for a new device; only if there is none left does registration fail with 507 (50702). Rows on `device` delivery are
-never evicted or expired, since their app left its FCM topics. That is why an app may only report `delivery = device`
-when `experimental-firebase-default-delivery` is `device`, or as an admin (the app's dev toggle); anyone else gets
-403 (40303) and stays on FCM topics. Otherwise anyone with many IPs could fill the registry with rows that never go.
+**Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
+there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
+and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
+expire, since their app left its FCM topics. That is why an app may only report `delivery = device` when
+`experimental-firebase-default-delivery` is `device`, or as an admin (the app's dev toggle); anyone else gets 403
+(40303) and stays on FCM topics. Otherwise anyone with many IPs could grow the registry with rows that never go.
 
 ```mermaid
 sequenceDiagram

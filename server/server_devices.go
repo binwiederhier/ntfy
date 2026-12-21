@@ -10,6 +10,7 @@ import (
 	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/log"
+	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/user"
 	vis "heckel.io/ntfy/v2/visitor" // Aliased: the server has its own visitor type
 )
@@ -27,7 +28,6 @@ const (
 	deviceCreationLimitRefill = time.Hour
 	deviceChangeLimitBurst    = 10 // Registrations per existing device, e.g. subscribing to a few topics
 	deviceChangeLimitRefill   = time.Minute
-	deviceRegistryLimit       = 20_000_000 // Registered devices in total, against table growth; when full, devices on FCM topics are evicted
 	deviceLimitKeyPrefix      = "device:"
 
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
@@ -149,8 +149,8 @@ func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDeliv
 }
 
 // deviceDeliveryAllowed allows an app to report device delivery only if the server asks new devices for it, or
-// for admins (the app's dev toggle). A device on device delivery is never evicted from a full registry, so
-// otherwise anyone could fill it for good.
+// for admins (the app's dev toggle). A device on device delivery never expires, so otherwise anyone could
+// grow the registry for good.
 func (s *Server) deviceDeliveryAllowed(req *apiDeviceRequest, u *user.User) bool {
 	if req.Delivery != device.DeliveryDevice || s.config.FirebaseDefaultDelivery == device.DeliveryDevice {
 		return true
@@ -158,20 +158,12 @@ func (s *Server) deviceDeliveryAllowed(req *apiDeviceRequest, u *user.User) bool
 	return u != nil && u.IsAdmin()
 }
 
-// deviceRegistrationAllowed limits new devices per visitor and in total, and changes per existing
-// device (existingID, from Lookup). A full registry makes room by evicting a device on FCM topics.
+// deviceRegistrationAllowed limits new devices per visitor, and changes per existing device (existingID,
+// from Lookup). The registry size has no cap; the ntfy_devices_total gauge is there to alert on.
 func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error {
 	if existingID == "" {
 		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
-		} else if s.devicesCount.Load() < deviceRegistryLimit {
-			return nil
-		}
-		evicted, err := s.devices.RemoveOldestTopicDelivery()
-		if err != nil {
-			return err
-		} else if !evicted {
-			return errHTTPInsufficientStorageDevices
 		}
 		return nil
 	}
@@ -181,8 +173,8 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	return nil
 }
 
-// countDevices refreshes the registry size for the limit, on every node; only the manager counts,
-// since a count on every registration would be too expensive
+// countDevices exports the registry size as a gauge. Only the leader counts, since the registry is shared
+// and a count over every row is not free.
 func (s *Server) countDevices() {
 	if s.devices == nil {
 		return
@@ -192,7 +184,7 @@ func (s *Server) countDevices() {
 		log.Tag(tagManager).Err(err).Warn("Error counting devices")
 		return
 	}
-	s.devicesCount.Store(int64(count))
+	metrics.Devices.Set(float64(count))
 }
 
 // pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry)

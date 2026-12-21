@@ -17,38 +17,39 @@ import (
 const (
 	tagDevice = "device"
 
-	deviceTopicLimit    = 100
-	deviceVersionMaxLen = 32
+	deviceTopicLimit            = 100
+	deviceVersionMaxLen         = 32
+	deviceRequestBodyBytesLimit = jsonBodyBytesLimit * 16 // The full registration, with up to deviceTopicLimit topics
 
 	// Anyone can mint valid FIDs (the key ships in the apps), so these hold against valid FIDs.
 	// The apps debounce re-registrations, and stay on FCM topics and retry when limited.
-	deviceCreationLimitBurst     = 6 // New devices per visitor; low, a household has a few devices
-	deviceCreationLimitReplenish = time.Hour
-	deviceChangeLimitBurst       = 10 // Registrations per existing device, e.g. subscribing to a few topics
-	deviceChangeLimitReplenish   = time.Minute
-	deviceRegistryLimit          = 5_000_000 // Registered devices in total, against table growth
-	deviceLimitKeyPrefix         = "device:"
+	deviceCreationLimitBurst  = 6 // New devices per visitor; low, a household has a few devices
+	deviceCreationLimitRefill = time.Hour
+	deviceChangeLimitBurst    = 10 // Registrations per existing device, e.g. subscribing to a few topics
+	deviceChangeLimitRefill   = time.Minute
+	deviceRegistryLimit       = 5_000_000 // Registered devices in total, against table growth
+	deviceLimitKeyPrefix      = "device:"
 )
 
 var (
-	deviceIDRegex      = regexp.MustCompile(`^d_[A-Za-z0-9]{24}$`)
+	deviceIDRegex      = regexp.MustCompile(`^` + device.IDPattern + `$`)
 	deviceFIDRegex     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,512}$`) // Opaque, base64url today
 	deviceCreationRule = limit.Rule{
 		Kind:   limit.KindDevices,
 		Burst:  deviceCreationLimitBurst,
-		Refill: deviceCreationLimitReplenish,
+		Refill: deviceCreationLimitRefill,
 	}
 	deviceChangeRule = limit.Rule{
 		Kind:   limit.KindDeviceChanges,
 		Burst:  deviceChangeLimitBurst,
-		Refill: deviceChangeLimitReplenish,
+		Refill: deviceChangeLimitRefill,
 	}
 )
 
 // handleDeviceRegister creates or updates a device registration with the app's full state. Topics the
 // caller can't read are not stored, and are returned as rejected instead of failing the request.
 func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v *visitor) error {
-	req, err := readJSONWithLimit[apiDeviceRequest](r.Body, jsonBodyBytesLimit*16, false)
+	req, err := readJSONWithLimit[apiDeviceRequest](r.Body, deviceRequestBodyBytesLimit, false)
 	if err != nil {
 		return errHTTPBadRequestDeviceInvalid
 	} else if err := validateDeviceRequest(req); err != nil {
@@ -156,6 +157,21 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	return nil
 }
 
+// countDevices refreshes the registry size for the limit, on every node; only the manager counts,
+// since a count on every registration would be too expensive
+func (s *Server) countDevices() {
+	if s.devices == nil {
+		return
+	}
+	count, err := s.devices.Count()
+	if err != nil {
+		log.Tag(tagManager).Err(err).Warn("Error counting devices")
+		return
+	}
+	s.devicesCount.Store(int64(count))
+}
+
+// ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off
 func (s *Server) ensureDevicesEnabled(next handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, v *visitor) error {
 		if s.devices == nil {
@@ -198,18 +214,4 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 		}
 	}
 	return nil
-}
-
-// countDevices refreshes the registry size for the limit, on every node; only the manager counts,
-// since a count on every registration would be too expensive
-func (s *Server) countDevices() {
-	if s.devices == nil {
-		return
-	}
-	count, err := s.devices.Count()
-	if err != nil {
-		log.Tag(tagManager).Err(err).Warn("Error counting devices")
-		return
-	}
-	s.devicesCount.Store(int64(count))
 }

@@ -2,6 +2,7 @@ package user
 
 import (
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 )
 
 // Initial PostgreSQL schema
@@ -187,6 +188,7 @@ const (
 			PRIMARY KEY (device_id, topic)
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables

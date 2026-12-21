@@ -3,6 +3,7 @@ package device
 import (
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"heckel.io/ntfy/v2/db"
@@ -12,6 +13,11 @@ import (
 const (
 	idPrefix = "d_"
 	idLength = 26 // Includes the prefix: 24 random characters
+)
+
+var (
+	// IDPattern matches the device IDs that Create generates, for the server's routes and request checks
+	IDPattern = idPrefix + "[A-Za-z0-9]{" + strconv.Itoa(idLength-len(idPrefix)) + "}"
 )
 
 // Store holds the database connection and queries for registered devices.
@@ -142,7 +148,7 @@ func (s *Store) RemoveWithFID(id, fid string) error {
 // replica. Sends follow what the app reported (delivery), not what the server wants, so a
 // device is only sent to by FID once it said it left its FCM topics.
 func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
-	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic, DeliveryDevice)
+	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic)
 	if err != nil {
 		return nil, err
 	}

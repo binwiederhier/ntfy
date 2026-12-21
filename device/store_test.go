@@ -95,6 +95,46 @@ func targetFIDs(t *testing.T, store *device.Store, topic string) []string {
 	return fids
 }
 
+// whileHoldingTx plays a registration running at the same time as f: it runs before in a transaction,
+// runs f in the background, and once f waits for the transaction's locks, runs after and commits
+func whileHoldingTx(t *testing.T, d *db.DB, before func(tx *sql.Tx), f func() error, after func(tx *sql.Tx)) error {
+	t.Helper()
+	tx, err := d.Primary().Begin()
+	require.Nil(t, err)
+	defer tx.Rollback()
+	before(tx)
+	done := make(chan error, 1)
+	go func() {
+		done <- f()
+	}()
+	time.Sleep(300 * time.Millisecond) // Until f waits for the transaction's locks
+	if after != nil {
+		after(tx)
+	}
+	require.Nil(t, tx.Commit())
+	return <-done
+}
+
+// holdDeviceRowThenReplaceTopics plays a registration of the device that runs at the same time as f: it locks
+// the device row, waits until f is blocked on it, and then replaces the device's topics
+func holdDeviceRowThenReplaceTopics(t *testing.T, d *db.DB, id string, f func() error) {
+	t.Helper()
+	tx, err := d.Primary().Begin()
+	require.Nil(t, err)
+	defer tx.Rollback()
+	_, err = tx.Exec(`UPDATE device SET updated_at = updated_at + 1 WHERE id = $1`, id)
+	require.Nil(t, err)
+	done := make(chan error, 1)
+	go func() {
+		done <- f()
+	}()
+	time.Sleep(300 * time.Millisecond) // Until f waits for the device row
+	_, err = tx.Exec(`DELETE FROM device_topic WHERE device_id = $1`, id)
+	require.Nil(t, err)
+	require.Nil(t, tx.Commit())
+	require.Nil(t, <-done)
+}
+
 func TestStoreCreate(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		d := newTestDevice("fid1", "alerts", "news")
@@ -104,6 +144,7 @@ func TestStoreCreate(t *testing.T) {
 		require.Equal(t, device.DeliveryDevice, requestedDelivery)
 		require.True(t, strings.HasPrefix(id, "d_"))
 		require.Len(t, id, 26)
+		require.Regexp(t, "^"+device.IDPattern+"$", id)
 
 		targets, err := store.TargetsForTopic("news")
 		require.Nil(t, err)
@@ -403,46 +444,6 @@ func TestStoreUpdateFIDSwapConflicts(t *testing.T) {
 	})
 }
 
-// whileHoldingTx plays a registration running at the same time as f: it runs before in a transaction,
-// runs f in the background, and once f waits for the transaction's locks, runs after and commits
-func whileHoldingTx(t *testing.T, d *db.DB, before func(tx *sql.Tx), f func() error, after func(tx *sql.Tx)) error {
-	t.Helper()
-	tx, err := d.Primary().Begin()
-	require.Nil(t, err)
-	defer tx.Rollback()
-	before(tx)
-	done := make(chan error, 1)
-	go func() {
-		done <- f()
-	}()
-	time.Sleep(300 * time.Millisecond) // Until f waits for the transaction's locks
-	if after != nil {
-		after(tx)
-	}
-	require.Nil(t, tx.Commit())
-	return <-done
-}
-
-// holdDeviceRowThenReplaceTopics plays a registration of the device that runs at the same time as f: it locks
-// the device row, waits until f is blocked on it, and then replaces the device's topics
-func holdDeviceRowThenReplaceTopics(t *testing.T, d *db.DB, id string, f func() error) {
-	t.Helper()
-	tx, err := d.Primary().Begin()
-	require.Nil(t, err)
-	defer tx.Rollback()
-	_, err = tx.Exec(`UPDATE device SET updated_at = updated_at + 1 WHERE id = $1`, id)
-	require.Nil(t, err)
-	done := make(chan error, 1)
-	go func() {
-		done <- f()
-	}()
-	time.Sleep(300 * time.Millisecond) // Until f waits for the device row
-	_, err = tx.Exec(`DELETE FROM device_topic WHERE device_id = $1`, id)
-	require.Nil(t, err)
-	require.Nil(t, tx.Commit())
-	require.Nil(t, <-done)
-}
-
 func TestStoreRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))
@@ -484,5 +485,42 @@ func TestStoreCountEmpty(t *testing.T) {
 		count, err := store.Count()
 		require.Nil(t, err)
 		require.Equal(t, 0, count)
+	})
+}
+
+func TestStoreTargetsForTopicNoDeviceTableScan(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		// Many devices on one topic, none of them on device delivery yet (as at launch)
+		_, err := d.Exec(`
+			INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
+			SELECT 'd_' || i, 'fid' || i, 'android', '1.24.0', '', '1.2.3.0', 'topic', 'topic', 0, 0
+			FROM generate_series(1, 20000) i
+		`)
+		require.Nil(t, err)
+		_, err = d.Exec(`INSERT INTO device_topic (device_id, topic) SELECT 'd_' || i, 'hot' FROM generate_series(1, 20000) i`)
+		require.Nil(t, err)
+		_, err = d.Exec(`ANALYZE device; ANALYZE device_topic`)
+		require.Nil(t, err)
+		require.Empty(t, targetFIDs(t, store, "hot"))
+
+		// The generic plan must not scan the whole device table, for any topic
+		tx, err := d.Begin()
+		require.Nil(t, err)
+		defer tx.Rollback()
+		_, err = tx.Exec(`SET LOCAL plan_cache_mode = force_generic_plan`)
+		require.Nil(t, err)
+		_, err = tx.Exec(`PREPARE targets AS ` + device.PostgresSelectTargetsForTopicQuery)
+		require.Nil(t, err)
+		rows, err := tx.Query(`EXPLAIN EXECUTE targets('hot')`)
+		require.Nil(t, err)
+		defer rows.Close()
+		plan := make([]string, 0)
+		for rows.Next() {
+			var line string
+			require.Nil(t, rows.Scan(&line))
+			plan = append(plan, line)
+		}
+		require.Nil(t, rows.Err())
+		require.NotContains(t, strings.Join(plan, "\n"), "Seq Scan on device d", strings.Join(plan, "\n"))
 	})
 }

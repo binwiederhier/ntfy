@@ -52,7 +52,8 @@ flowchart LR
 
 | Target | Fires when | Function |
 |---|---|---|
-| Firebase | `s.firebaseClient != nil && opts.firebase` | `sendToFirebase` (`server/server.go`) |
+| Firebase (FCM topic) | `s.firebaseClient != nil && opts.firebase` | `sendToFirebase` (`server/server.go`) |
+| Firebase (per device) | `s.firebase != nil && opts.firebase` | `firebase.Service.Send` (`firebase/service.go`) |
 | Email | `s.mailer != nil && opts.email != ""` | `sendEmail` (`server/server.go`) |
 | Twilio call | `TwilioAccount != "" && opts.call != ""` | `callPhone` (`server/server_twilio.go`) |
 | Upstream poll request | `UpstreamBaseURL != "" && opts.upstream` | `forwardPollRequest` (`server/server.go`) |
@@ -70,8 +71,15 @@ already ran on the origin node.
 
 ## Firebase Cloud Messaging
 
-FCM carries push to the Android app (Play flavor) and the iOS app. The server holds no device tokens: it publishes to
-the FCM topic named like the ntfy topic (`Topic: m.Topic`), and the apps subscribe to FCM topics themselves.
+FCM carries push to the Android app (Play flavor) and the iOS app. There are two paths, and both run for every
+message:
+
+- **Topic path** (this section up to "Failure handling"): the server publishes to the FCM topic named like the ntfy
+  topic (`Topic: m.Topic`), and the apps subscribe to FCM topics themselves. The server knows no devices.
+- **Device path** ([Per-device delivery](#per-device-delivery)): apps register with `POST /v1/devices`, and the server
+  sends to each registered device's Firebase installation ID (FID).
+
+A device is on one path or the other (both only for a moment while it switches), so it gets each message once.
 
 ### Config
 
@@ -81,8 +89,10 @@ the FCM topic named like the ntfy topic (`Topic: m.Topic`), and the apps subscri
 | `FirebaseKeepaliveInterval` | `~control` keepalive interval, default 3h (`server/config.go`, no flag) |
 | `FirebasePollInterval` | `~poll` interval, default 20m (no flag, currently unused) |
 | `FirebaseQuotaExceededPenaltyDuration` | Visitor lockout after a quota error, default 10m (no flag) |
+| `experimental-firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
 
-The `nofirebase` build tag compiles FCM out (`server/server_firebase_dummy.go`).
+The `nofirebase` build tag compiles FCM out (`server/server_firebase_dummy.go`,
+`server/server_firebase_service_dummy.go`, `firebase/service_dummy.go`).
 
 ### Code path
 
@@ -93,7 +103,7 @@ sendToFirebase                         server/server.go
    +- toFirebaseMessage(m, auther)
    |  +- Authorize(anonymous, read)? no -> toPollRequest
    |  +- createAPNSAlertConfig / createAPNSBackgroundConfig
-   |  +- maybeTruncateFCMMessage, maybeTruncateAPNSBodyMessage
+   |  +- firebase.TruncateMessage, maybeTruncateAPNSBodyMessage
    +- firebaseSenderImpl.Send -> FCM HTTP v1
       +- quota exceeded -> v.FirebaseTemporarilyDeny
 ```
@@ -137,13 +147,18 @@ iOS also gets `aps.alert` plus `mutable-content` so the Notification Service Ext
 | `message` | id, time, event, topic, sequence_id, priority, tags, click, icon, title, message, content_type, encoding; optional actions (JSON), attachment_*, poll_id | alert |
 
 Background config: `apns-push-type: background`, `apns-priority: 5`, `content-available`. Priority 4 and up sets
-`AndroidConfig.Priority = "high"`.
+`AndroidConfig.Priority = "high"`. Alerts carry `apns-collapse-id` = `firebase.APNSCollapseID(m)`: sha256 of
+`topic/sequence ID` (or `topic/message ID`), so an update replaces the notification it updates. It is computed before
+a protected message becomes a poll request, and the device path uses the same value.
+
+The data map builders (`MessageData`, `PollRequestData`, `ActionData`), `TruncateMessage`, `APNSBackgroundConfig` and
+`AndroidConfig` live in `firebase/message.go`, since both paths use them.
 
 ### Size caps
 
 | Cap | Value | Function |
 |---|---|---|
-| Whole FCM message as JSON | `fcmMessageLimit` 4000 bytes; cuts `message`, sets `truncated: "1"` | `maybeTruncateFCMMessage` |
+| Whole FCM message as JSON | `messageLimit` 4000 bytes; cuts `message`, sets `truncated: "1"` | `firebase.TruncateMessage` |
 | APNs alert body | `fcmApnsBodyMessageLimit` 100, `...` suffix | `maybeTruncateAPNSBodyMessage` |
 
 Both cut by bytes, not runes. Action buttons (`data.actions`) are a common reason for body truncation. This is why
@@ -231,6 +246,92 @@ visitor's Firebase sends short-circuit for `FirebaseQuotaExceededPenaltyDuration
 penalty is per visitor, deliberately blunt. Metrics: `FirebasePublishedSuccess` / `FirebasePublishedFailure`. An FCM
 outage is invisible to publishers; watch the failure metric.
 
+### Per-device delivery
+
+Design: [#2251](https://github.com/binwiederhier/ntfy/issues/2251). The server sends to `messaging.Message.Fid`, the
+device's Firebase installation ID, instead of an FCM topic. Because the server checks each device user's read access,
+a device gets the full content of protected topics, and no poll request is needed.
+
+| Package / file | Role |
+|---|---|
+| `device/` | The registry: `device.Store` (Postgres and SQLite), devices and their topics |
+| `server/server_devices.go` | `POST /v1/devices` (register, refresh), `DELETE /v1/devices/<id>`; `createDeviceStore` |
+| `firebase/service.go` | `firebase.Service`: lookup, access check, worker queues, result handling |
+| `firebase/message.go` | `toDeviceMessage`: the payload per platform |
+| `firebase/sender.go` | `deviceSender`: its own FCM client, send timeout, `classifyError` |
+| `server/server_firebase_service.go` | `createFirebaseService`; the server field is `s.firebase` |
+
+**Registration and switching.** A device row has `requested_delivery` (what the server wants, set from
+`experimental-firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
+does). The app starts on `topic`, reads `requested_delivery` from the response, registers again with
+`delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
+default is, and sends to every device that reports `delivery = device`.
+
+**Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
+there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
+and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
+expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
+someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
+catches that, until device rows get an expiry of their own (#2351).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Publisher
+    participant S as server.dispatch
+    participant F as firebase.Service
+    participant D as device.Store
+    participant U as user.Manager
+    participant W as Worker (1 of 64)
+    participant G as FCM
+    P->>S: publish
+    S-)F: go Send(m)
+    F->>D: TargetsForTopic(topic), replica
+    D-->>F: targets: id, fid, platform, user name, role, sync topic
+    loop each target
+        F->>U: Authorize(read), ACL cache
+        alt can read, and the platform gets this event
+            F->>F: toDeviceMessage once per platform, copy with the FID
+            F->>W: enqueue, non-blocking
+        else
+            F->>F: skip
+        end
+    end
+    W->>G: Send(Message.Fid), 10s deadline
+    G-->>W: ok or error
+    opt UNREGISTERED
+        W->>D: RemoveWithFID(id, fid), primary
+    end
+```
+
+- **Events:** `message`, `poll_request`, `message_delete`, `message_clear` (`isDeviceEvent`). iOS devices get no
+  deletes and clears (`deviceGets`): the app ignores them, and silent pushes would use up Apple's background push
+  budget.
+- **Access:** the device's user, or everyone for a device without a user; a deleted or unknown user counts as
+  anonymous. The user comes with the target query, so there is no lookup per device. Access is checked when the send
+  is queued, not when it goes out.
+- **Payloads:** Android gets the data map only, as on topics. iOS gets APNs only, always an alert: title and message
+  once in `aps.alert`, interruption level, sound and relevance score by priority, `thread-id` = sha256 of the topic
+  URL, and the shared collapse ID. Both are cut to 4000 bytes with `truncated: "1"`. The payloads are pinned by
+  `TestToDeviceMessage_Golden` (`firebase/testdata/device_messages.golden.json`, update with `NTFY_UPDATE_GOLDEN=1`).
+- **Pool:** `workerCount` 64 workers, each with its own queue; `queueLimit` 100,000 jobs across all of them. A device
+  always goes to the same worker (FNV of its ID), so its messages go out in the order they were queued. A full queue
+  drops the send (`dropped`); a job older than `jobTTL` (10 minutes) is not sent (`expired`).
+- **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
+  503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
+  FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
+  (`RemoveWithFID`), so a device that refreshed its FID stays.
+- **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
+  `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
+- **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,
+  `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the
+  unsent `dropped` and `expired`.
+
+Known limits: the target query runs on every publish and is not cached; a topic with more devices than fit in the
+queues loses the overflow; an update can overtake its original, since each publish looks up its targets in its own
+goroutine; revoking a token or password does not unbind a device from its user.
+
 ## Web Push (VAPID)
 
 Browser push for the web app, sent straight to the browser vendor's push service with VAPID. Build tag `nowebpush`
@@ -296,7 +397,7 @@ sequenceDiagram
     S->>S: Authorize read on every topic
     S->>S: UpsertSubscription with masked IP
     S-->>W: 200
-    Note over W,S: empty topic list -> DELETE /v1/webpush, endpoint is the proof
+    Note over W,S: empty topic list -> DELETE /v1/webpush with endpoint + auth key
 ```
 
 Browser side: `Notifier.webPushSubscription` (`web/src/app/Notifier.js`) and
@@ -319,7 +420,8 @@ sequenceDiagram
     participant SW as Service worker
     S->>DB: SubscriptionsForTopic
     DB-->>S: subscriptions
-    loop each subscription
+    S->>S: UsersByIDs (one query), Authorize read per distinct user and anonymous
+    loop each authorized subscription
         S->>PS: encrypted payload, VAPID, Urgency high, TTL=CacheDuration
         alt 2xx
             PS->>SW: push event
@@ -331,6 +433,10 @@ sequenceDiagram
         end
     end
 ```
+
+Read access is checked again at send time (`webPushAuthorizations`), since it may have been revoked after the
+subscription was registered. Denied subscriptions, and those whose user is unknown or soft-deleted, are skipped but
+kept, so they recover when access is granted again; they still expire normally.
 
 The payload is `webPushPayload` (`server/types.go`): `{event, subscription_id, message}`. Quirk: `subscription_id` is
 the topic URL, not a `wps_` ID; the web app routes by it. The HTTP client has a 15s timeout and the response body is

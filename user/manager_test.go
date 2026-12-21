@@ -23,7 +23,7 @@ import (
 
 const (
 	minBcryptTimingMillis = int64(40) // Ideally should be >100ms, but this should also run on a Raspberry Pi without massive resources
-	latestSchemaVersion   = 11        // The user schema's version after all migrations; bump with every migration
+	latestSchemaVersion   = 13        // The user schema's version after all migrations; bump with every migration
 )
 
 // newManagerFunc creates a Manager with the given config. Calling it multiple
@@ -56,9 +56,9 @@ func forEachBackend(t *testing.T, f func(t *testing.T, newManager newManagerFunc
 func TestManager_FullScenario_Default_DenyAll(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleAdmin, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
-		require.Nil(t, a.AddUser("john", "john", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleAdmin, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		require.Nil(t, a.AddUser("john", "john", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("ben", "mytopic", PermissionReadWrite))
 		require.Nil(t, a.AllowAccess("ben", "readme", PermissionRead))
 		require.Nil(t, a.AllowAccess("ben", "writeme", PermissionWrite))
@@ -180,7 +180,7 @@ func TestManager_Access_Order_LengthWriteRead(t *testing.T) {
 	// and longer ACL rules are prioritized as well.
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("ben", "test*", PermissionReadWrite))
 		require.Nil(t, a.AllowAccess("ben", "*", PermissionRead))
 
@@ -195,22 +195,22 @@ func TestManager_Access_Order_LengthWriteRead(t *testing.T) {
 func TestManager_AddUser_Invalid(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Equal(t, ErrInvalidArgument, a.AddUser("  invalid  ", "pass", RoleAdmin, false))
-		require.Equal(t, ErrInvalidArgument, a.AddUser("validuser", "pass", "invalid-role", false))
+		require.Equal(t, ErrInvalidArgument, a.AddUser("  invalid  ", "pass", RoleAdmin, false, false))
+		require.Equal(t, ErrInvalidArgument, a.AddUser("validuser", "pass", "invalid-role", false, false))
 	})
 }
 
 func TestManager_AddUser_Timing(t *testing.T) {
 	a := newTestManagerFromFile(t, filepath.Join(t.TempDir(), "user.db"), "", PermissionDenyAll, DefaultUserPasswordBcryptCost, DefaultUserStatsQueueWriterInterval)
 	start := time.Now().UnixMilli()
-	require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false))
+	require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false, false))
 	require.GreaterOrEqual(t, time.Now().UnixMilli()-start, minBcryptTimingMillis)
 }
 
 func TestManager_AddUser_And_Query(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false))
+		require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false, false))
 		require.Nil(t, a.ChangeBilling("user", &Billing{
 			StripeCustomerID:            "acct_123",
 			StripeSubscriptionID:        "sub_123",
@@ -239,7 +239,7 @@ func TestManager_MarkUserRemoved_RemoveDeletedUsers(t *testing.T) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
 		// Create user, add reservations and token
-		require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false))
+		require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false, false))
 		require.Nil(t, a.AddReservation("user", "mytopic", PermissionRead, 0))
 
 		u, err := a.User("user")
@@ -292,7 +292,7 @@ func TestManager_CreateToken_Only_Lower(t *testing.T) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
 		// Create user, add reservations and token
-		require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false))
+		require.Nil(t, a.AddUser("user", "pass", RoleAdmin, false, false))
 		u, err := a.User("user")
 		require.Nil(t, err)
 
@@ -305,8 +305,8 @@ func TestManager_CreateToken_Only_Lower(t *testing.T) {
 func TestManager_UserManagement(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleAdmin, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleAdmin, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("ben", "mytopic", PermissionReadWrite))
 		require.Nil(t, a.AllowAccess("ben", "readme", PermissionRead))
 		require.Nil(t, a.AllowAccess("ben", "writeme", PermissionWrite))
@@ -398,8 +398,8 @@ func TestManager_UserManagement(t *testing.T) {
 func TestManager_ChangePassword(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleAdmin, false))
-		require.Nil(t, a.AddUser("jane", "$2a$10$OyqU72muEy7VMd1SAU2Iru5IbeSMgrtCGHu/fWLmxL1MwlijQXWbG", RoleUser, true))
+		require.Nil(t, a.AddUser("phil", "phil", RoleAdmin, false, false))
+		require.Nil(t, a.AddUser("jane", "$2a$10$OyqU72muEy7VMd1SAU2Iru5IbeSMgrtCGHu/fWLmxL1MwlijQXWbG", RoleUser, true, false))
 
 		_, err := a.Authenticate("phil", "phil")
 		require.Nil(t, err)
@@ -424,7 +424,7 @@ func TestManager_ChangePassword(t *testing.T) {
 func TestManager_ChangeRole(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("ben", "mytopic", PermissionReadWrite))
 		require.Nil(t, a.AllowAccess("ben", "readme", PermissionRead))
 
@@ -451,8 +451,8 @@ func TestManager_ChangeRole(t *testing.T) {
 func TestManager_Reservations(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		require.Nil(t, a.AddReservation("ben", "ztopic_", PermissionDenyAll, 0))
 		require.Nil(t, a.AddReservation("ben", "readme", PermissionRead, 0))
 		require.Nil(t, a.AllowAccess("ben", "something-else", PermissionRead))
@@ -523,7 +523,7 @@ func TestManager_Reservations(t *testing.T) {
 func TestManager_AllowReservation_UnderscoreWildcard(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess(Everyone, "my*", PermissionRead))
 		require.Nil(t, a.AllowAccess(Everyone, "your_*", PermissionRead))
 		require.Nil(t, a.AllowAccess(Everyone, "exact_topic", PermissionRead))
@@ -556,7 +556,7 @@ func TestManager_ChangeRoleFromTierUserToAdmin(t *testing.T) {
 			AttachmentTotalSizeLimit: 524288000,
 			AttachmentExpiryDuration: 24 * time.Hour,
 		}))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		require.Nil(t, a.ChangeTier("ben", "pro"))
 		require.Nil(t, a.AddReservation("ben", "mytopic", PermissionDenyAll, 0))
 
@@ -605,7 +605,7 @@ func TestManager_ChangeRoleFromTierUserToAdmin(t *testing.T) {
 func TestManager_Token_Valid(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 
 		u, err := a.User("ben")
 		require.Nil(t, err)
@@ -651,7 +651,7 @@ func TestManager_Token_Valid(t *testing.T) {
 func TestManager_Token_Invalid(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 
 		u, err := a.AuthenticateToken(strings.Repeat("x", 32)) // 32 == token length
 		require.Nil(t, u)
@@ -674,7 +674,7 @@ func TestManager_Token_NotFound(t *testing.T) {
 func TestManager_Token_Expire(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 
 		u, err := a.User("ben")
 		require.Nil(t, err)
@@ -724,7 +724,7 @@ func TestManager_Token_Expire(t *testing.T) {
 func TestManager_Token_Extend(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 
 		// Try to extend token for user without token
 		u, err := a.User("ben")
@@ -754,8 +754,8 @@ func TestManager_Token_MaxCount_AutoDelete(t *testing.T) {
 	// Tests that tokens are automatically deleted when the maximum number of tokens is reached
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 
 		ben, err := a.User("ben")
 		require.Nil(t, err)
@@ -830,7 +830,7 @@ func TestManager_EnqueueTokenUpdate(t *testing.T) {
 			QueueWriterInterval: 500 * time.Millisecond,
 		}
 		a := newTestManagerFromConfig(t, newManager, conf)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 
 		// Create user and token
 		u, err := a.User("ben")
@@ -869,7 +869,7 @@ func TestManager_ChangeSettings(t *testing.T) {
 			QueueWriterInterval: 1500 * time.Millisecond,
 		}
 		a := newTestManagerFromConfig(t, newManager, conf)
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 
 		// No settings
 		u, err := a.User("ben")
@@ -939,7 +939,7 @@ func TestManager_Tier_Create_Update_List_Delete(t *testing.T) {
 			AttachmentBandwidthLimit: 21474836480,
 			StripeMonthlyPriceID:     "price_2",
 		}))
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		require.Nil(t, a.ChangeTier("phil", "pro"))
 
 		ti, err := a.Tier("pro")
@@ -1048,8 +1048,8 @@ func TestManager_TierUsersCount(t *testing.T) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 		require.Nil(t, a.AddTier(&Tier{Code: "pro", Name: "Pro"}))
 		require.Nil(t, a.AddTier(&Tier{Code: "empty", Name: "Empty"}))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
-		require.Nil(t, a.AddUser("emma", "emma", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		require.Nil(t, a.AddUser("emma", "emma", RoleUser, false, false))
 		require.Nil(t, a.ChangeTier("ben", "pro"))
 		require.Nil(t, a.ChangeTier("emma", "pro"))
 
@@ -1074,7 +1074,7 @@ func TestManager_Tier_Change_And_Reset(t *testing.T) {
 			Name:             "Pro",
 			ReservationLimit: 4,
 		}))
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		require.Nil(t, a.ChangeTier("phil", "pro"))
 
 		// Add 10 reservations (pro tier allows that)
@@ -1102,7 +1102,7 @@ func TestUser_PhoneNumberAddListRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, a.AddPhoneNumber(phil.ID, "+1234567890"))
@@ -1129,8 +1129,8 @@ func TestUser_PhoneNumberAdd_Multiple_Users_Same_Number(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		ben, err := a.User("ben")
@@ -1144,7 +1144,7 @@ func TestUser_EmailAddListRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, a.AddEmail(phil.ID, "phil@example.com"))
@@ -1171,8 +1171,8 @@ func TestUser_EmailAdd_Multiple_Users_Same_Email(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		ben, err := a.User("ben")
@@ -1186,7 +1186,7 @@ func TestUser_EmailAdd_Duplicate(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
 
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, a.AddEmail(phil.ID, "phil@example.com"))
@@ -1243,7 +1243,7 @@ func TestManager_WithProvisionedUsers(t *testing.T) {
 		a := newTestManagerFromConfig(t, newManager, conf)
 
 		// Manually add user
-		require.Nil(t, a.AddUser("philmanual", "manual", RoleUser, false))
+		require.Nil(t, a.AddUser("philmanual", "manual", RoleUser, false, false))
 
 		// Check that the provisioned users are there
 		users, err := a.Users()
@@ -1434,7 +1434,7 @@ func TestManager_UpdateNonProvisionedUsersToProvisionedUsers(t *testing.T) {
 		a := newTestManagerFromConfig(t, newManager, conf)
 
 		// Manually add user
-		require.Nil(t, a.AddUser("philuser", "manual", RoleUser, false))
+		require.Nil(t, a.AddUser("philuser", "manual", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("philuser", "stats", PermissionReadWrite))
 		require.Nil(t, a.AllowAccess("philuser", "food", PermissionReadWrite))
 
@@ -1523,7 +1523,7 @@ func TestManager_RemoveProvisionedOnEmptyConfig(t *testing.T) {
 		a := newTestManagerFromConfig(t, newManager, conf)
 
 		// Also add a manual (non-provisioned) user
-		require.Nil(t, a.AddUser("manualuser", "manual", RoleUser, false))
+		require.Nil(t, a.AddUser("manualuser", "manual", RoleUser, false, false))
 
 		// Verify initial state
 		users, err := a.Users()
@@ -1903,7 +1903,7 @@ func TestMigrationFrom6Postgres(t *testing.T) {
 	require.Nil(t, testDB.QueryRow(`SELECT version FROM schema_version WHERE store = 'user'`).Scan(&version))
 	require.Equal(t, latestSchemaVersion, version)
 	// The manager works against the migrated schema
-	require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false))
+	require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false, false))
 	u, err := a.User("phil")
 	require.Nil(t, err)
 	require.Nil(t, a.AddEmail(u.ID, "phil@example.com"))
@@ -1994,7 +1994,7 @@ func forEachStoreBackend(t *testing.T, f func(t *testing.T, manager *Manager)) {
 
 func TestStoreAddUser(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 		require.Equal(t, "phil", u.Name)
@@ -2007,14 +2007,14 @@ func TestStoreAddUser(t *testing.T) {
 
 func TestStoreAddUserAlreadyExists(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "pass1", RoleUser, false))
-		require.Equal(t, ErrUserExists, manager.AddUser("phil", "pass2", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "pass1", RoleUser, false, false))
+		require.Equal(t, ErrUserExists, manager.AddUser("phil", "pass2", RoleUser, false, false))
 	})
 }
 
 func TestStoreRemoveUser(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 		require.Equal(t, "phil", u.Name)
@@ -2027,7 +2027,7 @@ func TestStoreRemoveUser(t *testing.T) {
 
 func TestStoreUserByID(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleAdmin, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleAdmin, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2038,9 +2038,44 @@ func TestStoreUserByID(t *testing.T) {
 	})
 }
 
+func TestStoreUsersByIDs(t *testing.T) {
+	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleAdmin, false, false))
+		require.Nil(t, manager.AddUser("ben", "mypass", RoleUser, false, false))
+		require.Nil(t, manager.AddTier(&Tier{Code: "pro", Name: "Pro"}))
+		require.Nil(t, manager.ChangeTier("ben", "pro"))
+		phil, err := manager.User("phil")
+		require.Nil(t, err)
+		ben, err := manager.User("ben")
+		require.Nil(t, err)
+
+		// Duplicates and unknown IDs are fine; unknown IDs are just missing from the result
+		users, err := manager.UsersByIDs([]string{phil.ID, ben.ID, ben.ID, "u_doesnotexist"})
+		require.Nil(t, err)
+		require.Len(t, users, 2)
+		require.Equal(t, "phil", users[phil.ID].Name)
+		require.Equal(t, RoleAdmin, users[phil.ID].Role)
+		require.Equal(t, phil.SyncTopic, users[phil.ID].SyncTopic)
+		require.Equal(t, "ben", users[ben.ID].Name)
+		require.Equal(t, "pro", users[ben.ID].Tier.Code)
+		require.False(t, users[ben.ID].Deleted)
+
+		// Soft-deleted users are returned, flagged as deleted
+		require.Nil(t, manager.MarkUserRemoved(ben))
+		users, err = manager.UsersByIDs([]string{ben.ID})
+		require.Nil(t, err)
+		require.True(t, users[ben.ID].Deleted)
+
+		// No IDs, no users
+		users, err = manager.UsersByIDs([]string{})
+		require.Nil(t, err)
+		require.Empty(t, users)
+	})
+}
+
 func TestStoreUserByToken(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2056,7 +2091,7 @@ func TestStoreUserByToken(t *testing.T) {
 
 func TestStoreUserByStripeCustomer(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.ChangeBilling("phil", &Billing{
 			StripeCustomerID:     "cus_test123",
 			StripeSubscriptionID: "sub_test123",
@@ -2071,8 +2106,8 @@ func TestStoreUserByStripeCustomer(t *testing.T) {
 
 func TestStoreUsers(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
-		require.Nil(t, manager.AddUser("ben", "benpass", RoleAdmin, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
+		require.Nil(t, manager.AddUser("ben", "benpass", RoleAdmin, false, false))
 
 		users, err := manager.Users()
 		require.Nil(t, err)
@@ -2086,7 +2121,7 @@ func TestStoreUsersCount(t *testing.T) {
 		require.Nil(t, err)
 		require.True(t, count >= 1) // At least the everyone user
 
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		count2, err := manager.UsersCount()
 		require.Nil(t, err)
 		require.Equal(t, count+1, count2)
@@ -2095,7 +2130,7 @@ func TestStoreUsersCount(t *testing.T) {
 
 func TestStoreChangePassword(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 		require.NotEmpty(t, u.Hash)
@@ -2109,7 +2144,7 @@ func TestStoreChangePassword(t *testing.T) {
 
 func TestStoreChangeRole(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 		require.Equal(t, RoleUser, u.Role)
@@ -2123,7 +2158,7 @@ func TestStoreChangeRole(t *testing.T) {
 
 func TestStoreTokens(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2151,7 +2186,7 @@ func TestStoreTokens(t *testing.T) {
 
 func TestStoreTokenChange(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2170,7 +2205,7 @@ func TestStoreTokenChange(t *testing.T) {
 
 func TestStoreTokenRemove(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2185,7 +2220,7 @@ func TestStoreTokenRemove(t *testing.T) {
 
 func TestStoreTokenRemoveExpired(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2210,7 +2245,7 @@ func TestStoreTokenRemoveExpired(t *testing.T) {
 
 func TestStoreTokenUpdateLastAccess(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2225,7 +2260,7 @@ func TestStoreTokenUpdateLastAccess(t *testing.T) {
 
 func TestStoreAllowAccess(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 
 		require.Nil(t, manager.AllowAccess("phil", "mytopic", PermissionReadWrite))
 		grants, err := manager.Grants("phil")
@@ -2238,7 +2273,7 @@ func TestStoreAllowAccess(t *testing.T) {
 
 func TestStoreAllowAccessReadOnly(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 
 		require.Nil(t, manager.AllowAccess("phil", "announcements", PermissionRead))
 		grants, err := manager.Grants("phil")
@@ -2251,7 +2286,7 @@ func TestStoreAllowAccessReadOnly(t *testing.T) {
 
 func TestStoreResetAccess(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AllowAccess("phil", "topic1", PermissionReadWrite))
 		require.Nil(t, manager.AllowAccess("phil", "topic2", PermissionRead))
 
@@ -2269,7 +2304,7 @@ func TestStoreResetAccess(t *testing.T) {
 
 func TestStoreResetAccessAll(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AllowAccess("phil", "topic1", PermissionReadWrite))
 		require.Nil(t, manager.AllowAccess("phil", "topic2", PermissionRead))
 
@@ -2282,7 +2317,7 @@ func TestStoreResetAccessAll(t *testing.T) {
 
 func TestStoreAuthorizeTopicAccess(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AllowAccess("phil", "mytopic", PermissionReadWrite))
 
 		read, write, found, err := manager.authorizeTopicAccess("phil", "mytopic")
@@ -2295,7 +2330,7 @@ func TestStoreAuthorizeTopicAccess(t *testing.T) {
 
 func TestStoreAuthorizeTopicAccessNotFound(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 
 		_, _, found, err := manager.authorizeTopicAccess("phil", "other")
 		require.Nil(t, err)
@@ -2305,7 +2340,7 @@ func TestStoreAuthorizeTopicAccessNotFound(t *testing.T) {
 
 func TestStoreAuthorizeTopicAccessDenyAll(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AllowAccess("phil", "secret", PermissionDenyAll))
 
 		read, write, found, err := manager.authorizeTopicAccess("phil", "secret")
@@ -2334,9 +2369,9 @@ func TestAuthorizeTopicAccess_CacheAndDirectDBAgree(t *testing.T) {
 		})
 		t.Cleanup(func() { writer.Close() })
 
-		require.Nil(t, writer.AddUser("phil", "mypass", RoleAdmin, false))
-		require.Nil(t, writer.AddUser("ben", "mypass", RoleUser, false))
-		require.Nil(t, writer.AddUser("alice", "mypass", RoleUser, false))
+		require.Nil(t, writer.AddUser("phil", "mypass", RoleAdmin, false, false))
+		require.Nil(t, writer.AddUser("ben", "mypass", RoleUser, false, false))
+		require.Nil(t, writer.AddUser("alice", "mypass", RoleUser, false, false))
 
 		// A mix that exercises every branch of the priority logic:
 		//   - exact and wildcard rules for the same user
@@ -2431,7 +2466,7 @@ func TestAccessCache_ReloadReportsChanges(t *testing.T) {
 			DefaultAccess: PermissionReadWrite,
 			BcryptCost:    bcrypt.MinCost,
 		})
-		require.Nil(t, writer.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, writer.AddUser("phil", "phil", RoleUser, false, false))
 		require.Nil(t, writer.AllowAccess("phil", "unchanged", PermissionRead))
 		require.Nil(t, writer.AllowAccess("phil", "downgraded", PermissionReadWrite))
 		reader := newTestManagerFromConfig(t, newManager, &Config{
@@ -2515,7 +2550,7 @@ func TestAccessCacheReloadInterval_PicksUpExternalWrite(t *testing.T) {
 		})
 		t.Cleanup(func() { writer.Close() })
 
-		require.Nil(t, writer.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, writer.AddUser("phil", "mypass", RoleUser, false, false))
 		// Sanity: before the write, the reader sees no rule for this topic.
 		_, _, found, err := reader.authorizeTopicAccess("phil", "via-poller")
 		require.Nil(t, err)
@@ -2550,7 +2585,7 @@ func TestAccessCache_RemoveExcessReservationsInvalidatesCache(t *testing.T) {
 			AccessCacheEnabled:        true,
 			AccessCacheReloadInterval: time.Hour,
 		})
-		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false, false))
 		require.Nil(t, a.AddReservation("ben", "topic1", PermissionDenyAll, 2))
 		require.Nil(t, a.AddReservation("ben", "topic2", PermissionDenyAll, 2))
 
@@ -2600,7 +2635,7 @@ func TestAccessCache_WriteDuringFullReloadIsNotLost(t *testing.T) {
 			AccessCacheEnabled:        true,
 			AccessCacheReloadInterval: time.Hour, // keep the background poller out of this test
 		})
-		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("phil", "secret", PermissionReadWrite))
 
 		// When the full reload below has scanned (and still sees the grant), revoke it from another
@@ -2650,7 +2685,7 @@ func TestManager_AccessWriteTellsPeersBeforeReloading(t *testing.T) {
 				record("changed")
 			},
 		})
-		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false, false))
 		mu.Lock()
 		calls = calls[:0]
 		mu.Unlock()
@@ -2675,8 +2710,8 @@ func TestManager_AccessWritesTellPeers(t *testing.T) {
 				written.Add(1)
 			},
 		})
-		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false, false))
 		before := written.Load()
 		require.Nil(t, a.AllowAccess("phil", "secret", PermissionRead))
 		require.Equal(t, before+1, written.Load())
@@ -2711,7 +2746,7 @@ func TestAuthorizeTopicAccess_TopicMatchingIsCaseSensitive(t *testing.T) {
 		})
 		t.Cleanup(func() { a.Close() })
 
-		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false))
+		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false, false))
 		require.Nil(t, a.AllowAccess("ben", "secret", PermissionReadWrite)) // exact rule
 		require.Nil(t, a.AllowAccess("ben", "team*", PermissionReadWrite))  // wildcard rule, stored as "team%"
 
@@ -2745,7 +2780,7 @@ func TestAuthorizeTopicAccess_TopicMatchingIsCaseSensitive(t *testing.T) {
 
 func TestStoreReservations(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AddReservation("phil", "mytopic", PermissionRead, 0))
 
 		reservations, err := manager.Reservations("phil")
@@ -2760,7 +2795,7 @@ func TestStoreReservations(t *testing.T) {
 
 func TestStoreReservationsCount(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AddReservation("phil", "topic1", PermissionReadWrite, 0))
 		require.Nil(t, manager.AddReservation("phil", "topic2", PermissionReadWrite, 0))
 
@@ -2772,7 +2807,7 @@ func TestStoreReservationsCount(t *testing.T) {
 
 func TestStoreHasReservation(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AddReservation("phil", "mytopic", PermissionReadWrite, 0))
 
 		has, err := manager.HasReservation("phil", "mytopic")
@@ -2787,7 +2822,7 @@ func TestStoreHasReservation(t *testing.T) {
 
 func TestStoreReservationOwner(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.AddReservation("phil", "mytopic", PermissionReadWrite, 0))
 
 		owner, err := manager.ReservationOwner("mytopic")
@@ -2802,7 +2837,7 @@ func TestStoreReservationOwner(t *testing.T) {
 
 func TestStoreAddReservationWithLimit(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 
 		// Adding reservations within limit succeeds
 		require.Nil(t, manager.AddReservation("phil", "topic1", PermissionReadWrite, 2))
@@ -2925,7 +2960,7 @@ func TestStoreChangeTier(t *testing.T) {
 			Name: "Pro",
 		}
 		require.Nil(t, manager.AddTier(tier))
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		require.Nil(t, manager.ChangeTier("phil", "pro"))
 
 		u, err := manager.User("phil")
@@ -2937,7 +2972,7 @@ func TestStoreChangeTier(t *testing.T) {
 
 func TestStorePhoneNumbers(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2958,7 +2993,7 @@ func TestStorePhoneNumbers(t *testing.T) {
 
 func TestStoreEmails(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2979,7 +3014,7 @@ func TestStoreEmails(t *testing.T) {
 
 func TestStoreChangeSettings(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -2996,7 +3031,7 @@ func TestStoreChangeSettings(t *testing.T) {
 
 func TestStoreChangeBilling(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 
 		billing := &Billing{
 			StripeCustomerID:     "cus_123",
@@ -3013,7 +3048,7 @@ func TestStoreChangeBilling(t *testing.T) {
 
 func TestStoreMarkUserRemoved(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -3027,7 +3062,7 @@ func TestStoreMarkUserRemoved(t *testing.T) {
 
 func TestStoreRemoveDeletedUsers(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
 		u, err := manager.User("phil")
 		require.Nil(t, err)
 
@@ -3044,8 +3079,8 @@ func TestStoreRemoveDeletedUsers(t *testing.T) {
 
 func TestStoreAllGrants(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
-		require.Nil(t, manager.AddUser("ben", "benpass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
+		require.Nil(t, manager.AddUser("ben", "benpass", RoleUser, false, false))
 		phil, err := manager.User("phil")
 		require.Nil(t, err)
 		ben, err := manager.User("ben")
@@ -3063,8 +3098,8 @@ func TestStoreAllGrants(t *testing.T) {
 
 func TestStoreOtherAccessCount(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
-		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false))
-		require.Nil(t, manager.AddUser("ben", "benpass", RoleUser, false))
+		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))
+		require.Nil(t, manager.AddUser("ben", "benpass", RoleUser, false, false))
 		require.Nil(t, manager.AddReservation("ben", "mytopic", PermissionReadWrite, 0))
 
 		count, err := manager.otherAccessCount("phil", "mytopic")
@@ -3084,7 +3119,7 @@ func addVerifyLink(t *testing.T, a *Manager, userID, email string, ttl time.Dura
 func TestUser_MagicLink_VerifyEmail_SetsPrimary(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3126,7 +3161,7 @@ func TestUser_MagicLink_VerifyEmail_SetsPrimary(t *testing.T) {
 func TestUser_MagicLink_VerifyEmail_SecondStaysSecondary(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3151,8 +3186,8 @@ func TestUser_MagicLink_VerifyEmail_SecondStaysSecondary(t *testing.T) {
 func TestUser_MagicLink_PrimaryGlobalUniqueness(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		ben, err := a.User("ben")
@@ -3187,7 +3222,7 @@ func TestUser_MagicLink_PrimaryGlobalUniqueness(t *testing.T) {
 func TestManager_Authenticate_ByPrimaryEmail(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3220,8 +3255,8 @@ func TestManager_Authenticate_ByPrimaryEmail(t *testing.T) {
 func TestManager_Authenticate_BySecondaryEmailDenied(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		ben, err := a.User("ben")
@@ -3252,8 +3287,8 @@ func TestManager_Authenticate_UsernameLookalikeEmailPrecedence(t *testing.T) {
 		// The collision: a squatter whose USERNAME is literally "phil@example.com" (usernames may
 		// contain '@' and '.'), and a different account (ben) that owns "phil@example.com" as its
 		// verified primary email. Both are reachable; nothing links usernames to email addresses.
-		require.Nil(t, a.AddUser("phil@example.com", "squatterpass", RoleUser, false))
-		require.Nil(t, a.AddUser("ben", "benpass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil@example.com", "squatterpass", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "benpass", RoleUser, false, false))
 		ben, err := a.User("ben")
 		require.Nil(t, err)
 		_, err = a.VerifyEmail(addVerifyLink(t, a, ben.ID, "phil@example.com", 24*time.Hour))
@@ -3289,7 +3324,7 @@ func TestManager_Authenticate_UsernameLookalikeEmailPrecedence(t *testing.T) {
 func TestUser_MagicLink_SetPrimary_NotVerified(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 		require.ErrorIs(t, a.SetPrimaryEmail(phil.ID, "nope@example.com"), ErrEmailNotFound)
@@ -3299,7 +3334,7 @@ func TestUser_MagicLink_SetPrimary_NotVerified(t *testing.T) {
 func TestUser_MagicLink_Expired(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3317,7 +3352,7 @@ func TestUser_MagicLink_Expired(t *testing.T) {
 func TestUser_MagicLink_SingleUse(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3333,7 +3368,7 @@ func TestUser_MagicLink_SingleUse(t *testing.T) {
 func TestUser_MagicLink_ReplaceOnReRequest(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3356,7 +3391,7 @@ func TestUser_MagicLink_ReplaceOnReRequest(t *testing.T) {
 func TestUser_MagicLink_PasswordReset_RoundTrip(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3390,7 +3425,7 @@ func TestUser_MagicLink_PasswordReset_RoundTrip(t *testing.T) {
 func TestUser_MagicLink_Reaper(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3418,7 +3453,7 @@ func TestUser_MagicLink_ReaperLoop(t *testing.T) {
 			BcryptCost:                   bcrypt.MinCost,
 			ExpiredMagicLinkReapInterval: 25 * time.Millisecond,
 		})
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3441,7 +3476,7 @@ func TestUser_MagicLink_ReaperLoop(t *testing.T) {
 func TestUser_MagicLink_ResetPassword(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "oldpass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "oldpass", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3468,7 +3503,7 @@ func TestUser_MagicLink_ResetPassword(t *testing.T) {
 func TestUser_MagicLink_ResetPassword_WrongKindRejected(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "oldpass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "oldpass", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3539,7 +3574,7 @@ func TestUser_MagicLink_ResetPassword_ProvisionedRejected(t *testing.T) {
 func TestUser_MagicLink_ResetPassword_Expired(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "oldpass", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "oldpass", RoleUser, false, false))
 		phil, err := a.User("phil")
 		require.Nil(t, err)
 
@@ -3562,7 +3597,7 @@ func TestUser_MagicLink_UserIDByPrimaryEmail_NotFound(t *testing.T) {
 func TestManager_Emails_PrimaryFlagAndHelpers(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
-		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 		u, err := a.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, a.AddEmail(u.ID, "a@example.com"))
@@ -3613,7 +3648,7 @@ func TestManager_AccountReadsUsePrimary(t *testing.T) {
 	t.Cleanup(func() { a.Close() })
 
 	// All writes below go to the primary; the replica stays empty.
-	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 	u, err := a.User("phil")
 	require.Nil(t, err)
 	_, err = a.CreateToken(u.ID, "test token", time.Now().Add(time.Hour), netip.IPv4Unspecified(), false)
@@ -3656,7 +3691,7 @@ func TestManager_AccountReadsUsePrimary(t *testing.T) {
 func TestMigrationFrom9To10SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom9To10(t, a, `UPDATE schemaVersion SET version = 9 WHERE id = 1`, `UPDATE user SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
+	testMigrationFrom9To10(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 9 WHERE id = 1`, `UPDATE user SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated9To10(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT stats_messages, stats_emails, stats_calls FROM user`)
 	checkMigratedSqliteSchema(t, filename)
@@ -3672,14 +3707,14 @@ func TestMigrationFrom9To10Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom9To10(t, open(), `UPDATE schema_version SET version = 9 WHERE store = 'user'`, `UPDATE "user" SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
+	testMigrationFrom9To10(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 9 WHERE store = 'user'`, `UPDATE "user" SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
 	checkMigrated9To10(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT stats_messages, stats_emails, stats_calls FROM "user"`)
 }
 
 // testMigrationFrom9To10 turns the manager's database back into a version 9 one with stats, and closes it
 func testMigrationFrom9To10(t *testing.T, a *Manager, setVersionQuery, setStatsQuery string) {
 	t.Helper()
-	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false))
+	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
 	_, err := a.db.Exec(`DROP TABLE IF EXISTS usage`)
 	require.Nil(t, err)
 	_, err = a.db.Exec(setVersionQuery)
@@ -3708,7 +3743,7 @@ func checkMigrated9To10(t *testing.T, a *Manager, selectVersionQuery, selectStat
 func TestMigrationFrom10To11SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom10To11(t, a, `UPDATE schemaVersion SET version = 10 WHERE id = 1`)
+	testMigrationFrom10To11(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 10 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated10To11(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
 	checkMigratedSqliteSchema(t, filename)
@@ -3724,7 +3759,7 @@ func TestMigrationFrom10To11Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom10To11(t, open(), `UPDATE schema_version SET version = 10 WHERE store = 'user'`)
+	testMigrationFrom10To11(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 10 WHERE store = 'user'`)
 	checkMigrated10To11(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
 }
 
@@ -3749,6 +3784,123 @@ func checkMigrated10To11(t *testing.T, a *Manager, selectVersionQuery string) {
 	var userID, ip string
 	require.Nil(t, a.db.QueryRow(`SELECT rate_visitor_user_id, rate_visitor_ip FROM topic WHERE topic = 'upAAAAAAAAAAAA' AND updated_at >= 1793380805`).Scan(&userID, &ip))
 	require.Equal(t, []string{"u_1", "1.2.3.4"}, []string{userID, ip})
+}
+
+func TestMigrationFrom11To12SQLite(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "user.db")
+	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	testMigrationFrom11To12(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 11 WHERE id = 1`)
+	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	checkMigrated11To12(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_device_delivery_device'`)
+	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom11To12Postgres(t *testing.T) {
+	schemaDSN := dbtest.CreateTestPostgresSchema(t)
+	open := func() *Manager {
+		host, err := pg.Open(schemaDSN)
+		require.Nil(t, err)
+		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
+		require.Nil(t, err)
+		t.Cleanup(func() { a.Close() })
+		return a
+	}
+	testMigrationFrom11To12(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 11 WHERE store = 'user'`)
+	checkMigrated11To12(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_device_delivery_device'`)
+}
+
+// testMigrationFrom11To12 turns the manager's database back into a version 11 one, and closes it
+func testMigrationFrom11To12(t *testing.T, a *Manager, setVersionQuery string) {
+	t.Helper()
+	_, err := a.db.Exec(`DROP TABLE IF EXISTS device_topic`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(`DROP TABLE IF EXISTS device`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(setVersionQuery)
+	require.Nil(t, err)
+	require.Nil(t, a.Close())
+}
+
+// checkMigrated11To12 checks that the migration created the device tables and the partial index on device delivery
+func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery, countIndexQuery string) {
+	t.Helper()
+	var version int
+	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
+	require.Equal(t, latestSchemaVersion, version)
+	_, err := a.db.Exec(`INSERT INTO device (id, fid, platform, version, last_ip, requested_delivery, delivery, created_at, updated_at) VALUES ('d_1', 'fid1', 'ios', '1.9.0', '1.2.3.0', 'topic', 'topic', 1793380800, 1793380800)`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(`INSERT INTO device_topic (device_id, topic) VALUES ('d_1', 'alerts')`)
+	require.Nil(t, err)
+	var fid string
+	require.Nil(t, a.db.QueryRow(`SELECT d.fid FROM device_topic t JOIN device d ON d.id = t.device_id WHERE t.topic = 'alerts'`).Scan(&fid))
+	require.Equal(t, "fid1", fid)
+	var indexes int
+	require.Nil(t, a.db.QueryRow(countIndexQuery).Scan(&indexes))
+	require.Equal(t, 1, indexes)
+}
+
+func TestManager_AddUserTermsAccepted(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, true))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		require.WithinDuration(t, time.Now(), phil.TermsAccepted, 5*time.Second)
+		ben, err := a.User("ben")
+		require.Nil(t, err)
+		require.True(t, ben.TermsAccepted.IsZero())
+	})
+}
+
+func TestMigrationFrom12To13SQLite(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "user.db")
+	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	testMigrationFrom12To13(t, a, `ALTER TABLE user DROP COLUMN terms_accepted`, `UPDATE schemaVersion SET version = 12 WHERE id = 1`)
+	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	checkMigrated12To13(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom12To13Postgres(t *testing.T) {
+	schemaDSN := dbtest.CreateTestPostgresSchema(t)
+	open := func() *Manager {
+		host, err := pg.Open(schemaDSN)
+		require.Nil(t, err)
+		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
+		require.Nil(t, err)
+		t.Cleanup(func() { a.Close() })
+		return a
+	}
+	testMigrationFrom12To13(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted`, `UPDATE schema_version SET version = 12 WHERE store = 'user'`)
+	checkMigrated12To13(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+}
+
+// testMigrationFrom12To13 turns the manager's database back into a version 12 one with a user, and closes it
+func testMigrationFrom12To13(t *testing.T, a *Manager, dropColumnQuery, setVersionQuery string) {
+	t.Helper()
+	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+	_, err := a.db.Exec(dropColumnQuery)
+	require.Nil(t, err)
+	_, err = a.db.Exec(setVersionQuery)
+	require.Nil(t, err)
+	require.Nil(t, a.Close())
+}
+
+// checkMigrated12To13 checks that the migration kept the existing user, without an acceptance time
+func checkMigrated12To13(t *testing.T, a *Manager, selectVersionQuery string) {
+	t.Helper()
+	var version int
+	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
+	require.Equal(t, latestSchemaVersion, version)
+	phil, err := a.User("phil")
+	require.Nil(t, err)
+	require.True(t, phil.TermsAccepted.IsZero())
+	require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, true))
+	ben, err := a.User("ben")
+	require.Nil(t, err)
+	require.WithinDuration(t, time.Now(), ben.TermsAccepted, 5*time.Second)
 }
 
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it

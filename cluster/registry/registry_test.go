@@ -249,7 +249,7 @@ func TestRegistry_RefreshReplacesSnapshot(t *testing.T) {
 // at ttl/2 (see opContext), so a tighter value makes these tests fail on a slow or contended
 // database rather than on the behaviour they are checking.
 const (
-	leaderTestTTL = time.Second
+	leaderTestTTL = 2 * time.Second
 	// Everything leadership does is a multiple of the TTL (lease, hold-off), and a takeover
 	// costs TTL + hold-off, so the waits are derived rather than guessed
 	leaderTestLease   = leaseFactor * leaderTestTTL
@@ -361,7 +361,7 @@ func TestRegistry_PartitionedLeaderStepsDown(t *testing.T) {
 	waitForLeader(t, a)
 	require.Nil(t, pool.Close()) // The database is gone for this node
 	require.Error(t, a.Register())
-	require.Eventually(t, func() bool { return !a.IsLeader() }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return !a.IsLeader() }, 2*leaderTestTTL, 5*time.Millisecond)
 }
 
 func TestRegistry_LivenessIsDecidedByTheDatabaseClock(t *testing.T) {

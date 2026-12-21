@@ -35,6 +35,7 @@ import ArticleIcon from "@mui/icons-material/Article";
 import { Trans, useTranslation } from "react-i18next";
 import CelebrationIcon from "@mui/icons-material/Celebration";
 import SubscribeDialog from "./SubscribeDialog";
+import LegalLinks from "./LegalLinks";
 import { openUrl, topicDisplayName, topicUrl } from "../app/utils";
 import routes from "./routes";
 import { ConnectionState } from "../app/Connection";
@@ -208,6 +209,7 @@ const NavList = (props) => {
           <ListItemText primary={t("nav_button_subscribe")} />
         </ListItemButton>
       </List>
+      <LegalLinks sx={{ px: 2, py: 1.5 }} />
       {showUpgradeBanner && (
         // The text background gradient didn't seem to do well with switching between light/dark mode,
         // So adding a `key` forces React to replace the entire component when the theme changes

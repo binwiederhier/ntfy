@@ -1494,6 +1494,28 @@ func TestSmtpBackend_BDATDoesNotLiftLineLengthLimit(t *testing.T) {
 	writeAndReadUntilLine(t, longLine, c, scanner, "500 5.4.0 Too long line, closing connection")
 }
 
+func TestSmtpBackend_RemoteAddrUsedForVisitor(t *testing.T) {
+	email := `EHLO example.com
+MAIL FROM: phil@example.com
+RCPT TO: mytopic@ntfy.sh
+DATA
+Subject: hi
+Content-Type: text/plain; charset="UTF-8"
+
+what's up
+.
+`
+	visitorIPs := make(chan string, 1)
+	s, c, conf, scanner := newTestSMTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		visitorIPs <- extractIPAddress(r, false, "", nil).String()
+	})
+	conf.SMTPServerAddrPrefix = ""
+	defer s.Close()
+	defer c.Close()
+	writeAndReadUntilLine(t, email, c, scanner, "250 2.0.0 OK: queued")
+	require.Equal(t, "127.0.0.1", <-visitorIPs) // Not 0.0.0.0, which would put all SMTP senders into one visitor
+}
+
 type smtpHandlerFunc func(http.ResponseWriter, *http.Request)
 
 func newTestSMTPServer(t *testing.T, handler smtpHandlerFunc) (s *smtp.Server, c net.Conn, conf *Config, scanner *bufio.Scanner) {

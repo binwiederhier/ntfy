@@ -332,6 +332,41 @@ func TestServer_WebEnabled(t *testing.T) {
 	})
 }
 
+func TestServer_WebConfig_TermsURL(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"terms_url":""`)
+
+		conf := newTestConfig(t, databaseURL)
+		conf.TermsURL = "https://ntfy.sh/docs/terms/"
+		s2 := newTestServer(t, conf)
+		rr = request(t, s2, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"terms_url":"https://ntfy.sh/docs/terms/"`)
+	})
+}
+
+func TestServer_WebConfig_LegalURLs(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"privacy_url":""`)
+		require.Contains(t, rr.Body.String(), `"legal_notice_url":""`)
+
+		conf := newTestConfig(t, databaseURL)
+		conf.PrivacyURL = "https://ntfy.sh/docs/privacy/"
+		conf.LegalNoticeURL = "https://ntfy.sh/docs/imprint/"
+		s2 := newTestServer(t, conf)
+		rr = request(t, s2, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"privacy_url":"https://ntfy.sh/docs/privacy/"`)
+		require.Contains(t, rr.Body.String(), `"legal_notice_url":"https://ntfy.sh/docs/imprint/"`)
+	})
+}
+
 // TestServer_MetricsEnabled ensures that the /metrics endpoint serves the registered ntfy metrics
 // once the metrics handler is set (as Serve does when enable-metrics is configured).
 func TestServer_MetricsEnabled(t *testing.T) {
@@ -484,7 +519,7 @@ func TestServer_PublishAppleCriticalInvalid(t *testing.T) {
 		response := request(t, s, "POST", "/mytopic", "test", map[string]string{
 			"X-Apple-Critical": "definitely",
 		})
-		require.Equal(t, 40070, toHTTPError(t, response.Body.String()).Code)
+		require.Equal(t, 40074, toHTTPError(t, response.Body.String()).Code)
 	})
 }
 
@@ -496,22 +531,22 @@ func TestServer_PublishAppleVolumeInvalid(t *testing.T) {
 				"X-Apple-Critical": "1",
 				"X-Apple-Volume":   volume,
 			})
-			require.Equal(t, 40072, toHTTPError(t, response.Body.String()).Code)
+			require.Equal(t, 40076, toHTTPError(t, response.Body.String()).Code)
 		}
 		// The JSON publish path must not bypass the volume validation
 		for _, volume := range []string{"0", "-0.5", "1.5"} {
 			body := fmt.Sprintf(`{"topic":"mytopic","message":"json volume","apple":{"critical":true,"volume":%s}}`, volume)
 			response := request(t, s, "PUT", "/", body, nil)
-			require.Equal(t, 40072, toHTTPError(t, response.Body.String()).Code)
+			require.Equal(t, 40076, toHTTPError(t, response.Body.String()).Code)
 		}
 		// Sound with path separator or control characters is rejected
 		response := request(t, s, "POST", "/mytopic", "test", map[string]string{
 			"X-Apple-Critical": "1",
 			"X-Apple-Sound":    "../../etc/passwd",
 		})
-		require.Equal(t, 40071, toHTTPError(t, response.Body.String()).Code)
+		require.Equal(t, 40075, toHTTPError(t, response.Body.String()).Code)
 		response = request(t, s, "GET", "/mytopic/publish?apple-critical=1&apple-sound=a%0Ab", "test", nil)
-		require.Equal(t, 40071, toHTTPError(t, response.Body.String()).Code)
+		require.Equal(t, 40075, toHTTPError(t, response.Body.String()).Code)
 	})
 }
 
@@ -607,7 +642,7 @@ func TestServer_PublishAt_FromUser(t *testing.T) {
 		t.Parallel()
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		response := request(t, s, "PUT", "/mytopic", "a message", map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
 			"In":            "1h",
@@ -1078,6 +1113,12 @@ func TestServer_PollWithQueryFilters(t *testing.T) {
 			messages := toMessages(t, response.Body.String())
 			require.Equal(t, 0, len(messages), "Query failed: "+query)
 		}
+
+		response = request(t, s, "GET", "/mytopic/json?poll=1", "", map[string]string{
+			"Priority": "i",
+		})
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, 2, len(toMessages(t, response.Body.String())))
 	})
 }
 
@@ -1134,7 +1175,7 @@ func TestServer_Auth_Success_Admin(t *testing.T) {
 		c := newTestConfigWithAuthFile(t, databaseURL)
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		response := request(t, s, "GET", "/mytopic/auth", "", map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
@@ -1150,7 +1191,7 @@ func TestServer_Auth_Success_User(t *testing.T) {
 		c.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "mytopic", user.PermissionReadWrite))
 
 		response := request(t, s, "GET", "/mytopic/auth", "", map[string]string{
@@ -1166,7 +1207,7 @@ func TestServer_Auth_Success_User_MultipleTopics(t *testing.T) {
 		c.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "mytopic", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess("ben", "anothertopic", user.PermissionReadWrite))
 
@@ -1188,7 +1229,7 @@ func TestServer_Auth_Fail_InvalidPass(t *testing.T) {
 		c.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		response := request(t, s, "GET", "/mytopic/auth", "", map[string]string{
 			"Authorization": util.BasicAuth("phil", "INVALID"),
@@ -1203,7 +1244,7 @@ func TestServer_Auth_Fail_Unauthorized(t *testing.T) {
 		c.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "sometopic", user.PermissionReadWrite)) // Not mytopic!
 
 		response := request(t, s, "GET", "/mytopic/auth", "", map[string]string{
@@ -1219,7 +1260,7 @@ func TestServer_Auth_Fail_CannotPublish(t *testing.T) {
 		c.AuthDefault = user.PermissionReadWrite // Open by default
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "private", user.PermissionDenyAll))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "announcements", user.PermissionRead))
 
@@ -1272,7 +1313,7 @@ func TestServer_Auth_ViaQuery(t *testing.T) {
 		c.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, c)
 
-		require.Nil(t, s.userManager.AddUser("ben", "some pass", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("ben", "some pass", user.RoleAdmin, false, false))
 
 		u := fmt.Sprintf("/mytopic/json?poll=1&auth=%s", base64.RawURLEncoding.EncodeToString([]byte(util.BasicAuth("ben", "some pass"))))
 		response := request(t, s, "GET", u, "", nil)
@@ -1586,7 +1627,7 @@ func TestServer_PublishEmailVerify_VerifiedAddress(t *testing.T) {
 		s.mailer = &testMailer{}
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, s.userManager.AddEmail(u.ID, "phil@example.com"))
@@ -1616,7 +1657,7 @@ func TestServer_PublishEmailVerify_BoolValue(t *testing.T) {
 		s.mailer = &testMailer{}
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, s.userManager.AddEmail(u.ID, "phil@example.com"))
@@ -1648,7 +1689,7 @@ func TestServer_PublishEmailVerify_BoolValueUsesPrimary(t *testing.T) {
 		s.mailer = mailer
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 		// Two verified emails; the primary is NOT the alphabetically-first one
@@ -1676,7 +1717,7 @@ func TestServer_PublishEmailVerify_BoolValueNoVerifyUsesPrimary(t *testing.T) {
 		s.mailer = mailer
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 		require.Nil(t, s.userManager.AddEmail(u.ID, "aaa@example.com"))
@@ -1691,6 +1732,31 @@ func TestServer_PublishEmailVerify_BoolValueNoVerifyUsesPrimary(t *testing.T) {
 		require.Equal(t, 200, response.Code)
 		waitFor(t, func() bool { return mailer.LastTo() != "" }) // E-Mail publishing happens in a Go routine
 		require.Equal(t, "zzz@example.com", mailer.LastTo())
+	})
+}
+
+func TestServer_PublishEmailVerify_BoolValueCaseInsensitive(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		mailer := &testMailer{}
+		s.mailer = mailer
+		defer s.closeDatabases()
+
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		u, err := s.userManager.User("phil")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.AddEmail(u.ID, "phil@example.com"))
+
+		// Like all other boolean parameters, "Yes"/"TRUE" must work, and not be rejected as an invalid address
+		for _, val := range []string{"Yes", "TRUE"} {
+			response := request(t, s, "PUT", "/mytopic", "hi", map[string]string{
+				"Email":         val,
+				"Authorization": util.BasicAuth("phil", "phil"),
+			})
+			require.Equal(t, 200, response.Code, "expected 200 for email: %s", val)
+		}
+		waitFor(t, func() bool { return mailer.LastTo() != "" }) // E-Mail publishing happens in a Go routine
+		require.Equal(t, "phil@example.com", mailer.LastTo())
 	})
 }
 
@@ -1761,7 +1827,7 @@ func TestServer_PublishEmailVerify_NoVerifiedEmails(t *testing.T) {
 		s.mailer = &testMailer{}
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 
 		// Authenticated user with no verified emails should fail
 		response := request(t, s, "PUT", "/mytopic", "hi", map[string]string{
@@ -1798,7 +1864,7 @@ func TestServer_AccountEmailVerify_UserWithoutTier(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create a user without a tier
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Starting email verification should NOT return 401
 		response := request(t, s, "PUT", "/v1/account/email", `{"email":"ben@example.com"}`, map[string]string{
@@ -1822,7 +1888,7 @@ func TestServer_AccountEmailVerify_UserWithoutTier_EmailLimitZero(t *testing.T) 
 		defer s.closeDatabases()
 
 		// Create a user without a tier
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Should be rejected with 401 since email sending is disabled
 		response := request(t, s, "PUT", "/v1/account/email", `{"email":"ben@example.com"}`, map[string]string{
@@ -2036,7 +2102,7 @@ func TestServer_MatrixGateway_Push_InvalidTopicCannotBypassACL(t *testing.T) {
 		c := newTestConfigWithAuthFile(t, databaseURL)
 		c.AuthDefault = user.PermissionReadWrite
 		s := newTestServer(t, c)
-		require.Nil(t, s.userManager.AddUser("alice", "alice12345", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("alice", "alice12345", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("alice", "secret", user.PermissionReadWrite))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "secret", user.PermissionDenyAll))
 		require.Equal(t, 403, request(t, s, "POST", "/secret", "direct", nil).Code)
@@ -2403,7 +2469,7 @@ func TestServer_PublishWithTierBasedMessageLimitAndExpiry(t *testing.T) {
 			MessageLimit:          5,
 			MessageExpiryDuration: -5 * time.Second, // Second, what a hack!
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 
 		// Publish to reach message limit
@@ -2701,7 +2767,7 @@ func TestServer_PublishAttachmentWithTierBasedExpiry(t *testing.T) {
 			AttachmentExpiryDuration: sevenDays, // 7 days
 			AttachmentBandwidthLimit: 100000,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 
 		// Publish and make sure we can retrieve it
@@ -2748,7 +2814,7 @@ func TestServer_PublishAttachmentWithTierBasedBandwidthLimit(t *testing.T) {
 			AttachmentExpiryDuration: time.Hour,
 			AttachmentBandwidthLimit: 14000, // < 3x5000 bytes -> enough for one upload, one download
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 
 		// Publish and make sure we can retrieve it
@@ -2789,7 +2855,7 @@ func TestServer_PublishAttachmentWithTierBasedLimits(t *testing.T) {
 			AttachmentExpiryDuration: 30 * time.Second,
 			AttachmentBandwidthLimit: 1000000,
 		}))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 
 		// Publish small file as anonymous
@@ -3330,7 +3396,7 @@ func TestServer_AnonymousUser_And_NonTierUser_Are_Same_Visitor(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create user without tier
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 
 		// Publish a message (anonymous user)
 		rr := request(t, s, "POST", "/mytopic", "hi", nil)
@@ -3686,8 +3752,8 @@ func TestServer_SubscriberRateLimiting_StreamDoesNotReclaimTopicAfterWriteRevoke
 	c.VisitorMessageDailyLimit = 1
 	c.AuthDefault = user.PermissionDenyAll
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false))
-	require.Nil(t, s.userManager.AddUser("bob", "bob", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false, false))
+	require.Nil(t, s.userManager.AddUser("bob", "bob", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.AllowAccess("alice", "upAAAAAAAAAAAA", user.PermissionReadWrite))
 	require.Nil(t, s.userManager.AllowAccess("bob", "upAAAAAAAAAAAA", user.PermissionReadWrite))
 	aliceHeaders := map[string]string{
@@ -6409,7 +6475,7 @@ func TestServer_Account_RemainingMatchesAdmissions(t *testing.T) {
 		MessageLimit: 4,
 		EmailLimit:   2,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 	auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 	authEmail := map[string]string{
@@ -6488,7 +6554,7 @@ func TestServer_UsageSurvivesRestart(t *testing.T) {
 		Code:         "test",
 		MessageLimit: 50,
 	}))
-	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.ChangeTier("phil", "test"))
 	publish := func(s *Server, n int, headers map[string]string, ip string) {
 		for i := 0; i < n; i++ {

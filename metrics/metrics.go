@@ -34,6 +34,9 @@ var (
 	FirebasePublishedFailure = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_firebase_published_failure",
 	})
+	FirebaseDeviceSends = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "ntfy_firebase_device_sends_total", // Sends to registered devices, by platform and result (ok, unregistered, quota_exceeded, ...)
+	}, []string{"platform", "result"})
 	FirebaseLimited = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "ntfy_firebase_limited_total", // Not sent to Firebase by the per-visitor or per-topic limit
 	})
@@ -72,6 +75,9 @@ var (
 	})
 	Users = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_users_total",
+	})
+	Devices = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "ntfy_devices_total", // Devices in the Firebase device registry; set by the cluster leader only
 	})
 	Subscribers = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_subscribers_total",
@@ -139,6 +145,7 @@ func init() {
 		FirebasePublishedSuccess,
 		FirebasePublishedFailure,
 		FirebaseLimited,
+		FirebaseDeviceSends,
 		EmailsPublishedSuccess,
 		EmailsPublishedFailure,
 		EmailsReceivedSuccess,
@@ -164,6 +171,7 @@ func init() {
 		TailMessagesMissed,
 		Visitors,
 		Users,
+		Devices,
 		Subscribers,
 		Topics,
 		TopicsUnifiedPush,

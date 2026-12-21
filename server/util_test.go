@@ -85,6 +85,15 @@ func TestMaybeIgnoreSpecialHeader(t *testing.T) {
 	require.Empty(t, maybeIgnoreSpecialHeader("priority", "u=1"))
 	require.Empty(t, maybeIgnoreSpecialHeader("Priority", "u=1"))
 	require.Empty(t, maybeIgnoreSpecialHeader("Priority", "u=1, i"))
+	require.Empty(t, maybeIgnoreSpecialHeader("Priority", "u=0, i"))
+	require.Empty(t, maybeIgnoreSpecialHeader("Priority", "u=4,i"))
+	require.Empty(t, maybeIgnoreSpecialHeader("Priority", "i"))
+	require.Empty(t, maybeIgnoreSpecialHeader("Priority", "i, u=5"))
+	require.Equal(t, "high", maybeIgnoreSpecialHeader("Priority", "high"))
+	require.Equal(t, "5", maybeIgnoreSpecialHeader("Priority", "5"))
+	require.Equal(t, "high,urgent", maybeIgnoreSpecialHeader("Priority", "high,urgent"))
+	require.Equal(t, "invalid", maybeIgnoreSpecialHeader("Priority", "invalid"))
+	require.Equal(t, "i", maybeIgnoreSpecialHeader("X-Priority", "i"))
 }
 
 func TestMaybeDecodeHeaders(t *testing.T) {

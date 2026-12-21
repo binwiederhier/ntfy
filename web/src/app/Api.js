@@ -136,11 +136,13 @@ class Api {
     const user = await userManager.get(config.base_url);
     const url = webPushUrl(config.base_url);
     console.log(`[Api] Deleting Web Push subscription`, { url, endpoint: pushSubscription.endpoint });
+    const serializedSubscription = JSON.parse(JSON.stringify(pushSubscription)); // See updateWebPush
     await fetchOrThrow(url, {
       method: "DELETE",
       headers: maybeWithAuth({}, user),
       body: JSON.stringify({
-        endpoint: pushSubscription.endpoint,
+        endpoint: serializedSubscription.endpoint,
+        auth: serializedSubscription.keys.auth, // Proves this browser owns the subscription, see server
       }),
     });
   }

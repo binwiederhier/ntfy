@@ -19,6 +19,8 @@ func (s *Server) execManager() {
 		s.pruneAttachments()
 		s.pruneMessages()
 		s.pruneAndNotifyWebPushSubscriptions()
+		s.pruneDevices()
+		s.countDevices()
 	}
 
 	// Message count

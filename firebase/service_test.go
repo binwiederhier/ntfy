@@ -263,6 +263,32 @@ func waitFor(t *testing.T, f func() bool) {
 	t.Fatalf("Function f did not succeed in time")
 }
 
+func TestService_PublisherBudgetLimitsSends(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "a1", device.PlatformAndroid, "small")
+	registerTestDevice(t, store, "a2", device.PlatformAndroid, "small")
+	registerTestDevice(t, store, "b1", device.PlatformAndroid, "big")
+	registerTestDevice(t, store, "b2", device.PlatformAndroid, "big")
+	registerTestDevice(t, store, "b3", device.PlatformAndroid, "big")
+	limitedBefore := testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited))
+
+	// All or nothing: a message the budget can't cover for every device goes to none of them
+	publisher := &testPublisher{left: 4}
+	s.Send(model.NewDefaultMessage("big", "hi"), publisher)
+	s.Send(model.NewDefaultMessage("small", "hi"), publisher)
+	s.Send(model.NewDefaultMessage("big", "hi"), publisher)
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 3
+	})
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, []string{"b1", "b2", "b3"}, sender.FIDs())
+	require.Equal(t, 1, publisher.Left())
+	require.Equal(t, limitedBefore+5, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited)))
+}
+
 func TestService_QuotaExceededReportedToPublisher(t *testing.T) {
 	sender := newTestSender()
 	store := newTestStore(t)
@@ -272,7 +298,7 @@ func TestService_QuotaExceededReportedToPublisher(t *testing.T) {
 	registerTestDevice(t, store, "a2", device.PlatformAndroid, "mytopic")
 	sender.SetResult("a2", ResultQuotaExceeded)
 
-	publisher := &testPublisher{}
+	publisher := &testPublisher{left: 100}
 	s.Send(model.NewDefaultMessage("mytopic", "hi"), publisher)
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 2
@@ -282,10 +308,27 @@ func TestService_QuotaExceededReportedToPublisher(t *testing.T) {
 	})
 }
 
-// testPublisher is a Publisher that counts the quota exceeded reports
+// testPublisher is a Publisher with a fixed number of device sends left, that counts the quota exceeded reports
 type testPublisher struct {
+	left          int
 	quotaExceeded int
 	mu            sync.Mutex
+}
+
+func (p *testPublisher) AllowDeviceSends(n int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n > p.left {
+		return false
+	}
+	p.left -= n
+	return true
+}
+
+func (p *testPublisher) Left() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.left
 }
 
 func (p *testPublisher) QuotaExceeded() {

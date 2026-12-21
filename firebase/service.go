@@ -70,7 +70,7 @@ func NewService(sender Sender, devices *device.Store, users Users, baseURL strin
 }
 
 // Send queues the message for every device registered for its topic that gets it, on behalf of the publisher
-// (nil for none). It reads from a replica; a device that registered a moment ago may miss a message, which its
+// (nil for none), if its budget has a send for each of them. It reads from a replica; a device that registered a moment ago may miss a message, which its
 // first poll covers.
 func (s *Service) Send(m *model.Message, publisher Publisher) {
 	if !isDeviceEvent(m.Event) || s.isClosed() {
@@ -85,13 +85,25 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 	} else if len(targets) == 0 {
 		return
 	}
+	eligible := make([]*device.Target, 0, len(targets))
+	for _, target := range targets {
+		if deviceGets(target.Platform, m.Event) && s.allowed(m, target) {
+			eligible = append(eligible, target)
+		}
+	}
+	if len(eligible) == 0 {
+		return
+	} else if publisher != nil && !publisher.AllowDeviceSends(len(eligible)) {
+		for _, target := range eligible {
+			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultLimited).Inc()
+		}
+		log.Tag(tag).With(m).Debug("Not sending Firebase message to %d device(s), over the publisher's budget", len(eligible))
+		return
+	}
 	now := time.Now()
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
-	for _, target := range targets {
-		if !deviceGets(target.Platform, m.Event) || !s.allowed(m, target) {
-			continue
-		}
+	for _, target := range eligible {
 		fbm, ok := messages[target.Platform]
 		if !ok {
 			if fbm, err = toDeviceMessage(m, target.Platform, s.baseURL); err != nil {

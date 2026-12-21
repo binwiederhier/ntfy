@@ -291,12 +291,11 @@ sequenceDiagram
     D-->>F: targets: id, fid, platform, user name, role, sync topic
     loop each target
         F->>U: Authorize(read), ACL cache
-        alt can read, and the platform gets this event
-            F->>F: toDeviceMessage once per platform, copy with the FID
-            F->>W: enqueue, non-blocking
-        else
-            F->>F: skip
-        end
+    end
+    F->>S: publisher.AllowDeviceSends(eligible), all or nothing
+    loop each eligible target
+        F->>F: toDeviceMessage once per platform, copy with the FID
+        F->>W: enqueue, non-blocking
     end
     W->>G: Send(Message.Fid), 10s deadline
     G-->>W: ok or error
@@ -324,11 +323,15 @@ sequenceDiagram
   (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
   (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
   either.
+- **Budget:** a publisher's messages may fan out to `deviceSendsPerMessage` (10) device sends per message of its daily
+  message limit, a bucket refilling over a day (`visitor.deviceSendRule`, kind `device_sends`), so the budget follows
+  the tier. A message is charged for all its eligible devices at once (`Publisher.AllowDeviceSends`); if fewer sends
+  are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,
   `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the
-  unsent `dropped` and `expired`.
+  unsent `dropped`, `expired` and `limited`.
 
 Known limits: the target query runs on every publish and is not cached; a topic with more devices than fit in the
 queues loses the overflow; an update can overtake its original, since each publish looks up its targets in its own

@@ -60,10 +60,6 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	} else if err := validateDeviceRequest(req); err != nil {
 		return err
 	}
-	u := v.User()
-	if !s.deviceDeliveryAllowed(req, u) {
-		return errHTTPForbiddenDeviceDelivery
-	}
 	existingID, err := s.devices.Lookup(req.ID, req.FID)
 	if err != nil {
 		return err
@@ -71,6 +67,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	if err := s.deviceRegistrationAllowed(v, existingID); err != nil {
 		return err
 	}
+	u := v.User()
 	topics := make([]string, 0, len(req.Topics))
 	rejected := make([]*apiDeviceRejectedTopic, 0)
 	seen := make(map[string]bool)
@@ -146,16 +143,6 @@ func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDeliv
 		return "", err
 	}
 	return requestedDelivery, nil
-}
-
-// deviceDeliveryAllowed allows an app to report device delivery only if the server asks new devices for it, or
-// for admins (the app's dev toggle). A device on device delivery never expires, so otherwise anyone could
-// grow the registry for good.
-func (s *Server) deviceDeliveryAllowed(req *apiDeviceRequest, u *user.User) bool {
-	if req.Delivery != device.DeliveryDevice || s.config.FirebaseDefaultDelivery == device.DeliveryDevice {
-		return true
-	}
-	return u != nil && u.IsAdmin()
 }
 
 // deviceRegistrationAllowed limits new devices per visitor, and changes per existing device (existingID,

@@ -271,9 +271,9 @@ default is, and sends to every device that reports `delivery = device`.
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
 and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
 days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
-expire, since their app left its FCM topics. That is why an app may only report `delivery = device` when
-`experimental-firebase-default-delivery` is `device`, or as an admin (the app's dev toggle); anyone else gets 403
-(40303) and stays on FCM topics. Otherwise anyone with many IPs could grow the registry with rows that never go.
+expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
+someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
+catches that, until device rows get an expiry of their own (#2351).
 
 ```mermaid
 sequenceDiagram

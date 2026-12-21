@@ -26,7 +26,7 @@ func TestServer_Devices_Disabled(t *testing.T) {
 
 func TestServer_Devices_DuplicateTopics(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		s := newTestServerWithDevices(t, newTestConfigWithDefaultDelivery(t, databaseURL, device.DeliveryDevice))
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		targets, err := s.devices.TargetsForTopic("news")
@@ -94,26 +94,9 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 
 func TestServer_Devices_ClientDeviceWithServerTopic(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// The dev toggle: the app reports FID although the server wants topic. Only admins may, since a device on
-		// device delivery never expires from the registry; anyone else stays on FCM topics.
-		s := newTestServerWithDevices(t, newTestConfigWithAuthFile(t, databaseURL))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
-		body := `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`
-		rr := request(t, s, "POST", "/v1/devices", body, nil)
-		require.Equal(t, 403, rr.Code)
-		require.Equal(t, 40303, toHTTPError(t, rr.Body.String()).Code)
-		rr = request(t, s, "POST", "/v1/devices", body, map[string]string{
-			"Authorization": util.BasicAuth("ben", "ben"),
-		})
-		require.Equal(t, 403, rr.Code)
-		count, err := s.devices.Count()
-		require.Nil(t, err)
-		require.Equal(t, 0, count)
-
-		rr = request(t, s, "POST", "/v1/devices", body, map[string]string{
-			"Authorization": util.BasicAuth("phil", "phil"),
-		})
+		// The dev toggle: the app reports FID although the server wants topic, and gets FID sends
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "topic", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
 		targets, err := s.devices.TargetsForTopic("news")
@@ -215,7 +198,6 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
-		conf.FirebaseDefaultDelivery = device.DeliveryDevice
 		s := newTestServerWithDevices(t, conf)
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
@@ -234,7 +216,8 @@ func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 
 func TestServer_Devices_Delete(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		s := newTestServerWithDevices(t, newTestConfigWithDefaultDelivery(t, databaseURL, device.DeliveryDevice))
+		conf := newTestConfig(t, databaseURL)
+		s := newTestServerWithDevices(t, conf)
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
@@ -266,13 +249,6 @@ func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
 		s.devices = device.NewSQLiteStore(userDB)
 	}
 	return s
-}
-
-// newTestConfigWithDefaultDelivery is newTestConfig with the delivery the server asks new devices for
-func newTestConfigWithDefaultDelivery(t *testing.T, databaseURL, delivery string) *Config {
-	conf := newTestConfig(t, databaseURL)
-	conf.FirebaseDefaultDelivery = delivery
-	return conf
 }
 
 // ageDevice sets the device's last registration to age ago

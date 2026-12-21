@@ -29,9 +29,10 @@ const (
 
 // sendJob is one queued send to one device
 type sendJob struct {
-	target  *device.Target
-	message *messaging.Message
-	queued  time.Time
+	target    *device.Target
+	message   *messaging.Message
+	publisher Publisher // Told about exceeded quotas; nil for none
+	queued    time.Time
 }
 
 // Service sends messages to the devices registered for their topic: it looks them up, checks
@@ -68,9 +69,10 @@ func NewService(sender Sender, devices *device.Store, users Users, baseURL strin
 	return s
 }
 
-// Send queues the message for every device registered for its topic that gets it. It reads from a
-// replica; a device that registered a moment ago may miss a message, which its first poll covers.
-func (s *Service) Send(m *model.Message) {
+// Send queues the message for every device registered for its topic that gets it, on behalf of the publisher
+// (nil for none). It reads from a replica; a device that registered a moment ago may miss a message, which its
+// first poll covers.
+func (s *Service) Send(m *model.Message, publisher Publisher) {
 	if !isDeviceEvent(m.Event) || s.isClosed() {
 		return
 	}
@@ -99,9 +101,10 @@ func (s *Service) Send(m *model.Message) {
 			messages[target.Platform] = fbm
 		}
 		job := &sendJob{
-			target:  target,
-			message: withFID(fbm, target.FID),
-			queued:  now,
+			target:    target,
+			message:   withFID(fbm, target.FID),
+			publisher: publisher,
+			queued:    now,
 		}
 		if s.enqueue(job) {
 			queued++
@@ -210,6 +213,11 @@ func (s *Service) process(job *sendJob) {
 	switch result {
 	case ResultUnregistered:
 		s.removeDeadFID(job.target)
+	case ResultQuotaExceeded:
+		if job.publisher != nil {
+			job.publisher.QuotaExceeded()
+		}
+		log.Tag(tag).With(job.target).Err(err).Debug("Unable to send to device, quota exceeded")
 	default:
 		log.Tag(tag).With(job.target).Err(err).Warn("Unable to send to device (%s)", result)
 	}

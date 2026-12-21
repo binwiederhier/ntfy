@@ -24,7 +24,17 @@ const (
 	ResultOther            = "other"
 	ResultDropped          = "dropped" // Not sent: the worker's queue was full
 	ResultExpired          = "expired" // Not sent: queued for longer than jobTTL
+	ResultLimited          = "limited" // Not sent: the publisher's budget (see Budget) did not have the sends
 )
+
+// Budget is what the publisher of a message may still send to devices; the server implements it per visitor
+type Budget interface {
+	// AllowDeviceSends takes n sends from the budget if it has them, all or nothing
+	AllowDeviceSends(n int) bool
+
+	// QuotaExceeded is called when FCM reports the quota exceeded for one of the publisher's sends
+	QuotaExceeded()
+}
 
 // Users checks a device user's access to a topic; user.Manager implements it
 type Users interface {

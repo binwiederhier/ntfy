@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
@@ -359,5 +360,28 @@ func TestServer_Devices_PruneExpiredTopicDelivery(t *testing.T) {
 		existing, err = s.devices.Lookup(id, "")
 		require.Nil(t, err)
 		require.Empty(t, existing)
+	})
+}
+
+func TestServer_Devices_NewDeviceNetworkLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// Every /64 is its own visitor, but one /48 shares a larger limit
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		fromNetwork := func(prefix string, i int) func(r *http.Request) {
+			return func(r *http.Request) {
+				r.RemoteAddr = fmt.Sprintf("[%s:%x::1]:1234", prefix, i)
+			}
+		}
+		for i := 0; i < deviceCreationNetworkLimitBurst; i++ {
+			rr := request(t, s, "POST", "/v1/devices", `{"fid":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", i))
+			require.Equal(t, 200, rr.Code)
+		}
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", 999))
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42912, toHTTPError(t, rr.Body.String()).Code)
+
+		// Another /48 is not affected
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"ty","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:2", 1))
+		require.Equal(t, 200, rr.Code)
 	})
 }

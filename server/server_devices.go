@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -30,10 +31,30 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
+	// New devices per IPv6 network, on top of the per-visitor limit: a /48 holds 65k visitor keys (/64), so the
+	// visitor limit alone would let one network register hundreds of thousands of devices an hour. Mobile
+	// carriers put many users in one /48, so this is higher than the visitor limit.
+	deviceCreationNetworkPrefixBits  = 48
+	deviceCreationNetworkLimitBurst  = 60
+	deviceCreationNetworkLimitRefill = time.Minute
+	deviceNetworkLimitKeyPrefix      = "device-net:"
+
+	// Device sends a publisher's messages may fan out to, so a topic with many registered devices can't turn
+	// each publish into thousands of FCM sends. All or nothing per message, so a message to more devices than
+	// the burst never goes to devices; paid tiers are exempt.
+	deviceSendLimitBurst  = 1000
+	deviceSendLimitRefill = time.Hour / deviceSendLimitBurst // The burst again per hour
+
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run
 	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
 	devicePruneBatchSize      = 10_000
+
+	// Devices on device delivery can't simply expire: the app only registers when it is opened, and many people
+	// never open it. So the leader probes the ones that haven't registered for a while with FCM, a batch per
+	// manager run, removes the ones FCM reports gone, and marks the live ones as registered.
+	deviceDeliveryProbeAfter = 30 * 24 * time.Hour
+	deviceProbeBatchSize     = 200
 )
 
 var (
@@ -48,6 +69,16 @@ var (
 		Kind:   limit.KindDeviceChanges,
 		Burst:  deviceChangeLimitBurst,
 		Refill: deviceChangeLimitRefill,
+	}
+	deviceCreationNetworkRule = limit.Rule{
+		Kind:   limit.KindDevices,
+		Burst:  deviceCreationNetworkLimitBurst,
+		Refill: deviceCreationNetworkLimitRefill,
+	}
+	deviceSendRule = limit.Rule{
+		Kind:   limit.KindDeviceSends,
+		Burst:  deviceSendLimitBurst,
+		Refill: deviceSendLimitRefill,
 	}
 )
 
@@ -151,6 +182,13 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	if existingID == "" {
 		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
+		} else if !v.ip.Is6() {
+			return nil
+		}
+		bits := min(deviceCreationNetworkPrefixBits, s.config.VisitorPrefixBitsIPv6)
+		key := deviceNetworkLimitKeyPrefix + netip.PrefixFrom(v.ip, bits).Masked().String()
+		if d := s.limiter.Allow(key, deviceCreationNetworkRule, 1); !d.OK {
+			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
 		}
 		return nil
 	}
@@ -174,7 +212,8 @@ func (s *Server) countDevices() {
 	metrics.Devices.Set(float64(count))
 }
 
-// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry)
+// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry), and
+// starts probing the devices on device delivery that did
 func (s *Server) pruneDevices() {
 	if s.devices == nil {
 		return
@@ -182,9 +221,43 @@ func (s *Server) pruneDevices() {
 	removed, err := s.devices.RemoveExpiredTopicDelivery(time.Now().Add(-deviceTopicDeliveryExpiry), devicePruneBatchSize)
 	if err != nil {
 		log.Tag(tagManager).Err(err).Warn("Error pruning devices")
-		return
+	} else {
+		log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
 	}
-	log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
+	if s.firebase != nil {
+		go s.probeDevices() // Each probe can take up to the send timeout, so the manager doesn't wait for them
+	}
+}
+
+// probeDevices probes the devices on device delivery that stopped registering (see deviceDeliveryProbeAfter)
+func (s *Server) probeDevices() {
+	removed, kept := s.firebase.ProbeStale(time.Now().Add(-deviceDeliveryProbeAfter), deviceProbeBatchSize)
+	log.Tag(tagManager).Debug("Probed stale devices: removed %d, kept %d", removed, kept)
+}
+
+// deviceSendBudget is a publisher's firebase.Budget: the device sends of its visitor key (see deviceSendRule),
+// and FCM's quota exceeded pauses its Firebase sends, as on the topic path
+type deviceSendBudget struct {
+	v *visitor
+}
+
+func newDeviceSendBudget(v *visitor) *deviceSendBudget {
+	return &deviceSendBudget{
+		v: v,
+	}
+}
+
+// AllowDeviceSends takes n device sends from the visitor's bucket; paid tiers have no limit
+func (b *deviceSendBudget) AllowDeviceSends(n int) bool {
+	if u := b.v.User(); u != nil && u.Tier != nil {
+		return true
+	}
+	return b.v.env.limiter.Allow(b.v.key, deviceSendRule, int64(n)).OK
+}
+
+// QuotaExceeded pauses the visitor's Firebase sends, see visitor.FirebaseTemporarilyDeny
+func (b *deviceSendBudget) QuotaExceeded() {
+	b.v.FirebaseTemporarilyDeny()
 }
 
 // ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off

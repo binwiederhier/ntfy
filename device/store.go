@@ -34,6 +34,8 @@ type queries struct {
 	selectDeviceCount          string
 	selectTargetsForTopic      string
 	selectExpiredTopicDelivery string
+	selectStaleDeviceDelivery  string
+	touchDevice                string
 	insertDevice               string
 	updateDevice               string
 	deleteDevice               string
@@ -188,6 +190,31 @@ func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, er
 		return 0, err
 	}
 	return removed, nil
+}
+
+// StaleDeviceDelivery returns up to limit devices on device delivery that have not registered (or been touched,
+// see Touch) since before, oldest first, with their FID and platform, for the leader to probe
+func (s *Store) StaleDeviceDelivery(before time.Time, limit int) ([]*Target, error) {
+	rows, err := s.db.Query(s.queries.selectStaleDeviceDelivery, before.Unix(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	targets := make([]*Target, 0)
+	for rows.Next() {
+		t := &Target{}
+		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform); err != nil {
+			return nil, err
+		}
+		targets = append(targets, t)
+	}
+	return targets, rows.Err()
+}
+
+// Touch marks the device as alive now, as a registration would, unless its FID changed meanwhile
+func (s *Store) Touch(id, fid string, at time.Time) error {
+	_, err := s.db.Exec(s.queries.touchDevice, at.Unix(), id, fid)
+	return err
 }
 
 // Count returns the number of registered devices

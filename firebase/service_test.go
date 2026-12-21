@@ -5,6 +5,7 @@ package firebase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"firebase.google.com/go/v4/messaging"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
+	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"
@@ -25,6 +27,8 @@ import (
 // the message's FID (ResultOK by default)
 type testSender struct {
 	results  map[string]string
+	probes   map[string]string // Results of Validate by FID (ResultOK by default)
+	probed   []string
 	block    chan struct{} // If set, every send waits for it to be closed
 	messages []*messaging.Message
 	mu       sync.Mutex
@@ -33,6 +37,7 @@ type testSender struct {
 func newTestSender() *testSender {
 	return &testSender{
 		results:  make(map[string]string),
+		probes:   make(map[string]string),
 		messages: make([]*messaging.Message, 0),
 	}
 }
@@ -48,6 +53,30 @@ func (s *testSender) Send(m *messaging.Message) (string, error) {
 		return result, errors.New(result)
 	}
 	return ResultOK, nil
+}
+
+func (s *testSender) Validate(m *messaging.Message) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.probed = append(s.probed, m.Fid)
+	if result, ok := s.probes[m.Fid]; ok {
+		return result, errors.New(result)
+	}
+	return ResultOK, nil
+}
+
+func (s *testSender) SetProbeResult(fid, result string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.probes[fid] = result
+}
+
+func (s *testSender) Probed() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	probed := append(make([]string, 0), s.probed...)
+	sort.Strings(probed)
+	return probed
 }
 
 func (s *testSender) SetResult(fid, result string) {
@@ -86,7 +115,7 @@ func TestService_DeadFIDs(t *testing.T) {
 	sender.SetResult("invalid-argument", ResultInvalidArgument) // Not proof the app is gone
 	sender.SetResult("unavailable", ResultUnavailable)
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
 	waitFor(t, func() bool {
 		count, err := store.Count()
 		return err == nil && count == 2
@@ -111,8 +140,8 @@ func TestService_DeletesAndClearsSkipIOS(t *testing.T) {
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
 	// The iOS app ignores deletes and clears, so only Android gets them
-	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"))
-	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"))
+	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"), nil)
+	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"), nil)
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) >= 2
 	})
@@ -129,7 +158,7 @@ func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 	registerTestDevice(t, store, "ios2", device.PlatformIOS, "mytopic")
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 3
 	})
@@ -231,6 +260,12 @@ func newTestJob(fid string, queued time.Time) *sendJob {
 
 // newTestStore returns a device registry on a fresh SQLite user database
 func newTestStore(t *testing.T) *device.Store {
+	store, _ := newTestStoreWithDB(t)
+	return store
+}
+
+// newTestStoreWithDB is newTestStore, along with its database
+func newTestStoreWithDB(t *testing.T) (*device.Store, *db.DB) {
 	d, err := user.OpenSQLite(filepath.Join(t.TempDir(), "user.db"))
 	require.Nil(t, err)
 	t.Cleanup(func() {
@@ -238,7 +273,7 @@ func newTestStore(t *testing.T) *device.Store {
 	})
 	_, err = user.NewSQLiteManager(d, "", &user.Config{})
 	require.Nil(t, err)
-	return device.NewSQLiteStore(d)
+	return device.NewSQLiteStore(d), d
 }
 
 func registerTestDevice(t *testing.T, store *device.Store, fid, platform string, topics ...string) {
@@ -261,4 +296,161 @@ func waitFor(t *testing.T, f func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("Function f did not succeed in time")
+}
+
+func TestService_BudgetLimitsSends(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "a1", device.PlatformAndroid, "small")
+	registerTestDevice(t, store, "a2", device.PlatformAndroid, "small")
+	registerTestDevice(t, store, "b1", device.PlatformAndroid, "big")
+	registerTestDevice(t, store, "b2", device.PlatformAndroid, "big")
+	registerTestDevice(t, store, "b3", device.PlatformAndroid, "big")
+	limitedBefore := testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited))
+
+	// All or nothing: a message the budget can't cover for every device goes to none of them
+	budget := &testBudget{left: 5}
+	s.Send(model.NewDefaultMessage("big", "hi"), budget)
+	s.Send(model.NewDefaultMessage("small", "hi"), budget)
+	s.Send(model.NewDefaultMessage("big", "hi"), budget)
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 5
+	})
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, []string{"a1", "a2", "b1", "b2", "b3"}, sender.FIDs())
+	require.Equal(t, 0, budget.Left())
+	require.Equal(t, limitedBefore+3, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited)))
+}
+
+func TestService_QuotaExceededReportedToBudget(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "a1", device.PlatformAndroid, "mytopic")
+	registerTestDevice(t, store, "a2", device.PlatformAndroid, "mytopic")
+	sender.SetResult("a2", ResultQuotaExceeded)
+
+	budget := &testBudget{left: 100}
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), budget)
+	waitFor(t, func() bool {
+		return budget.QuotaExceededCount() == 1
+	})
+}
+
+// testBudget is a Budget with a fixed number of sends left
+type testBudget struct {
+	left          int
+	quotaExceeded int
+	mu            sync.Mutex
+}
+
+func (b *testBudget) AllowDeviceSends(n int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n > b.left {
+		return false
+	}
+	b.left -= n
+	return true
+}
+
+func (b *testBudget) QuotaExceeded() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.quotaExceeded++
+}
+
+func (b *testBudget) Left() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.left
+}
+
+func (b *testBudget) QuotaExceededCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.quotaExceeded
+}
+
+func TestService_InvalidArgumentProbesFID(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "bad-fid", device.PlatformAndroid, "mytopic")
+	registerTestDevice(t, store, "bad-payload", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "fine", device.PlatformAndroid, "mytopic")
+	sender.SetResult("bad-fid", ResultInvalidArgument)
+	sender.SetResult("bad-payload", ResultInvalidArgument)
+	sender.SetProbeResult("bad-fid", ResultInvalidArgument)
+
+	// INVALID_ARGUMENT can be our payload's fault too, so only a FID that fails a minimal probe as well is removed
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
+	waitFor(t, func() bool {
+		count, err := store.Count()
+		return err == nil && count == 2
+	})
+	require.Equal(t, []string{"bad-fid", "bad-payload"}, sender.Probed())
+	targets, err := store.TargetsForTopic(context.Background(), "mytopic")
+	require.Nil(t, err)
+	fids := make([]string, 0)
+	for _, target := range targets {
+		fids = append(fids, target.FID)
+	}
+	sort.Strings(fids)
+	require.Equal(t, []string{"bad-payload", "fine"}, fids)
+}
+
+func TestService_ProbeStale(t *testing.T) {
+	sender := newTestSender()
+	store, d := newTestStoreWithDB(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "alive", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "uninstalled", device.PlatformIOS, "mytopic")
+	registerTestDevice(t, store, "junk", device.PlatformAndroid)
+	registerTestDevice(t, store, "fcm-down", device.PlatformAndroid, "mytopic")
+	sender.SetProbeResult("uninstalled", ResultUnregistered)
+	sender.SetProbeResult("junk", ResultInvalidArgument)
+	sender.SetProbeResult("fcm-down", ResultUnavailable)
+
+	// Devices that FCM says are gone are removed; live ones are touched, so they are not probed again for a while;
+	// on any other result, nothing changes and the next run probes them again
+	_, err := d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d", time.Now().Add(-40*24*time.Hour).Unix()))
+	require.Nil(t, err)
+	before := time.Now().Add(-30 * 24 * time.Hour)
+	removed, kept := s.ProbeStale(before, 100)
+	require.Equal(t, 2, removed)
+	require.Equal(t, 1, kept)
+	require.Equal(t, []string{"alive", "fcm-down", "junk", "uninstalled"}, sender.Probed())
+	require.Empty(t, sender.FIDs()) // Probes are never sent
+	stale, err := store.StaleDeviceDelivery(before, 100)
+	require.Nil(t, err)
+	require.Len(t, stale, 1)
+	require.Equal(t, "fcm-down", stale[0].FID)
+	count, err := store.Count()
+	require.Nil(t, err)
+	require.Equal(t, 2, count)
+}
+
+func TestService_ProbeStaleOneAtATime(t *testing.T) {
+	sender := newTestSender()
+	store, d := newTestStoreWithDB(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "alive", device.PlatformIOS, "mytopic")
+	_, err := d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d", time.Now().Add(-40*24*time.Hour).Unix()))
+	require.Nil(t, err)
+
+	// A run that is still going (e.g. FCM is slow) is not joined by another one
+	s.probing.Store(true)
+	removed, kept := s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
+	require.Equal(t, 0, removed+kept)
+	require.Empty(t, sender.Probed())
+	s.probing.Store(false)
+	_, kept = s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
+	require.Equal(t, 1, kept)
 }

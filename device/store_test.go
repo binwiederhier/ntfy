@@ -87,7 +87,7 @@ func register(t *testing.T, store *device.Store, d *device.Device) string {
 
 func targetFIDs(t *testing.T, store *device.Store, topic string) []string {
 	t.Helper()
-	targets, err := store.TargetsForTopic(topic)
+	targets, err := store.TargetsForTopic(context.Background(), topic)
 	require.Nil(t, err)
 	fids := make([]string, 0, len(targets))
 	for _, target := range targets {
@@ -147,7 +147,7 @@ func TestStoreCreate(t *testing.T) {
 		require.Len(t, id, 26)
 		require.Regexp(t, "^"+device.IDPattern+"$", id)
 
-		targets, err := store.TargetsForTopic("news")
+		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, id, targets[0].DeviceID)
@@ -184,7 +184,7 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 		}
 		require.Nil(t, manager.MarkUserRemoved(ben))
 
-		targets, err := store.TargetsForTopic("news")
+		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 4)
 		byFID := make(map[string]*device.Target)
@@ -486,6 +486,17 @@ func TestStoreCountEmpty(t *testing.T) {
 		count, err := store.Count()
 		require.Nil(t, err)
 		require.Equal(t, 0, count)
+	})
+}
+
+func TestStoreTargetsForTopicContext(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, store *device.Store) {
+		// The lookup gives up with its context, so a stalled database doesn't pile up publish goroutines
+		register(t, store, newTestDevice("fid1", "alerts"))
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := store.TargetsForTopic(ctx, "alerts")
+		require.ErrorIs(t, err, context.Canceled)
 	})
 }
 

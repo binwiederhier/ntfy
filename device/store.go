@@ -1,6 +1,7 @@
 package device
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strconv"
@@ -147,9 +148,9 @@ func (s *Store) RemoveWithFID(id, fid string) error {
 
 // TargetsForTopic returns the devices registered for the given topic that get per-device sends, read from a
 // replica. Sends follow what the app reported (delivery), not what the server wants, so a
-// device is only sent to by FID once it said it left its FCM topics.
-func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
-	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic)
+// device is only sent to by FID once it said it left its FCM topics. The lookup gives up when ctx ends.
+func (s *Store) TargetsForTopic(ctx context.Context, topic string) ([]*Target, error) {
+	rows, err := s.db.ReadOnly().QueryContext(ctx, s.queries.selectTargetsForTopic, topic)
 	if err != nil {
 		return nil, err
 	}

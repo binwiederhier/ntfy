@@ -3,6 +3,7 @@
 package firebase
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"sort"
@@ -90,7 +91,7 @@ func TestService_DeadFIDs(t *testing.T) {
 		count, err := store.Count()
 		return err == nil && count == 2
 	})
-	targets, err := store.TargetsForTopic("mytopic")
+	targets, err := store.TargetsForTopic(context.Background(), "mytopic")
 	require.Nil(t, err)
 	fids := make([]string, 0)
 	for _, target := range targets {

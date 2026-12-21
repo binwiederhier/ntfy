@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -29,7 +30,7 @@ func TestServer_Devices_DuplicateTopics(t *testing.T) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 	})
@@ -50,7 +51,7 @@ func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
 		require.NotContains(t, rr.Body.String(), "fcm_topics")
 		require.Contains(t, rr.Body.String(), `"requested_delivery":"topic"`)
 
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Empty(t, targets) // The app is on FCM topics (no delivery means topic)
 
@@ -75,7 +76,7 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 		require.Equal(t, 200, rr.Code)
 		resp := toDeviceResponse(t, rr.Body.String())
 		require.Equal(t, "device", resp.RequestedDelivery)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Empty(t, targets)
 
@@ -83,7 +84,7 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "device", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
-		targets, err = s.devices.TargetsForTopic("news")
+		targets, err = s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, resp.ID, targets[0].DeviceID)
@@ -99,7 +100,7 @@ func TestServer_Devices_ClientDeviceWithServerTopic(t *testing.T) {
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "topic", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 	})
@@ -207,7 +208,7 @@ func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 			"Authorization": util.BasicAuth("phil", "phil"),
 		})
 		require.Equal(t, 200, rr.Code)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, u.ID, targets[0].UserID)
@@ -224,7 +225,7 @@ func TestServer_Devices_Delete(t *testing.T) {
 
 		rr = request(t, s, "DELETE", "/v1/devices/"+id, "", nil)
 		require.Equal(t, 200, rr.Code)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Empty(t, targets)
 

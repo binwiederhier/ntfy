@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Last updated:** December 15, 2026
+**Last updated:** December 21, 2026
 
 This privacy policy describes how ntfy LLC ("ntfy", "we", "us", or "our") collects, uses, and handles your information
 when you use the ntfy.sh service, web app, and mobile applications (Android and iOS).
@@ -46,6 +46,10 @@ You can use ntfy without creating an account. Anonymous usage is fully supported
   and the IP address of the last access.
 - **Web push subscriptions** - If you enable browser notifications, we store your browser's push subscription 
   endpoint to deliver notifications.
+- **Mobile device registrations** - The Android (Google Play) and iOS apps register with our servers to receive
+  notifications. We store the device's Firebase installation ID and push token, the platform (Android or iOS),
+  the app version, the topics the app subscribes to, your username if the app is logged in, and the IP address of
+  the last registration (for IPv6, only the network prefix). See [Firebase Cloud Messaging](#firebase-cloud-messaging-fcm).
 
 ### Billing information (paid plans only)
 
@@ -66,6 +70,11 @@ We use Google's Firebase Cloud Messaging to deliver push notifications to Androi
 receive a notification through the mobile apps (Google Play or App Store versions):
 
 - Message metadata and content may be transmitted through Google's FCM infrastructure
+- If your app is registered for per-device delivery (see [Technical information](#technical-information)),
+  notifications are sent to your device directly. In that case, the full message content (including title and
+  body) is transmitted through FCM, and for iOS through Apple's Push Notification service, also for topics that
+  require you to log in. Before sending, we check that your account (or, for apps without a login, anyone) may
+  read the topic.
 - Google's [privacy policy](https://policies.google.com/privacy) applies to their handling of this data
 
 **To avoid FCM entirely:** Download the [F-Droid version](https://f-droid.org/en/packages/io.heckel.ntfy/) of 
@@ -176,6 +185,7 @@ may continue to keep them where we have compelling legitimate grounds to do so.
 | Email addresses        | Until you remove them or delete your account      |
 | Phone numbers          | Until you remove them or delete your account      |
 | Web push subscriptions | 60 days of inactivity, then automatically removed |
+| Mobile device registrations | Until the app unregisters or FCM reports the app as uninstalled; registrations still using FCM topics are removed after 30 days of inactivity |
 | Server logs (IP, URL)  | Up to 60 days, including backups                  |
 | Database backups       | Up to 14 days                                     |
 

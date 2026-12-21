@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -30,6 +31,14 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
+	// New devices per IPv6 network, on top of the per-visitor limit: a /48 holds 65k visitor keys (/64), so the
+	// visitor limit alone would let one network register hundreds of thousands of devices an hour. Mobile
+	// carriers put many users in one /48, so this is higher than the visitor limit.
+	deviceCreationNetworkPrefixBits  = 48
+	deviceCreationNetworkLimitBurst  = 60
+	deviceCreationNetworkLimitRefill = time.Minute
+	deviceNetworkLimitKeyPrefix      = "device-net:"
+
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run
 	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
@@ -48,6 +57,11 @@ var (
 		Kind:   limit.KindDeviceChanges,
 		Burst:  deviceChangeLimitBurst,
 		Refill: deviceChangeLimitRefill,
+	}
+	deviceCreationNetworkRule = limit.Rule{
+		Kind:   limit.KindDevices,
+		Burst:  deviceCreationNetworkLimitBurst,
+		Refill: deviceCreationNetworkLimitRefill,
 	}
 )
 
@@ -150,6 +164,13 @@ func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDeliv
 func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error {
 	if existingID == "" {
 		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
+			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
+		} else if !v.ip.Is6() {
+			return nil
+		}
+		bits := min(deviceCreationNetworkPrefixBits, s.config.VisitorPrefixBitsIPv6)
+		key := deviceNetworkLimitKeyPrefix + netip.PrefixFrom(v.ip, bits).Masked().String()
+		if d := s.limiter.Allow(key, deviceCreationNetworkRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
 		}
 		return nil

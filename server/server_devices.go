@@ -10,6 +10,7 @@ import (
 	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/log"
+	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/user"
 	vis "heckel.io/ntfy/v2/visitor" // Aliased: the server has its own visitor type
 )
@@ -27,8 +28,12 @@ const (
 	deviceCreationLimitRefill = time.Hour
 	deviceChangeLimitBurst    = 10 // Registrations per existing device, e.g. subscribing to a few topics
 	deviceChangeLimitRefill   = time.Minute
-	deviceRegistryLimit       = 5_000_000 // Registered devices in total, against table growth
 	deviceLimitKeyPrefix      = "device:"
+
+	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
+	// the ones that stopped registering are deleted, a batch per manager run
+	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
+	devicePruneBatchSize      = 10_000
 )
 
 var (
@@ -140,13 +145,11 @@ func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDeliv
 	return requestedDelivery, nil
 }
 
-// deviceRegistrationAllowed limits new devices per visitor and in total, and changes per existing
-// device (existingID, from Lookup)
+// deviceRegistrationAllowed limits new devices per visitor, and changes per existing device (existingID,
+// from Lookup). The registry size has no cap; the ntfy_devices_total gauge is there to alert on.
 func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error {
 	if existingID == "" {
-		if s.devicesCount.Load() >= deviceRegistryLimit {
-			return errHTTPInsufficientStorageDevices
-		} else if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
+		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
 		}
 		return nil
@@ -157,8 +160,8 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	return nil
 }
 
-// countDevices refreshes the registry size for the limit, on every node; only the manager counts,
-// since a count on every registration would be too expensive
+// countDevices exports the registry size as a gauge. Only the leader counts, since the registry is shared
+// and a count over every row is not free.
 func (s *Server) countDevices() {
 	if s.devices == nil {
 		return
@@ -168,7 +171,20 @@ func (s *Server) countDevices() {
 		log.Tag(tagManager).Err(err).Warn("Error counting devices")
 		return
 	}
-	s.devicesCount.Store(int64(count))
+	metrics.Devices.Set(float64(count))
+}
+
+// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry)
+func (s *Server) pruneDevices() {
+	if s.devices == nil {
+		return
+	}
+	removed, err := s.devices.RemoveExpiredTopicDelivery(time.Now().Add(-deviceTopicDeliveryExpiry), devicePruneBatchSize)
+	if err != nil {
+		log.Tag(tagManager).Err(err).Warn("Error pruning devices")
+		return
+	}
+	log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
 }
 
 // ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off

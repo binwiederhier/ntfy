@@ -267,6 +267,14 @@ does). The app starts on `topic`, reads `requested_delivery` from the response, 
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.
 
+**Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
+there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
+and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
+expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
+someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
+catches that, until device rows get an expiry of their own (#2351).
+
 ```mermaid
 sequenceDiagram
     autonumber

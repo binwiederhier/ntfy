@@ -432,6 +432,7 @@ const (
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
 		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
+		CREATE INDEX IF NOT EXISTS idx_device_topic_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryTopic + `';
 	`
 
 	// 11 -> 12: The device tables

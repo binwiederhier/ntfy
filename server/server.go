@@ -75,7 +75,6 @@ type Server struct {
 	firebaseClient    *firebaseClient
 	devices           *device.Store     // Devices registered for per-device Firebase delivery; nil if disabled
 	firebase          *firebase.Service // Sends to the registered devices; nil without a device registry
-	devicesCount      atomic.Int64      // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)
 	messagesHistory   []int64                             // Last n values of the messages counter, used to determine rate

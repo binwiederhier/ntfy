@@ -34,6 +34,12 @@ const (
 	// the ones that stopped registering are deleted, a batch per manager run
 	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
 	devicePruneBatchSize      = 10_000
+
+	// Devices on device delivery can't simply expire: the app only registers when it is opened, and many people
+	// never open it. So the leader probes the ones that haven't registered for a while with FCM, a batch per
+	// manager run, removes the ones FCM reports gone, and marks the live ones as registered.
+	deviceDeliveryProbeAfter = 30 * 24 * time.Hour
+	deviceProbeBatchSize     = 200
 )
 
 var (
@@ -174,7 +180,8 @@ func (s *Server) countDevices() {
 	metrics.Devices.Set(float64(count))
 }
 
-// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry)
+// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry), and
+// starts probing the devices on device delivery that did
 func (s *Server) pruneDevices() {
 	if s.devices == nil {
 		return
@@ -182,9 +189,18 @@ func (s *Server) pruneDevices() {
 	removed, err := s.devices.RemoveExpiredTopicDelivery(time.Now().Add(-deviceTopicDeliveryExpiry), devicePruneBatchSize)
 	if err != nil {
 		log.Tag(tagManager).Err(err).Warn("Error pruning devices")
-		return
+	} else {
+		log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
 	}
-	log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
+	if s.firebase != nil {
+		go s.probeDevices() // Each probe can take up to the send timeout, so the manager doesn't wait for them
+	}
+}
+
+// probeDevices probes the devices on device delivery that stopped registering (see deviceDeliveryProbeAfter)
+func (s *Server) probeDevices() {
+	removed, kept := s.firebase.ProbeStale(time.Now().Add(-deviceDeliveryProbeAfter), deviceProbeBatchSize)
+	log.Tag(tagManager).Debug("Probed stale devices: removed %d, kept %d", removed, kept)
 }
 
 // ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off

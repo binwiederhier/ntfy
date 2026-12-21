@@ -270,10 +270,14 @@ default is, and sends to every device that reports `delivery = device`.
 **Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
 and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
-days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
-expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
-someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
-catches that, until device rows get an expiry of their own (#2351).
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery can't
+simply expire: their app left its FCM topics, and only registers again when it is opened, which many people never do.
+So the leader probes the ones not refreshed for 30 days, up to 200 per manager run (`deviceDeliveryProbeAfter`,
+`deviceProbeBatchSize`, `Service.ProbeStale`), in the background and one run at a time: a dry-run send (`SendDryRun`,
+nothing is delivered) of a minimal message to the FID. `UNREGISTERED` or `INVALID_ARGUMENT` removes the row, `ok` marks
+it as registered now (`Store.Touch`), and anything else leaves it for the next run. Live devices stay; junk FIDs go.
+Real FIDs can be minted with the app's public Firebase config, which is what the creation limits and the alert on
+`ntfy_devices_total` are for.
 
 ```mermaid
 sequenceDiagram
@@ -300,7 +304,7 @@ sequenceDiagram
     end
     W->>G: Send(Message.Fid), 10s deadline
     G-->>W: ok or error
-    opt UNREGISTERED
+    opt UNREGISTERED, or INVALID_ARGUMENT and the probe fails too
         W->>D: RemoveWithFID(id, fid), primary
     end
 ```
@@ -319,9 +323,11 @@ sequenceDiagram
   always goes to the same worker (FNV of its ID), so its messages go out in the order they were queued. A full queue
   drops the send (`dropped`); a job older than `jobTTL` (10 minutes) is not sent (`expired`).
 - **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
-  503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
+  503s. A failed send is not queued again; the app's next poll picks the message up. `UNREGISTERED`, told by the
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
-  (`RemoveWithFID`), so a device that refreshed its FID stays.
+  (`RemoveWithFID`), so a device that refreshed its FID stays. `INVALID_ARGUMENT` can be the FID's fault or our
+  payload's, so it first probes the FID with a minimal message built like a real one (`probeFID`), and deletes the
+  row only if that fails too.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,

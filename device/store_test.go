@@ -568,6 +568,35 @@ func TestStoreRemoveExpiredTopicDelivery(t *testing.T) {
 	})
 }
 
+func TestStoreStaleDeviceDeliveryAndTouch(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		now := time.Now()
+		older := createWithAge(t, store, d, "fid1", device.DeliveryDevice, 50*24*time.Hour, "alerts")
+		old := createWithAge(t, store, d, "fid2", device.DeliveryDevice, 40*24*time.Hour, "alerts")
+		createWithAge(t, store, d, "fid3", device.DeliveryDevice, time.Hour, "alerts")
+		createWithAge(t, store, d, "fid4", device.DeliveryTopic, 40*24*time.Hour, "alerts") // Expires instead, see RemoveExpiredTopicDelivery
+
+		// Oldest first, up to the limit
+		stale, err := store.StaleDeviceDelivery(now.Add(-30*24*time.Hour), 1)
+		require.Nil(t, err)
+		require.Len(t, stale, 1)
+		require.Equal(t, older, stale[0].DeviceID)
+		require.Equal(t, "fid1", stale[0].FID)
+		require.Equal(t, device.PlatformIOS, stale[0].Platform)
+
+		// Touched with a FID it no longer has: nothing happens; with its FID: no longer stale
+		require.Nil(t, store.Touch(older, "other-fid", now))
+		stale, err = store.StaleDeviceDelivery(now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Len(t, stale, 2)
+		require.Nil(t, store.Touch(older, "fid1", now))
+		stale, err = store.StaleDeviceDelivery(now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Len(t, stale, 1)
+		require.Equal(t, old, stale[0].DeviceID)
+	})
+}
+
 // createWithAge creates a device and sets its last registration to age ago
 func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery string, age time.Duration, topics ...string) string {
 	t.Helper()

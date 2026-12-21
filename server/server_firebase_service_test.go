@@ -3,6 +3,7 @@
 package server
 
 import (
+	"errors"
 	"sort"
 	"sync"
 	"testing"
@@ -19,7 +20,26 @@ import (
 // testFirebaseDeviceSender records the device sends; the firebase package tests the results
 type testFirebaseDeviceSender struct {
 	messages []*messaging.Message
+	probes   map[string]string // Results of Validate by FID (ResultOK by default)
 	mu       sync.Mutex
+}
+
+func (s *testFirebaseDeviceSender) Validate(m *messaging.Message) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if result, ok := s.probes[m.Fid]; ok {
+		return result, errors.New(result)
+	}
+	return firebase.ResultOK, nil
+}
+
+func (s *testFirebaseDeviceSender) SetProbeResult(fid, result string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.probes == nil {
+		s.probes = make(map[string]string)
+	}
+	s.probes[fid] = result
 }
 
 func (s *testFirebaseDeviceSender) Send(m *messaging.Message) (string, error) {
@@ -134,6 +154,31 @@ func TestFirebaseService_NoFirebaseNoDeviceSend(t *testing.T) {
 		messages := sender.Messages()
 		require.Len(t, messages, 1)
 		require.Equal(t, "to firebase", messages[0].APNS.Payload.Aps.Alert.Body)
+	})
+}
+
+func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		registerTestDevice(t, s, "alive", "", device.DeliveryDevice, "mytopic")
+		registerTestDevice(t, s, "uninstalled", "", device.DeliveryDevice, "mytopic")
+		sender.SetProbeResult("uninstalled", firebase.ResultUnregistered)
+		for _, fid := range []string{"alive", "uninstalled"} {
+			id, err := s.devices.Lookup("", fid)
+			require.Nil(t, err)
+			ageDevice(t, s, conf, id, deviceDeliveryProbeAfter+time.Hour)
+		}
+
+		// Devices on device delivery don't simply expire (their app may not have been opened), they are probed
+		s.execManager()
+		waitFor(t, func() bool {
+			count, err := s.devices.Count()
+			return err == nil && count == 1
+		})
+		id, err := s.devices.Lookup("", "alive")
+		require.Nil(t, err)
+		require.NotEmpty(t, id)
 	})
 }
 

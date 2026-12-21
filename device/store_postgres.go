@@ -25,6 +25,14 @@ const (
 		LIMIT $2
 		FOR UPDATE SKIP LOCKED
 	`
+	// The delivery is inlined, so that generic plans can use the partial index idx_device_device_delivery_updated_at
+	postgresSelectStaleDeviceDeliveryQuery = `
+		SELECT id, fid, platform FROM device
+		WHERE delivery = '` + DeliveryDevice + `' AND updated_at < $1
+		ORDER BY updated_at
+		LIMIT $2
+	`
+	postgresTouchDeviceQuery  = `UPDATE device SET updated_at = $1 WHERE id = $2 AND fid = $3`
 	postgresInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -52,6 +60,8 @@ func NewPostgresStore(d *db.DB) *Store {
 			selectDeviceCount:          postgresSelectDeviceCountQuery,
 			selectTargetsForTopic:      postgresSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: postgresSelectExpiredTopicDeliveryQuery,
+			selectStaleDeviceDelivery:  postgresSelectStaleDeviceDeliveryQuery,
+			touchDevice:                postgresTouchDeviceQuery,
 			insertDevice:               postgresInsertDeviceQuery,
 			updateDevice:               postgresUpdateDeviceQuery,
 			deleteDevice:               postgresDeleteDeviceQuery,

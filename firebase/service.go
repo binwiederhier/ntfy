@@ -4,6 +4,7 @@ package firebase
 
 import (
 	"context"
+	"errors"
 	"hash/fnv"
 	"sync"
 	"sync/atomic"
@@ -25,6 +26,10 @@ const (
 
 	// Every publish looks up its devices in its own goroutine; if the database stalls, they would pile up
 	targetsLookupTimeout = 5 * time.Second
+
+	// Topic of the minimal message that probes a FID (see probeFID); never delivered, only validated
+	probeTopic       = "probe"
+	probeConcurrency = 8 // Probes at a time in ProbeStale
 )
 
 // sendJob is one queued send to one device
@@ -42,9 +47,11 @@ type Service struct {
 	devices      *device.Store
 	users        Users // Nil without auth: everyone can read everything
 	baseURL      string
+	probes       map[string]*messaging.Message // Minimal message by platform, without the FID, see probeFID
 	queues       []chan *sendJob
 	drainTimeout time.Duration
 	stopped      atomic.Bool // Set when the drain timed out: workers send nothing more and leave the database alone
+	probing      atomic.Bool // Set while ProbeStale runs
 	closed       bool
 	wg           sync.WaitGroup
 	mu           sync.Mutex // Protects closed, and so the queues against sends after close
@@ -57,6 +64,7 @@ func NewService(sender Sender, devices *device.Store, users Users, baseURL strin
 		devices:      devices,
 		users:        users,
 		baseURL:      baseURL,
+		probes:       newProbes(baseURL),
 		queues:       make([]chan *sendJob, workerCount),
 		drainTimeout: drainTimeout,
 	}
@@ -210,6 +218,8 @@ func (s *Service) process(job *sendJob) {
 	switch result {
 	case ResultUnregistered:
 		s.removeDeadFID(job.target)
+	case ResultInvalidArgument:
+		s.probeFID(job.target, err)
 	default:
 		log.Tag(tag).With(job.target).Err(err).Warn("Unable to send to device (%s)", result)
 	}
@@ -222,6 +232,94 @@ func (s *Service) removeDeadFID(target *device.Target) {
 		return
 	}
 	log.Tag(tag).With(target).Debug("Removed device with dead FID")
+}
+
+// ProbeStale probes up to limit devices on device delivery that have not registered since before (see
+// device.Store.StaleDeviceDelivery): their app may just not have been opened, so they are not simply expired.
+// A device FCM reports as gone is removed, a live one is touched; it returns how many of each. Only one call
+// runs at a time, another one returns right away; it stops probing when the service closes.
+func (s *Service) ProbeStale(before time.Time, limit int) (removed, kept int) {
+	if !s.probing.CompareAndSwap(false, true) {
+		return 0, 0
+	}
+	defer s.probing.Store(false)
+	targets, err := s.devices.StaleDeviceDelivery(before, limit)
+	if err != nil {
+		log.Tag(tag).Err(err).Warn("Unable to look up stale devices")
+		return 0, 0
+	}
+	var wg sync.WaitGroup
+	var removedCount, keptCount atomic.Int64
+	sem := make(chan struct{}, probeConcurrency)
+	for _, target := range targets {
+		if s.isClosed() {
+			break
+		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() {
+				<-sem
+				wg.Done()
+			}()
+			result, err := s.probe(target)
+			switch {
+			case isDeadFID(result):
+				s.removeDeadFID(target)
+				removedCount.Add(1)
+			case result == ResultOK:
+				if err := s.devices.Touch(target.DeviceID, target.FID, time.Now()); err != nil {
+					log.Tag(tag).With(target).Err(err).Warn("Unable to touch device")
+					return
+				}
+				keptCount.Add(1)
+			default:
+				log.Tag(tag).With(target).Err(err).Debug("Unable to probe device (%s), trying again later", result)
+			}
+		}()
+	}
+	wg.Wait()
+	return int(removedCount.Load()), int(keptCount.Load())
+}
+
+// probeFID checks a FID whose send FCM rejected as INVALID_ARGUMENT, which can be the FID's fault or our
+// payload's: if a minimal message to it fails validation too, the FID is invalid and the device is removed
+func (s *Service) probeFID(target *device.Target, sendErr error) {
+	result, err := s.probe(target)
+	if isDeadFID(result) {
+		log.Tag(tag).With(target).Err(err).Debug("Probe of device failed (%s), removing it", result)
+		s.removeDeadFID(target)
+		return
+	}
+	log.Tag(tag).With(target).Err(sendErr).Warn("Unable to send to device (%s), and its probe returned %s", ResultInvalidArgument, result)
+}
+
+// probe has FCM validate the platform's minimal message to the device's FID, without delivering it
+func (s *Service) probe(target *device.Target) (string, error) {
+	probe, ok := s.probes[target.Platform]
+	if !ok {
+		return ResultOther, errors.New("no probe message for platform")
+	}
+	return s.sender.Validate(withFID(probe, target.FID))
+}
+
+// isDeadFID returns true if a probe's result means the FID is gone or was never valid
+func isDeadFID(result string) bool {
+	return result == ResultUnregistered || result == ResultInvalidArgument
+}
+
+// newProbes builds the minimal message for each platform, the same way as a real one (see probeFID)
+func newProbes(baseURL string) map[string]*messaging.Message {
+	probes := make(map[string]*messaging.Message)
+	for _, platform := range []string{device.PlatformAndroid, device.PlatformIOS} {
+		probe, err := toDeviceMessage(model.NewDefaultMessage(probeTopic, probeTopic), platform, baseURL)
+		if err != nil {
+			log.Tag(tag).Err(err).Warn("Unable to build probe message for %s", platform)
+			continue
+		}
+		probes[platform] = probe
+	}
+	return probes
 }
 
 // workerIndex returns the worker of a device, the same one every time

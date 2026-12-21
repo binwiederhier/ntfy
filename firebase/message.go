@@ -24,6 +24,7 @@ const (
 	// FCM data fields and Android
 	fcmDataTitle           = "title"
 	fcmDataMessage         = "message"
+	fcmDataApple           = "apple"
 	fcmDataTruncated       = "truncated"
 	fcmDataTruncatedValue  = "1"
 	fcmTruncatedJSON       = `,"truncated":"1"` // What marking a message as truncated adds to its JSON
@@ -77,6 +78,13 @@ func MessageData(m *model.Message) (map[string]string, error) {
 		}
 		data["actions"] = string(actions)
 	}
+	if m.Apple != nil {
+		apple, err := json.Marshal(m.Apple)
+		if err != nil {
+			return nil, err
+		}
+		data[fcmDataApple] = string(apple)
+	}
 	if m.Attachment != nil {
 		data["attachment_name"] = m.Attachment.Name
 		data["attachment_type"] = m.Attachment.Type
@@ -91,8 +99,11 @@ func MessageData(m *model.Message) (map[string]string, error) {
 }
 
 // PollRequestData returns the data fields of a poll request
+//
+// The iOS delivery options are kept (see toPollRequest in the server), so that the app can deliver
+// a critical alert even if it fails to fetch the message.
 func PollRequestData(m *model.Message) map[string]string {
-	return map[string]string{
+	data := map[string]string{
 		"id":           m.ID,
 		"time":         fmt.Sprintf("%d", m.Time),
 		"event":        m.Event,
@@ -100,6 +111,12 @@ func PollRequestData(m *model.Message) map[string]string {
 		fcmDataMessage: newMessageBody,
 		"poll_id":      m.PollID,
 	}
+	if m.Apple != nil {
+		if apple, err := json.Marshal(m.Apple); err == nil {
+			data[fcmDataApple] = string(apple)
+		}
+	}
+	return data
 }
 
 // ActionData returns the data fields of a message update: a delete or a clear

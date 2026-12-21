@@ -244,26 +244,53 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 // We must set the Alert struct ("alert"), and we need to set MutableContent ("mutable-content"), so the Notification Service
 // Extension in iOS can modify the message. The collapse ID is the device path's, so a device that switches
 // between topic and device delivery and gets a message both ways sees the second replace the first.
+//
+// For critical alerts (see appleCritical), we set the critical sound and interruption level, which
+// makes iOS break through Focus, Do Not Disturb and the mute switch. This only works if the app
+// has the critical alerts entitlement, and the user has allowed critical alerts for the app.
 func createAPNSAlertConfig(m *model.Message, data map[string]string, collapseID string) *messaging.APNSConfig {
 	apnsData := make(map[string]any)
 	for k, v := range data {
 		apnsData[k] = v
 	}
-	return &messaging.APNSConfig{
+	aps := &messaging.Aps{
+		MutableContent: true,
+		Alert: &messaging.ApsAlert{
+			Title: m.Title,
+			Body:  maybeTruncateAPNSBodyMessage(m.Message),
+		},
+	}
+	config := &messaging.APNSConfig{
 		Headers: map[string]string{
 			firebase.APNSHeaderCollapseID: collapseID,
 		},
 		Payload: &messaging.APNSPayload{
 			CustomData: apnsData,
-			Aps: &messaging.Aps{
-				MutableContent: true,
-				Alert: &messaging.ApsAlert{
-					Title: m.Title,
-					Body:  maybeTruncateAPNSBodyMessage(m.Message),
-				},
-			},
+			Aps:        aps,
 		},
 	}
+	if appleCritical(m) {
+		sound, volume := "default", 1.0
+		if m.Apple != nil {
+			if m.Apple.Sound != "" {
+				sound = m.Apple.Sound
+			}
+			if m.Apple.Volume > 0 {
+				volume = m.Apple.Volume
+			}
+		}
+		config.Headers["apns-push-type"] = "alert"
+		config.Headers["apns-priority"] = "10"
+		aps.CriticalSound = &messaging.CriticalSound{
+			Critical: true,
+			Name:     sound,
+			Volume:   volume,
+		}
+		aps.CustomData = map[string]any{
+			"interruption-level": "critical",
+		}
+	}
+	return config
 }
 
 // maybeTruncateAPNSBodyMessage truncates the body for APNS.
@@ -291,5 +318,6 @@ func toPollRequest(m *model.Message) *model.Message {
 	pr.Priority = m.Priority // Keep priority
 	pr.ContentType = m.ContentType
 	pr.Encoding = m.Encoding
+	pr.Apple = m.Apple // Keep iOS options, so critical alerts work on topics without anonymous read access
 	return pr
 }

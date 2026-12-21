@@ -187,6 +187,9 @@ var (
 	errHTTPBadRequestDeviceTooManyTopics             = &errHTTP{40070, http.StatusBadRequest, "invalid request: too many topics for device", "", nil, nil}
 	errHTTPBadRequestDeviceInvalid                   = &errHTTP{40072, http.StatusBadRequest, "invalid request: device registration invalid", "", nil, nil}
 	errHTTPBadRequestTermsNotAccepted                = &errHTTP{40073, http.StatusBadRequest, "invalid request: terms of service must be accepted to sign up", "", nil, nil}
+	errHTTPBadRequestAppleCriticalInvalid            = &errHTTP{40074, http.StatusBadRequest, "invalid X-Apple-Critical parameter: must be a boolean value", "https://ntfy.sh/docs/publish/#ios-critical-alerts", nil, nil}
+	errHTTPBadRequestAppleSoundInvalid               = &errHTTP{40075, http.StatusBadRequest, "invalid X-Apple-Sound parameter: must be a sound name without path separators or control characters", "https://ntfy.sh/docs/publish/#ios-critical-alerts", nil, nil}
+	errHTTPBadRequestAppleVolumeInvalid              = &errHTTP{40076, http.StatusBadRequest, "invalid X-Apple-Volume parameter: must be a number greater than 0.0, at most 1.0", "https://ntfy.sh/docs/publish/#ios-critical-alerts", nil, nil}
 	errHTTPNotFound                                  = &errHTTP{40401, http.StatusNotFound, "page not found", "", nil, nil}
 	errHTTPUnauthorized                              = &errHTTP{40101, http.StatusUnauthorized, "unauthorized", "https://ntfy.sh/docs/publish/#authentication", nil, nil}
 	errHTTPForbidden                                 = &errHTTP{40301, http.StatusForbidden, "forbidden", "https://ntfy.sh/docs/publish/#authentication", nil, nil}

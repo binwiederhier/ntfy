@@ -1222,6 +1222,120 @@ func TestPasswordReset_Failures(t *testing.T) {
 	})
 }
 
+func TestUsers_SetPrimaryEmail(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("sam", "sam", user.RoleUser, false, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		sam, err := s.userManager.User("sam")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "ben@example.com"))
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "ben@work.example.com"))
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "shared@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(ben.ID, "ben@example.com"))
+		require.Nil(t, s.userManager.AddEmail(sam.ID, "shared@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(sam.ID, "shared@example.com"))
+		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+
+		// Another verified address becomes the primary, over HTTP and the admin socket
+		rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"ben@work.example.com"}`, auth)
+		require.Equal(t, 200, rr.Code)
+		email, err := s.userManager.PrimaryEmail(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, "ben@work.example.com", email)
+		rr = requestAdminSocket(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"ben@example.com"}`)
+		require.Equal(t, 200, rr.Code)
+
+		// Refused: not verified on the account, primary elsewhere, not an address, unknown user
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"new@example.com"}`, auth)
+		require.Equal(t, toHTTPError(t, errHTTPBadRequestEmailAddressNotVerified.JSON()).Code, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"shared@example.com"}`, auth)
+		require.Equal(t, 40908, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"nope"}`, auth)
+		require.Equal(t, toHTTPError(t, errHTTPBadRequestEmailAddressInvalid.JSON()).Code, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"nobody","email":"ben@example.com"}`, auth)
+		require.Equal(t, 40031, toHTTPError(t, rr.Body.String()).Code)
+
+		// None of these left the user without a primary email
+		email, err = s.userManager.PrimaryEmail(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, "ben@example.com", email)
+	})
+}
+
+func TestUsers_SetPrimaryEmail_Add(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("sam", "sam", user.RoleUser, false, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		sam, err := s.userManager.User("sam")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "old@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(ben.ID, "old@example.com"))
+		require.Nil(t, s.userManager.AddEmail(sam.ID, "sam@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(sam.ID, "sam@example.com"))
+		_, err = s.userManager.AddMagicLink(user.MagicLinkKindEmailVerify, ben.ID, "new@example.com", time.Hour)
+		require.Nil(t, err)
+		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+
+		// A new address becomes the primary, the old one stays, and nothing is left to verify; twice is fine
+		for range 2 {
+			rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"new@example.com","add":true}`, auth)
+			require.Equal(t, 200, rr.Code)
+		}
+		emails, err := s.userManager.Emails(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, user.Emails{
+			{
+				Address: "new@example.com",
+				Primary: true,
+			},
+			{
+				Address: "old@example.com",
+			},
+		}, emails)
+		pending, err := s.userManager.PendingEmails(ben.ID)
+		require.Nil(t, err)
+		require.Empty(t, pending)
+
+		// Another account's primary is refused, and not left behind as an address of this one
+		rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"sam@example.com","add":true}`, auth)
+		require.Equal(t, 40908, toHTTPError(t, rr.Body.String()).Code)
+		emails, err = s.userManager.Emails(ben.ID)
+		require.Nil(t, err)
+		require.Len(t, emails, 2)
+	})
+}
+
+func TestUsers_SetPrimaryEmail_Forbidden(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+
+		// Not an admin
+		rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"ben@example.com"}`, map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
+		})
+		require.Equal(t, 401, rr.Code)
+
+		// An admin's address decides who can reset their password, so it takes the socket
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"phil","email":"phil@example.com"}`, map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 40302, toHTTPError(t, rr.Body.String()).Code)
+	})
+}
+
 func TestTiers_AddListUpdateRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))

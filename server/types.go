@@ -232,6 +232,12 @@ type apiUsersPasswordResetRequest struct {
 	SendEmail bool   `json:"send_email"`
 }
 
+type apiUsersEmailPrimaryRequest struct {
+	Username string `json:"username"`
+	Email    string `json:"email"` // Must already be verified on the account, unless Add is set
+	Add      bool   `json:"add"`   // Add the address as verified; the admin vouches that it is the user's
+}
+
 type apiUsersPasswordResetResponse struct {
 	Link  string `json:"link"`
 	Email string `json:"email,omitempty"` // Address the link was sent to, if send_email was set

@@ -30,6 +30,11 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
+	// Device send limit = daily message limit x this, so a topic with many devices can't turn each publish into
+	// thousands of FCM sends (see visitor.deviceSendRule). A message to more devices than the publisher has left
+	// goes to none of them.
+	deviceSendLimitFactor = 10
+
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run
 	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
@@ -241,6 +246,11 @@ func newDevicePublisher(v *visitor) *devicePublisher {
 	return &devicePublisher{
 		v: v,
 	}
+}
+
+// AllowDeviceSends takes n sends from the visitor's device send budget, see visitor.DeviceSendsAllowed
+func (p *devicePublisher) AllowDeviceSends(n int) bool {
+	return p.v.DeviceSendsAllowed(n)
 }
 
 // QuotaExceeded pauses the visitor's Firebase sends, see visitor.FirebaseTemporarilyDeny

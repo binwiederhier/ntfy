@@ -26,8 +26,9 @@ const (
 	// Every publish looks up its devices in its own goroutine; if the database stalls, they would pile up
 	targetsLookupTimeout = 5 * time.Second
 
-	// Topic of the minimal message that probes a FID (see probe); never delivered, only validated
-	probeTopic = "probe"
+	// Topic of the minimal message that probes a FID (see probe); never delivered, only validated. Like the other
+	// special topics ("~control", "~poll"), it is not a valid ntfy topic, so it can't clash with a real one.
+	probeTopic = "~probe"
 )
 
 // sendJob is one queued send to one device

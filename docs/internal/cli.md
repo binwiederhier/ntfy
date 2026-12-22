@@ -54,7 +54,7 @@ directly (Postgres if `database-url`, else SQLite `auth-file`), with provisionin
 
 | Method | Request |
 |---|---|
-| `Publish`, `PublishReader` | `POST <topic URL>`; body = message or attachment; `options.go` sets headers (`WithTitle`, `WithPriority`, `WithTags`, `WithDelay`, `WithClick`, `WithIcon`, `WithActions`, `WithAttach`, `WithMarkdown`, `WithTemplate`, `WithFilename`, `WithSequenceID`, `WithEmail`, `WithNoCache`, `WithNoFirebase`, auth). Response (max 4096 bytes) parsed as the message |
+| `Publish`, `PublishReader` | `POST <topic URL>`; body = message or attachment; `options.go` sets headers (`WithTitle`, `WithPriority`, `WithTags`, `WithDelay`, `WithClick`, `WithIcon`, `WithActions`, `WithAttach`, `WithMarkdown`, `WithTemplate`, `WithFilename`, `WithSequenceID`, `WithEmail`, `WithNoCache`, `WithNoFirebase`, auth). Response (max 64 KB) parsed as the message |
 | `Poll` | `GET <topic URL>/json?poll=1` + subscribe options (`WithSince*`, `WithScheduled`, filters) |
 | `Subscribe` / `Unsubscribe` | one goroutine per subscription streaming `GET <topic URL>/json`; returns a random 10-char subscription ID |
 

@@ -23,7 +23,7 @@ const (
 )
 
 const (
-	maxResponseBytes = 4096
+	maxResponseBytes = 64 * 1024 // The publish response repeats the entire message JSON-escaped, so it can be much larger than 4 KB
 )
 
 var (

@@ -1,8 +1,10 @@
 name: test
 on:
-  push:
-    branches: [ main ]
   pull_request:
+  workflow_dispatch: # Manually, or for the default branch by hourly.yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # A new push to a PR replaces the running one
 jobs:
   test:
     name: test (${{ matrix.part }})

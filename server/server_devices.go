@@ -31,6 +31,11 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
+	// Device send limit = daily message limit x this, so a topic with many devices can't turn each publish into
+	// thousands of FCM sends (see visitor.deviceSendRule). A message to more devices than the publisher has left
+	// goes to none of them.
+	deviceSendLimitFactor = 10
+
 	// New devices per IPv6 network, on top of the per-visitor limit: a /48 holds 65k visitor keys (/64), so the
 	// visitor limit alone would let one network register hundreds of thousands of devices an hour. Mobile
 	// carriers put many users in one /48, so this is higher than the visitor limit.
@@ -251,4 +256,25 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 		}
 	}
 	return nil
+}
+
+// devicePublisher is the visitor that published a message, as the firebase.Publisher of its device sends
+type devicePublisher struct {
+	v *visitor
+}
+
+func newDevicePublisher(v *visitor) *devicePublisher {
+	return &devicePublisher{
+		v: v,
+	}
+}
+
+// AllowDeviceSends takes n sends from the visitor's device send budget, see visitor.DeviceSendsAllowed
+func (p *devicePublisher) AllowDeviceSends(n int) bool {
+	return p.v.DeviceSendsAllowed(n)
+}
+
+// QuotaExceeded pauses the visitor's Firebase sends, see visitor.FirebaseTemporarilyDeny
+func (p *devicePublisher) QuotaExceeded() {
+	p.v.FirebaseTemporarilyDeny()
 }

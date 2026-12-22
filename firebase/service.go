@@ -29,9 +29,10 @@ const (
 
 // sendJob is one queued send to one device
 type sendJob struct {
-	target  *device.Target
-	message *messaging.Message
-	queued  time.Time
+	target    *device.Target
+	message   *messaging.Message
+	publisher Publisher // Told about exceeded quotas
+	queued    time.Time
 }
 
 // Service sends messages to the devices registered for their topic: it looks them up, checks
@@ -68,9 +69,10 @@ func NewService(sender Sender, devices *device.Store, users Users, baseURL strin
 	return s
 }
 
-// Send queues the message for every device registered for its topic that gets it. It reads from a
-// replica; a device that registered a moment ago may miss a message, which its first poll covers.
-func (s *Service) Send(m *model.Message) {
+// Send queues the message for every device registered for its topic that gets it, on behalf of the publisher,
+// if its budget has a send for each of them. It reads from a replica; a device that registered a moment ago may
+// miss a message, which its first poll covers.
+func (s *Service) Send(m *model.Message, publisher Publisher) {
 	if !isDeviceEvent(m.Event) || s.isClosed() {
 		return
 	}
@@ -80,16 +82,26 @@ func (s *Service) Send(m *model.Message) {
 	if err != nil {
 		log.Tag(tag).With(m).Err(err).Warn("Unable to look up devices for topic")
 		return
-	} else if len(targets) == 0 {
+	}
+	eligible := targets[:0] // Filtered in place, the slice is ours
+	for _, target := range targets {
+		if deviceGets(target.Platform, m.Event) && s.allowed(m, target) {
+			eligible = append(eligible, target)
+		}
+	}
+	if len(eligible) == 0 {
+		return
+	} else if !publisher.AllowDeviceSends(len(eligible)) {
+		for _, target := range eligible {
+			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultLimited).Inc()
+		}
+		log.Tag(tag).With(m).Debug("Not sending Firebase message to %d device(s), over the publisher's budget", len(eligible))
 		return
 	}
 	now := time.Now()
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
-	for _, target := range targets {
-		if !deviceGets(target.Platform, m.Event) || !s.allowed(m, target) {
-			continue
-		}
+	for _, target := range eligible {
 		fbm, ok := messages[target.Platform]
 		if !ok {
 			if fbm, err = toDeviceMessage(m, target.Platform, s.baseURL); err != nil {
@@ -99,9 +111,10 @@ func (s *Service) Send(m *model.Message) {
 			messages[target.Platform] = fbm
 		}
 		job := &sendJob{
-			target:  target,
-			message: withFID(fbm, target.FID),
-			queued:  now,
+			target:    target,
+			message:   withFID(fbm, target.FID),
+			publisher: publisher,
+			queued:    now,
 		}
 		if s.enqueue(job) {
 			queued++
@@ -210,6 +223,9 @@ func (s *Service) process(job *sendJob) {
 	switch result {
 	case ResultUnregistered:
 		s.removeDeadFID(job.target)
+	case ResultQuotaExceeded:
+		job.publisher.QuotaExceeded()
+		log.Tag(tag).With(job.target).Err(err).Debug("Unable to send to device, quota exceeded")
 	default:
 		log.Tag(tag).With(job.target).Err(err).Warn("Unable to send to device (%s)", result)
 	}

@@ -86,7 +86,7 @@ func TestService_DeadFIDs(t *testing.T) {
 	sender.SetResult("invalid-argument", ResultInvalidArgument) // Not proof the app is gone
 	sender.SetResult("unavailable", ResultUnavailable)
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), newTestPublisher())
 	waitFor(t, func() bool {
 		count, err := store.Count()
 		return err == nil && count == 2
@@ -111,8 +111,8 @@ func TestService_DeletesAndClearsSkipIOS(t *testing.T) {
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
 	// The iOS app ignores deletes and clears, so only Android gets them
-	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"))
-	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"))
+	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"), newTestPublisher())
+	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"), newTestPublisher())
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) >= 2
 	})
@@ -129,7 +129,7 @@ func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 	registerTestDevice(t, store, "ios2", device.PlatformIOS, "mytopic")
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), newTestPublisher())
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 3
 	})
@@ -217,6 +217,7 @@ func newTestService(t *testing.T, sender *testSender) *Service {
 
 func newTestJob(fid string, queued time.Time) *sendJob {
 	return &sendJob{
+		publisher: newTestPublisher(),
 		target: &device.Target{
 			DeviceID: "d_" + fid,
 			FID:      fid,
@@ -261,4 +262,87 @@ func waitFor(t *testing.T, f func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("Function f did not succeed in time")
+}
+
+func TestService_PublisherBudgetLimitsSends(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "a1", device.PlatformAndroid, "small")
+	registerTestDevice(t, store, "a2", device.PlatformAndroid, "small")
+	registerTestDevice(t, store, "b1", device.PlatformAndroid, "big")
+	registerTestDevice(t, store, "b2", device.PlatformAndroid, "big")
+	registerTestDevice(t, store, "b3", device.PlatformAndroid, "big")
+	limitedBefore := testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited))
+
+	// All or nothing: a message the budget can't cover for every device goes to none of them
+	publisher := &testPublisher{left: 4}
+	s.Send(model.NewDefaultMessage("big", "hi"), publisher)
+	s.Send(model.NewDefaultMessage("small", "hi"), publisher)
+	s.Send(model.NewDefaultMessage("big", "hi"), publisher)
+	s.Close() // Drains the queues
+	require.Equal(t, []string{"b1", "b2", "b3"}, sender.FIDs())
+	require.Equal(t, 1, publisher.Left())
+	require.Equal(t, limitedBefore+5, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited)))
+}
+
+func TestService_QuotaExceededReportedToPublisher(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "a1", device.PlatformAndroid, "mytopic")
+	registerTestDevice(t, store, "a2", device.PlatformAndroid, "mytopic")
+	sender.SetResult("a2", ResultQuotaExceeded)
+
+	publisher := newTestPublisher()
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), publisher)
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 2
+	})
+	waitFor(t, func() bool {
+		return publisher.QuotaExceededCount() == 1
+	})
+}
+
+// testPublisher is a Publisher with a fixed number of device sends left, that counts the quota exceeded reports
+type testPublisher struct {
+	left          int
+	quotaExceeded int
+	mu            sync.Mutex
+}
+
+func newTestPublisher() *testPublisher {
+	return &testPublisher{
+		left: 1000,
+	}
+}
+
+func (p *testPublisher) AllowDeviceSends(n int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n > p.left {
+		return false
+	}
+	p.left -= n
+	return true
+}
+
+func (p *testPublisher) Left() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.left
+}
+
+func (p *testPublisher) QuotaExceeded() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.quotaExceeded++
+}
+
+func (p *testPublisher) QuotaExceededCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.quotaExceeded
 }

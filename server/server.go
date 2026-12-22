@@ -136,6 +136,7 @@ var (
 	apiUsersAccessPath                                   = "/v1/users/access"
 	apiUsersTokensPath                                   = "/v1/users/tokens"
 	apiUsersPasswordResetPath                            = "/v1/users/password/reset"
+	apiUsersEmailPrimaryPath                             = "/v1/users/email/primary"
 	apiAccountPath                                       = "/v1/account"
 	apiAccountLoginPath                                  = "/v1/account/login"
 	apiAccountTokenPath                                  = "/v1/account/token"
@@ -815,6 +816,8 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureAdmin(s.handleUsersTokensDelete)(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiUsersPasswordResetPath {
 		return s.ensureAdmin(s.handleUsersPasswordReset)(w, r, v)
+	} else if r.Method == http.MethodPost && r.URL.Path == apiUsersEmailPrimaryPath {
+		return s.ensureAdmin(s.handleUsersEmailSetPrimary)(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiTiersPath && v.User().IsAdmin() {
 		return s.ensureAdmin(s.handleAdminTiersGet)(w, r, v) // Non-admins get the billing tiers, see below
 	} else if r.Method == http.MethodPost && r.URL.Path == apiTiersPath {
@@ -1104,8 +1107,8 @@ func (s *Server) dispatch(v *visitor, t *topic, m *model.Message, opts dispatchO
 	if s.firebaseClient != nil && opts.firebase {
 		go s.sendToFirebase(v, m)
 	}
-	if s.firebase != nil && opts.firebase {
-		go s.firebase.Send(m)
+	if s.firebase != nil && opts.firebase && v.FirebaseAllowed() {
+		go s.firebase.Send(m, newDevicePublisher(v))
 	}
 	if s.mailer != nil && opts.email != "" {
 		go s.sendEmail(v, m, opts.email)

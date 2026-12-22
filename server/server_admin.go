@@ -438,8 +438,8 @@ func (s *Server) handleUsersPasswordReset(w http.ResponseWriter, r *http.Request
 	})
 }
 
-// handleUsersEmailSetPrimary marks one of the user's verified emails as their primary email, or
-// with "add" a new address the admin has verified by other means (POST /v1/users/email/primary).
+// handleUsersEmailSetPrimary sets the user's primary email (POST /v1/users/email/primary). The
+// address may be new to the account; the admin has verified it by other means.
 func (s *Server) handleUsersEmailSetPrimary(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	req, err := readJSONWithLimit[apiUsersEmailPrimaryRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil {
@@ -453,16 +453,10 @@ func (s *Server) handleUsersEmailSetPrimary(w http.ResponseWriter, r *http.Reque
 	} else if u.IsAdmin() && !isAdminSocketRequest(r) {
 		return errHTTPForbiddenAdminSocketOnly
 	}
-	adminLog(v, r).Field("email_add", req.Add).Info("Setting primary email of user %s", req.Username)
-	if req.Add {
-		err = s.userManager.AddPrimaryEmail(u.ID, req.Email)
-	} else {
-		err = s.userManager.SetPrimaryEmail(u.ID, req.Email)
-	}
+	adminLog(v, r).Info("Setting primary email of user %s", req.Username)
+	err = s.userManager.SetPrimaryEmailAllowUnverified(u.ID, req.Email)
 	if errors.Is(err, user.ErrEmailPrimaryElsewhere) {
 		return errHTTPConflictEmailPrimaryElsewhere
-	} else if errors.Is(err, user.ErrEmailNotFound) {
-		return errHTTPBadRequestEmailAddressNotVerified
 	} else if err != nil {
 		return err
 	}

@@ -234,8 +234,7 @@ type apiUsersPasswordResetRequest struct {
 
 type apiUsersEmailPrimaryRequest struct {
 	Username string `json:"username"`
-	Email    string `json:"email"` // Must already be verified on the account, unless Add is set
-	Add      bool   `json:"add"`   // Add the address as verified; the admin vouches that it is the user's
+	Email    string `json:"email"` // Need not be verified; the admin vouches that it is the user's
 }
 
 type apiUsersPasswordResetResponse struct {

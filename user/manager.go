@@ -1574,9 +1574,9 @@ func (a *Manager) SetPrimaryEmail(userID, email string) error {
 	})
 }
 
-// AddPrimaryEmail is SetPrimaryEmail for an address that may not be on the account yet. It is
-// added as verified without a verification link, so the caller must know that it is the user's.
-func (a *Manager) AddPrimaryEmail(userID, email string) error {
+// SetPrimaryEmailAllowUnverified is SetPrimaryEmail for an address the user may not have verified.
+// It is added as verified without a verification link, so the caller must know that it is the user's.
+func (a *Manager) SetPrimaryEmailAllowUnverified(userID, email string) error {
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(a.queries.deleteMagicLinkEmailVerify, string(MagicLinkKindEmailVerify), userID, email); err != nil {
 			return err

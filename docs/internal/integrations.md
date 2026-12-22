@@ -286,7 +286,7 @@ sequenceDiagram
     participant W as Worker (1 of 64)
     participant G as FCM
     P->>S: publish
-    S-)F: go Send(m)
+    S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
     D-->>F: targets: id, fid, platform, user name, role, sync topic
     loop each target
@@ -321,7 +321,9 @@ sequenceDiagram
 - **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
   503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
-  (`RemoveWithFID`), so a device that refreshed its FID stays.
+  (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
+  (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
+  either.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,

@@ -1107,8 +1107,8 @@ func (s *Server) dispatch(v *visitor, t *topic, m *model.Message, opts dispatchO
 	if s.firebaseClient != nil && opts.firebase {
 		go s.sendToFirebase(v, m)
 	}
-	if s.firebase != nil && opts.firebase {
-		go s.firebase.Send(m)
+	if s.firebase != nil && opts.firebase && v.FirebaseAllowed() {
+		go s.firebase.Send(m, newDevicePublisher(v))
 	}
 	if s.mailer != nil && opts.email != "" {
 		go s.sendEmail(v, m, opts.email)

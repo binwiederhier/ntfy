@@ -26,6 +26,13 @@ const (
 	ResultExpired          = "expired" // Not sent: queued for longer than jobTTL
 )
 
+// Publisher is the sender of a message, told about FCM's answers that concern it; the server implements it
+// per visitor
+type Publisher interface {
+	// QuotaExceeded is called when FCM reports the quota exceeded for one of the publisher's sends
+	QuotaExceeded()
+}
+
 // Users checks a device user's access to a topic; user.Manager implements it
 type Users interface {
 	Authorize(u *user.User, topic string, perm user.Permission) error

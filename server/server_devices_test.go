@@ -365,14 +365,14 @@ func TestServer_Devices_PruneExpiredTopicDelivery(t *testing.T) {
 
 func TestServer_Devices_NewDeviceNetworkLimit(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// Every /64 is its own visitor, but one /48 shares a larger limit
+		// Every /64 is its own visitor (the default prefix), but one /48 shares a larger limit
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		fromNetwork := func(prefix string, i int) func(r *http.Request) {
 			return func(r *http.Request) {
 				r.RemoteAddr = fmt.Sprintf("[%s:%x::1]:1234", prefix, i)
 			}
 		}
-		for i := 0; i < deviceCreationNetworkLimitBurst; i++ {
+		for i := 0; i < deviceCreationNetworkIPv6LimitBurst; i++ {
 			rr := request(t, s, "POST", "/v1/devices", `{"fid":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", i))
 			require.Equal(t, 200, rr.Code)
 		}

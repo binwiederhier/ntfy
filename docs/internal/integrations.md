@@ -276,8 +276,8 @@ someone with many IPs can still grow the registry with rows that never go; the a
 catches that, until device rows get an expiry of their own (#2351).
 
 **Creation limits.** New devices: 6 per hour per visitor key (`deviceCreationRule`), and for IPv6 also 60 at once, then
-one per minute, per /48 (`deviceCreationNetworkRule`), since a /48 holds 65k visitor keys. Both answer 42912. Changes
-of an existing device: 10 per minute per device.
+one per minute, per /48 (`deviceCreationNetworkIPv6Rule`), since a /48 holds 256 visitor keys at /56 (65k at /64) and is
+cheap to get. Both answer 42912. Changes of an existing device: 10 per minute per device.
 
 ```mermaid
 sequenceDiagram

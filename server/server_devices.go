@@ -36,13 +36,13 @@ const (
 	// goes to none of them.
 	deviceSendLimitFactor = 10
 
-	// New devices per IPv6 network, on top of the per-visitor limit: a /48 holds 65k visitor keys (/64), so the
-	// visitor limit alone would let one network register hundreds of thousands of devices an hour. Mobile
-	// carriers put many users in one /48, so this is higher than the visitor limit.
-	deviceCreationNetworkPrefixBits  = 48
-	deviceCreationNetworkLimitBurst  = 60
-	deviceCreationNetworkLimitRefill = time.Minute
-	deviceNetworkLimitKeyPrefix      = "device-net:"
+	// New devices per IPv6 /48, on top of the per-visitor limit: a /48 holds 256 visitor keys at /56 (ntfy.sh)
+	// and 65k at the default /64, and is cheap to get (e.g. from a tunnel broker). People rarely add devices, so
+	// many users can share one bucket, unlike the visitor key's other limits.
+	deviceCreationNetworkIPv6PrefixBits  = 48
+	deviceCreationNetworkIPv6LimitBurst  = 60
+	deviceCreationNetworkIPv6LimitRefill = time.Minute
+	deviceCreationNetworkIPv6KeyPrefix   = "device-net:"
 
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run
@@ -63,10 +63,10 @@ var (
 		Burst:  deviceChangeLimitBurst,
 		Refill: deviceChangeLimitRefill,
 	}
-	deviceCreationNetworkRule = limit.Rule{
+	deviceCreationNetworkIPv6Rule = limit.Rule{
 		Kind:   limit.KindDevices,
-		Burst:  deviceCreationNetworkLimitBurst,
-		Refill: deviceCreationNetworkLimitRefill,
+		Burst:  deviceCreationNetworkIPv6LimitBurst,
+		Refill: deviceCreationNetworkIPv6LimitRefill,
 	}
 )
 
@@ -173,9 +173,9 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 		} else if !v.ip.Is6() {
 			return nil
 		}
-		bits := min(deviceCreationNetworkPrefixBits, s.config.VisitorPrefixBitsIPv6)
-		key := deviceNetworkLimitKeyPrefix + netip.PrefixFrom(v.ip, bits).Masked().String()
-		if d := s.limiter.Allow(key, deviceCreationNetworkRule, 1); !d.OK {
+		bits := min(deviceCreationNetworkIPv6PrefixBits, s.config.VisitorPrefixBitsIPv6)
+		key := deviceCreationNetworkIPv6KeyPrefix + netip.PrefixFrom(v.ip, bits).Masked().String()
+		if d := s.limiter.Allow(key, deviceCreationNetworkIPv6Rule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
 		}
 		return nil

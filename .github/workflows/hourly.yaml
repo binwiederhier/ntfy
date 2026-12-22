@@ -4,7 +4,7 @@ on:
     - cron: '17 * * * *' # Not on the hour, GitHub delays or drops schedules at busy times
 jobs:
   trigger:
-    # Starts the test and build workflows for main, unless they already ran for the latest commit.
+    # Starts the test and build workflows for the default branch, unless they already ran for the latest commit.
     # This is a separate workflow so that hours without new commits don't show up as passing test
     # runs, which would turn the README badge green after a failure.
     runs-on: ubuntu-24.04
@@ -14,16 +14,17 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }} # Schedules always run on the default branch
+      SHA: ${{ github.sha }}
     steps:
-      - name: Start workflows if main has new commits
+      - name: Start workflows if there are new commits
         run: |
-          sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
           for workflow in test.yaml build.yaml; do
-            runs=$(gh run list --workflow "$workflow" --branch main --commit "$sha" --json databaseId --jq length)
+            runs=$(gh run list --workflow "$workflow" --branch "$BRANCH" --commit "$SHA" --json databaseId --jq length)
             if [ "$runs" -eq 0 ]; then
-              echo "$workflow: starting for $sha"
-              gh workflow run "$workflow" --ref main
+              echo "$workflow: starting for $SHA"
+              gh workflow run "$workflow" --ref "$BRANCH"
             else
-              echo "$workflow: already ran for $sha"
+              echo "$workflow: already ran for $SHA"
             fi
           done

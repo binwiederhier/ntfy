@@ -89,7 +89,7 @@ A device is on one path or the other (both only for a moment while it switches),
 | `FirebaseKeepaliveInterval` | `~control` keepalive interval, default 3h (`server/config.go`, no flag) |
 | `FirebasePollInterval` | `~poll` interval, default 20m (no flag, currently unused) |
 | `FirebaseQuotaExceededPenaltyDuration` | Visitor lockout after a quota error, default 10m (no flag) |
-| `firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
+| `experimental-firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
 
 The `nofirebase` build tag compiles FCM out (`server/server_firebase_dummy.go`,
 `server/server_firebase_service_dummy.go`, `firebase/service_dummy.go`).
@@ -262,10 +262,18 @@ a device gets the full content of protected topics, and no poll request is neede
 | `server/server_firebase_service.go` | `createFirebaseService`; the server field is `s.firebase` |
 
 **Registration and switching.** A device row has `requested_delivery` (what the server wants, set from
-`firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
+`experimental-firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
 does). The app starts on `topic`, reads `requested_delivery` from the response, registers again with
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.
+
+**Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
+there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
+and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
+expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
+someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
+catches that, until device rows get an expiry of their own (#2351).
 
 ```mermaid
 sequenceDiagram
@@ -278,7 +286,7 @@ sequenceDiagram
     participant W as Worker (1 of 64)
     participant G as FCM
     P->>S: publish
-    S-)F: go Send(m)
+    S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
     D-->>F: targets: id, fid, platform, user name, role, sync topic
     loop each target
@@ -313,7 +321,9 @@ sequenceDiagram
 - **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
   503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
-  (`RemoveWithFID`), so a device that refreshed its FID stays.
+  (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
+  (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
+  either.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,

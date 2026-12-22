@@ -76,6 +76,9 @@ var (
 	Users = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_users_total",
 	})
+	Devices = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "ntfy_devices_total", // Devices in the Firebase device registry; set by the cluster leader only
+	})
 	Subscribers = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_subscribers_total",
 	})
@@ -168,6 +171,7 @@ func init() {
 		TailMessagesMissed,
 		Visitors,
 		Users,
+		Devices,
 		Subscribers,
 		Topics,
 		TopicsUnifiedPush,

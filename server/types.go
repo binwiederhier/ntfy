@@ -232,6 +232,11 @@ type apiUsersPasswordResetRequest struct {
 	SendEmail bool   `json:"send_email"`
 }
 
+type apiUsersEmailPrimaryRequest struct {
+	Username string `json:"username"`
+	Email    string `json:"email"` // Need not be verified; the admin vouches that it is the user's
+}
+
 type apiUsersPasswordResetResponse struct {
 	Link  string `json:"link"`
 	Email string `json:"email,omitempty"` // Address the link was sent to, if send_email was set
@@ -434,6 +439,8 @@ type apiConfigResponse struct {
 	EnableWebPush       bool     `json:"enable_web_push"`
 	BillingContact      string   `json:"billing_contact"`
 	TermsURL            string   `json:"terms_url"`
+	PrivacyURL          string   `json:"privacy_url"`
+	LegalNoticeURL      string   `json:"legal_notice_url"`
 	WebPushPublicKey    string   `json:"web_push_public_key"`
 	DisallowedTopics    []string `json:"disallowed_topics"`
 	ConfigHash          string   `json:"config_hash"`

@@ -6,15 +6,24 @@ import (
 
 // Queries on the device tables, which are part of the user schema (see package user)
 const (
-	postgresSelectDeviceIDByIDQuery    = `SELECT id FROM device WHERE id = $1`
-	postgresSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = $1`
-	postgresSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
+	postgresSelectDeviceIDByIDQuery  = `SELECT id FROM device WHERE id = $1`
+	postgresSelectDeviceIDByFIDQuery = `SELECT id FROM device WHERE fid = $1`
+	postgresSelectDeviceCountQuery   = `SELECT COUNT(*) FROM device`
+	// The delivery is inlined, not a parameter, so that generic plans can use the partial index idx_device_delivery_device
 	postgresSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user_name, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
 		LEFT JOIN "user" u ON u.id = d.user_id AND u.deleted IS NULL
-		WHERE t.topic = $1 AND d.delivery = $2
+		WHERE t.topic = $1 AND d.delivery = '` + DeliveryDevice + `'
+	`
+	// Lock the picked rows (FOR UPDATE), and skip the ones a registration holds; the WHERE is checked again on lock
+	postgresSelectExpiredTopicDeliveryQuery = `
+		SELECT id FROM device
+		WHERE delivery = '` + DeliveryTopic + `' AND updated_at < $1
+		ORDER BY updated_at
+		LIMIT $2
+		FOR UPDATE SKIP LOCKED
 	`
 	postgresInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
@@ -38,17 +47,18 @@ func NewPostgresStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:        postgresSelectDeviceIDByIDQuery,
-			selectDeviceIDByFID:       postgresSelectDeviceIDByFIDQuery,
-			selectDeviceCount:         postgresSelectDeviceCountQuery,
-			selectTargetsForTopic:     postgresSelectTargetsForTopicQuery,
-			insertDevice:              postgresInsertDeviceQuery,
-			updateDevice:              postgresUpdateDeviceQuery,
-			deleteDevice:              postgresDeleteDeviceQuery,
-			deleteDeviceWithFID:       postgresDeleteDeviceWithFIDQuery,
-			deleteOtherDevicesWithFID: postgresDeleteOtherDevicesWithFIDQuery,
-			insertDeviceTopic:         postgresInsertDeviceTopicQuery,
-			deleteDeviceTopicAll:      postgresDeleteDeviceTopicAllQuery,
+			selectDeviceIDByID:         postgresSelectDeviceIDByIDQuery,
+			selectDeviceIDByFID:        postgresSelectDeviceIDByFIDQuery,
+			selectDeviceCount:          postgresSelectDeviceCountQuery,
+			selectTargetsForTopic:      postgresSelectTargetsForTopicQuery,
+			selectExpiredTopicDelivery: postgresSelectExpiredTopicDeliveryQuery,
+			insertDevice:               postgresInsertDeviceQuery,
+			updateDevice:               postgresUpdateDeviceQuery,
+			deleteDevice:               postgresDeleteDeviceQuery,
+			deleteDeviceWithFID:        postgresDeleteDeviceWithFIDQuery,
+			deleteOtherDevicesWithFID:  postgresDeleteOtherDevicesWithFIDQuery,
+			insertDeviceTopic:          postgresInsertDeviceTopicQuery,
+			deleteDeviceTopicAll:       postgresDeleteDeviceTopicAllQuery,
 		},
 	}
 }

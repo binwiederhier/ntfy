@@ -1579,25 +1579,44 @@ func (a *Manager) PendingEmails(userID string) ([]string, error) {
 // primary email on another account (enforced by the global partial unique index).
 func (a *Manager) SetPrimaryEmail(userID, email string) error {
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(a.queries.updateEmailClearPrimary, userID); err != nil {
-			return err
-		}
-		res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, normalizeEmail(email))
-		if err != nil {
-			if db.IsUniqueConstraintError(err) {
-				return ErrEmailPrimaryElsewhere
-			}
-			return err
-		}
-		affected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if affected == 0 {
-			return ErrEmailNotFound // Address not verified on this account
-		}
-		return nil
+		return a.setPrimaryEmailTx(tx, userID, normalizeEmail(email))
 	})
+}
+
+// SetPrimaryEmailAllowUnverified is SetPrimaryEmail for an address the user may not have verified.
+// It is added as verified without a verification link, so the caller must know that it is the user's.
+func (a *Manager) SetPrimaryEmailAllowUnverified(userID, email string) error {
+	email = normalizeEmail(email)
+	return db.ExecTx(a.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(a.queries.deleteMagicLinkEmailVerify, string(MagicLinkKindEmailVerify), userID, email); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(a.queries.insertEmailIgnore, userID, email); err != nil {
+			return err
+		}
+		return a.setPrimaryEmailTx(tx, userID, email)
+	})
+}
+
+func (a *Manager) setPrimaryEmailTx(tx *sql.Tx, userID, email string) error {
+	if _, err := tx.Exec(a.queries.updateEmailClearPrimary, userID); err != nil {
+		return err
+	}
+	res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, email)
+	if err != nil {
+		if db.IsUniqueConstraintError(err) {
+			return ErrEmailPrimaryElsewhere
+		}
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrEmailNotFound // Address not verified on this account
+	}
+	return nil
 }
 
 // AddMagicLink generates a fresh magic-link token of the given kind, stores it (hashed, replacing

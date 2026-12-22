@@ -3,6 +3,7 @@
 package firebase
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"sort"
@@ -85,12 +86,12 @@ func TestService_DeadFIDs(t *testing.T) {
 	sender.SetResult("invalid-argument", ResultInvalidArgument) // Not proof the app is gone
 	sender.SetResult("unavailable", ResultUnavailable)
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
 	waitFor(t, func() bool {
 		count, err := store.Count()
 		return err == nil && count == 2
 	})
-	targets, err := store.TargetsForTopic("mytopic")
+	targets, err := store.TargetsForTopic(context.Background(), "mytopic")
 	require.Nil(t, err)
 	fids := make([]string, 0)
 	for _, target := range targets {
@@ -110,8 +111,8 @@ func TestService_DeletesAndClearsSkipIOS(t *testing.T) {
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
 	// The iOS app ignores deletes and clears, so only Android gets them
-	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"))
-	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"))
+	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"), nil)
+	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"), nil)
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) >= 2
 	})
@@ -128,7 +129,7 @@ func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 	registerTestDevice(t, store, "ios2", device.PlatformIOS, "mytopic")
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"))
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 3
 	})
@@ -260,4 +261,41 @@ func waitFor(t *testing.T, f func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("Function f did not succeed in time")
+}
+
+func TestService_QuotaExceededReportedToPublisher(t *testing.T) {
+	sender := newTestSender()
+	store := newTestStore(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	t.Cleanup(s.Close)
+	registerTestDevice(t, store, "a1", device.PlatformAndroid, "mytopic")
+	registerTestDevice(t, store, "a2", device.PlatformAndroid, "mytopic")
+	sender.SetResult("a2", ResultQuotaExceeded)
+
+	publisher := &testPublisher{}
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), publisher)
+	waitFor(t, func() bool {
+		return len(sender.FIDs()) == 2
+	})
+	waitFor(t, func() bool {
+		return publisher.QuotaExceededCount() == 1
+	})
+}
+
+// testPublisher is a Publisher that counts the quota exceeded reports
+type testPublisher struct {
+	quotaExceeded int
+	mu            sync.Mutex
+}
+
+func (p *testPublisher) QuotaExceeded() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.quotaExceeded++
+}
+
+func (p *testPublisher) QuotaExceededCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.quotaExceeded
 }

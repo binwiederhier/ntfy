@@ -1,8 +1,10 @@
 package device
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"heckel.io/ntfy/v2/db"
@@ -14,6 +16,11 @@ const (
 	idLength = 26 // Includes the prefix: 24 random characters
 )
 
+var (
+	// IDPattern matches the device IDs that Create generates, for the server's routes and request checks
+	IDPattern = idPrefix + "[A-Za-z0-9]{" + strconv.Itoa(idLength-len(idPrefix)) + "}"
+)
+
 // Store holds the database connection and queries for registered devices.
 type Store struct {
 	db      *db.DB
@@ -22,17 +29,18 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceIDByID        string
-	selectDeviceIDByFID       string
-	selectDeviceCount         string
-	selectTargetsForTopic     string
-	insertDevice              string
-	updateDevice              string
-	deleteDevice              string
-	deleteDeviceWithFID       string
-	deleteOtherDevicesWithFID string
-	insertDeviceTopic         string
-	deleteDeviceTopicAll      string
+	selectDeviceIDByID         string
+	selectDeviceIDByFID        string
+	selectDeviceCount          string
+	selectTargetsForTopic      string
+	selectExpiredTopicDelivery string
+	insertDevice               string
+	updateDevice               string
+	deleteDevice               string
+	deleteDeviceWithFID        string
+	deleteOtherDevicesWithFID  string
+	insertDeviceTopic          string
+	deleteDeviceTopicAll       string
 }
 
 // Create adds a new device with its topics, ignoring d.ID, and returns its new ID and the delivery the
@@ -140,9 +148,9 @@ func (s *Store) RemoveWithFID(id, fid string) error {
 
 // TargetsForTopic returns the devices registered for the given topic that get per-device sends, read from a
 // replica. Sends follow what the app reported (delivery), not what the server wants, so a
-// device is only sent to by FID once it said it left its FCM topics.
-func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
-	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic, DeliveryDevice)
+// device is only sent to by FID once it said it left its FCM topics. The lookup gives up when ctx ends.
+func (s *Store) TargetsForTopic(ctx context.Context, topic string) ([]*Target, error) {
+	rows, err := s.db.ReadOnly().QueryContext(ctx, s.queries.selectTargetsForTopic, topic)
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +166,30 @@ func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	return targets, rows.Err()
 }
 
+// RemoveExpiredTopicDelivery deletes up to limit devices on FCM topics that have not registered since before, oldest
+// first, and returns how many it deleted. Their apps still get messages through FCM topics, and register again
+// the next time they open. A device that registers at the same time is skipped (locked), or kept (refreshed).
+func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, error) {
+	removed := 0
+	err := db.ExecTx(s.db, func(tx *sql.Tx) error {
+		ids, err := queryIDsTx(tx, s.queries.selectExpiredTopicDelivery, before.Unix(), limit)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := s.deleteDeviceTx(tx, id); err != nil {
+				return err
+			}
+		}
+		removed = len(ids)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
 // Count returns the number of registered devices
 func (s *Store) Count() (int, error) {
 	var count int
@@ -165,6 +197,15 @@ func (s *Store) Count() (int, error) {
 		return 0, err
 	}
 	return count, nil
+}
+
+// deleteDeviceTx deletes the device and its topics, in the same order as Remove (see there)
+func (s *Store) deleteDeviceTx(tx *sql.Tx, id string) error {
+	if _, err := tx.Exec(s.queries.deleteDevice, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(s.queries.deleteDeviceTopicAll, id)
+	return err
 }
 
 func (s *Store) insertDeviceTopicsTx(tx *sql.Tx, id string, topics []string) error {
@@ -203,4 +244,22 @@ func (s *Store) deleteOtherDevicesWithFIDTx(tx *sql.Tx, fid, id string) error {
 		}
 	}
 	return nil
+}
+
+// queryIDsTx returns the IDs the query selects
+func queryIDsTx(tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

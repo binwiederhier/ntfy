@@ -75,7 +75,6 @@ type Server struct {
 	firebaseClient    *firebaseClient
 	devices           *device.Store     // Devices registered for per-device Firebase delivery; nil if disabled
 	firebase          *firebase.Service // Sends to the registered devices; nil without a device registry
-	devicesCount      atomic.Int64      // Registered devices, as of the manager's last count
 	twilio            *twilio.Client
 	messages          int64                               // Total number of messages (persisted if messageCache enabled)
 	messagesHistory   []int64                             // Last n values of the messages counter, used to determine rate
@@ -137,6 +136,7 @@ var (
 	apiUsersAccessPath                                   = "/v1/users/access"
 	apiUsersTokensPath                                   = "/v1/users/tokens"
 	apiUsersPasswordResetPath                            = "/v1/users/password/reset"
+	apiUsersEmailPrimaryPath                             = "/v1/users/email/primary"
 	apiAccountPath                                       = "/v1/account"
 	apiAccountLoginPath                                  = "/v1/account/login"
 	apiAccountTokenPath                                  = "/v1/account/token"
@@ -159,7 +159,7 @@ var (
 	apiAccountBillingSubscriptionCheckoutSuccessTemplate = "/v1/account/billing/subscription/success/{CHECKOUT_SESSION_ID}"
 	apiAccountBillingSubscriptionCheckoutSuccessRegex    = regexp.MustCompile(`/v1/account/billing/subscription/success/(.+)$`)
 	apiAccountReservationSingleRegex                     = regexp.MustCompile(`/v1/account/reservation/([-_A-Za-z0-9]{1,64})$`)
-	apiDevicesSingleRegex                                = regexp.MustCompile(`^/v1/devices/(d_[A-Za-z0-9]{24})$`)
+	apiDevicesSingleRegex                                = regexp.MustCompile(`^/v1/devices/(` + device.IDPattern + `)$`)
 	staticRegex                                          = regexp.MustCompile(`^/(static/.+|app.html|sw.js|sw.js.map)$`)
 	docsRegex                                            = regexp.MustCompile(`^/docs(|/.*)$`)
 	fileRegex                                            = regexp.MustCompile(`^/file/([-_A-Za-z0-9]{1,64})(?:\.[A-Za-z0-9]{1,16})?$`)
@@ -816,6 +816,8 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureAdmin(s.handleUsersTokensDelete)(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiUsersPasswordResetPath {
 		return s.ensureAdmin(s.handleUsersPasswordReset)(w, r, v)
+	} else if r.Method == http.MethodPost && r.URL.Path == apiUsersEmailPrimaryPath {
+		return s.ensureAdmin(s.handleUsersEmailSetPrimary)(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiTiersPath && v.User().IsAdmin() {
 		return s.ensureAdmin(s.handleAdminTiersGet)(w, r, v) // Non-admins get the billing tiers, see below
 	} else if r.Method == http.MethodPost && r.URL.Path == apiTiersPath {
@@ -1105,8 +1107,8 @@ func (s *Server) dispatch(v *visitor, t *topic, m *model.Message, opts dispatchO
 	if s.firebaseClient != nil && opts.firebase {
 		go s.sendToFirebase(v, m)
 	}
-	if s.firebase != nil && opts.firebase {
-		go s.firebase.Send(m)
+	if s.firebase != nil && opts.firebase && v.FirebaseAllowed() {
+		go s.firebase.Send(m, newDevicePublisher(v))
 	}
 	if s.mailer != nil && opts.email != "" {
 		go s.sendEmail(v, m, opts.email)

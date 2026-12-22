@@ -3,6 +3,7 @@ package device_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,13 +87,53 @@ func register(t *testing.T, store *device.Store, d *device.Device) string {
 
 func targetFIDs(t *testing.T, store *device.Store, topic string) []string {
 	t.Helper()
-	targets, err := store.TargetsForTopic(topic)
+	targets, err := store.TargetsForTopic(context.Background(), topic)
 	require.Nil(t, err)
 	fids := make([]string, 0, len(targets))
 	for _, target := range targets {
 		fids = append(fids, target.FID)
 	}
 	return fids
+}
+
+// whileHoldingTx plays a registration running at the same time as f: it runs before in a transaction,
+// runs f in the background, and once f waits for the transaction's locks, runs after and commits
+func whileHoldingTx(t *testing.T, d *db.DB, before func(tx *sql.Tx), f func() error, after func(tx *sql.Tx)) error {
+	t.Helper()
+	tx, err := d.Primary().Begin()
+	require.Nil(t, err)
+	defer tx.Rollback()
+	before(tx)
+	done := make(chan error, 1)
+	go func() {
+		done <- f()
+	}()
+	time.Sleep(300 * time.Millisecond) // Until f waits for the transaction's locks
+	if after != nil {
+		after(tx)
+	}
+	require.Nil(t, tx.Commit())
+	return <-done
+}
+
+// holdDeviceRowThenReplaceTopics plays a registration of the device that runs at the same time as f: it locks
+// the device row, waits until f is blocked on it, and then replaces the device's topics
+func holdDeviceRowThenReplaceTopics(t *testing.T, d *db.DB, id string, f func() error) {
+	t.Helper()
+	tx, err := d.Primary().Begin()
+	require.Nil(t, err)
+	defer tx.Rollback()
+	_, err = tx.Exec(`UPDATE device SET updated_at = updated_at + 1 WHERE id = $1`, id)
+	require.Nil(t, err)
+	done := make(chan error, 1)
+	go func() {
+		done <- f()
+	}()
+	time.Sleep(300 * time.Millisecond) // Until f waits for the device row
+	_, err = tx.Exec(`DELETE FROM device_topic WHERE device_id = $1`, id)
+	require.Nil(t, err)
+	require.Nil(t, tx.Commit())
+	require.Nil(t, <-done)
 }
 
 func TestStoreCreate(t *testing.T) {
@@ -104,8 +145,9 @@ func TestStoreCreate(t *testing.T) {
 		require.Equal(t, device.DeliveryDevice, requestedDelivery)
 		require.True(t, strings.HasPrefix(id, "d_"))
 		require.Len(t, id, 26)
+		require.Regexp(t, "^"+device.IDPattern+"$", id)
 
-		targets, err := store.TargetsForTopic("news")
+		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, id, targets[0].DeviceID)
@@ -142,7 +184,7 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 		}
 		require.Nil(t, manager.MarkUserRemoved(ben))
 
-		targets, err := store.TargetsForTopic("news")
+		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 4)
 		byFID := make(map[string]*device.Target)
@@ -403,46 +445,6 @@ func TestStoreUpdateFIDSwapConflicts(t *testing.T) {
 	})
 }
 
-// whileHoldingTx plays a registration running at the same time as f: it runs before in a transaction,
-// runs f in the background, and once f waits for the transaction's locks, runs after and commits
-func whileHoldingTx(t *testing.T, d *db.DB, before func(tx *sql.Tx), f func() error, after func(tx *sql.Tx)) error {
-	t.Helper()
-	tx, err := d.Primary().Begin()
-	require.Nil(t, err)
-	defer tx.Rollback()
-	before(tx)
-	done := make(chan error, 1)
-	go func() {
-		done <- f()
-	}()
-	time.Sleep(300 * time.Millisecond) // Until f waits for the transaction's locks
-	if after != nil {
-		after(tx)
-	}
-	require.Nil(t, tx.Commit())
-	return <-done
-}
-
-// holdDeviceRowThenReplaceTopics plays a registration of the device that runs at the same time as f: it locks
-// the device row, waits until f is blocked on it, and then replaces the device's topics
-func holdDeviceRowThenReplaceTopics(t *testing.T, d *db.DB, id string, f func() error) {
-	t.Helper()
-	tx, err := d.Primary().Begin()
-	require.Nil(t, err)
-	defer tx.Rollback()
-	_, err = tx.Exec(`UPDATE device SET updated_at = updated_at + 1 WHERE id = $1`, id)
-	require.Nil(t, err)
-	done := make(chan error, 1)
-	go func() {
-		done <- f()
-	}()
-	time.Sleep(300 * time.Millisecond) // Until f waits for the device row
-	_, err = tx.Exec(`DELETE FROM device_topic WHERE device_id = $1`, id)
-	require.Nil(t, err)
-	require.Nil(t, tx.Commit())
-	require.Nil(t, <-done)
-}
-
 func TestStoreRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))
@@ -485,4 +487,95 @@ func TestStoreCountEmpty(t *testing.T) {
 		require.Nil(t, err)
 		require.Equal(t, 0, count)
 	})
+}
+
+func TestStoreTargetsForTopicContext(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, store *device.Store) {
+		// The lookup gives up with its context, so a stalled database doesn't pile up publish goroutines
+		register(t, store, newTestDevice("fid1", "alerts"))
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := store.TargetsForTopic(ctx, "alerts")
+		require.ErrorIs(t, err, context.Canceled)
+	})
+}
+
+func TestStoreTargetsForTopicNoDeviceTableScan(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		// Many devices on one topic, none of them on device delivery yet (as at launch)
+		_, err := d.Exec(`
+			INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
+			SELECT 'd_' || i, 'fid' || i, 'android', '1.24.0', '', '1.2.3.0', 'topic', 'topic', 0, 0
+			FROM generate_series(1, 20000) i
+		`)
+		require.Nil(t, err)
+		_, err = d.Exec(`INSERT INTO device_topic (device_id, topic) SELECT 'd_' || i, 'hot' FROM generate_series(1, 20000) i`)
+		require.Nil(t, err)
+		_, err = d.Exec(`ANALYZE device; ANALYZE device_topic`)
+		require.Nil(t, err)
+		require.Empty(t, targetFIDs(t, store, "hot"))
+
+		// The generic plan must not scan the whole device table, for any topic
+		tx, err := d.Begin()
+		require.Nil(t, err)
+		defer tx.Rollback()
+		_, err = tx.Exec(`SET LOCAL plan_cache_mode = force_generic_plan`)
+		require.Nil(t, err)
+		_, err = tx.Exec(`PREPARE targets AS ` + device.PostgresSelectTargetsForTopicQuery)
+		require.Nil(t, err)
+		rows, err := tx.Query(`EXPLAIN EXECUTE targets('hot')`)
+		require.Nil(t, err)
+		defer rows.Close()
+		plan := make([]string, 0)
+		for rows.Next() {
+			var line string
+			require.Nil(t, rows.Scan(&line))
+			plan = append(plan, line)
+		}
+		require.Nil(t, rows.Err())
+		require.NotContains(t, strings.Join(plan, "\n"), "Seq Scan on device d", strings.Join(plan, "\n"))
+	})
+}
+
+func TestStoreRemoveExpiredTopicDelivery(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		now := time.Now()
+		oldTopic := createWithAge(t, store, d, "fid1", device.DeliveryTopic, 40*24*time.Hour, "alerts")
+		createWithAge(t, store, d, "fid2", device.DeliveryTopic, time.Hour, "alerts")
+		createWithAge(t, store, d, "fid3", device.DeliveryDevice, 40*24*time.Hour, "alerts") // Never expires: the app left its FCM topics
+		createWithAge(t, store, d, "fid4", device.DeliveryTopic, 35*24*time.Hour)
+
+		// Only one per call with a limit of 1, the oldest first
+		removed, err := store.RemoveExpiredTopicDelivery(now.Add(-30*24*time.Hour), 1)
+		require.Nil(t, err)
+		require.Equal(t, 1, removed)
+		var gone int
+		require.Nil(t, d.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM device WHERE id = '%s'", oldTopic)).Scan(&gone))
+		require.Equal(t, 0, gone)
+		removed, err = store.RemoveExpiredTopicDelivery(now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Equal(t, 1, removed)
+		removed, err = store.RemoveExpiredTopicDelivery(now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Equal(t, 0, removed)
+
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 2, count)
+		var topics int
+		require.Nil(t, d.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM device_topic WHERE device_id = '%s'", oldTopic)).Scan(&topics))
+		require.Equal(t, 0, topics)
+	})
+}
+
+// createWithAge creates a device and sets its last registration to age ago
+func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery string, age time.Duration, topics ...string) string {
+	t.Helper()
+	dev := newTestDevice(fid, topics...)
+	dev.Delivery = delivery
+	id, _, err := store.Create(dev)
+	require.Nil(t, err)
+	_, err = d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d WHERE id = '%s'", time.Now().Add(-age).Unix(), id))
+	require.Nil(t, err)
+	return id
 }

@@ -4,6 +4,8 @@ package server
 
 import (
 	"errors"
+	"fmt"
+	"net/netip"
 	"sort"
 	"sync"
 	"testing"
@@ -19,8 +21,9 @@ import (
 
 // testFirebaseDeviceSender records the device sends; the firebase package tests the results
 type testFirebaseDeviceSender struct {
-	messages []*messaging.Message
+	results  map[string]string // Result by FID, ResultOK if not set
 	probes   map[string]string // Results of Validate by FID (ResultOK by default)
+	messages []*messaging.Message
 	mu       sync.Mutex
 }
 
@@ -46,7 +49,19 @@ func (s *testFirebaseDeviceSender) Send(m *messaging.Message) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, m)
+	if result, ok := s.results[m.Fid]; ok {
+		return result, errors.New(result)
+	}
 	return firebase.ResultOK, nil
+}
+
+func (s *testFirebaseDeviceSender) SetResult(fid, result string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.results == nil {
+		s.results = make(map[string]string)
+	}
+	s.results[fid] = result
 }
 
 func (s *testFirebaseDeviceSender) FIDs() []string {
@@ -183,6 +198,72 @@ func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
 }
 
 // newTestServerWithFirebaseService returns a server with a device registry and device delivery, sending to a fake
+func TestFirebaseService_PausedPublisherNoDeviceSends(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, sender := newTestServerWithFirebaseService(t, newTestConfigWithAuthFile(t, databaseURL))
+		registerTestDevice(t, s, "ios1", "", device.DeliveryDevice, "mytopic")
+
+		// FCM reported the quota exceeded for this publisher's sends: device sends pause too, like topic sends
+		s.visitor(netip.MustParseAddr("9.9.9.9"), nil).FirebaseTemporarilyDeny()
+		rr := request(t, s, "PUT", "/mytopic", "paused", nil)
+		require.Equal(t, 200, rr.Code)
+		time.Sleep(200 * time.Millisecond)
+		require.Empty(t, sender.FIDs())
+	})
+}
+
+func TestFirebaseService_QuotaExceededPausesPublisher(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, sender := newTestServerWithFirebaseService(t, newTestConfigWithAuthFile(t, databaseURL))
+		registerTestDevice(t, s, "ios1", "", device.DeliveryDevice, "mytopic")
+		sender.SetResult("ios1", firebase.ResultQuotaExceeded)
+
+		// A device send that FCM answers with quota exceeded pauses the publisher's Firebase sends
+		rr := request(t, s, "PUT", "/mytopic", "too much", nil)
+		require.Equal(t, 200, rr.Code)
+		v := s.visitor(netip.MustParseAddr("9.9.9.9"), nil)
+		waitFor(t, func() bool {
+			return !v.FirebaseAllowed()
+		})
+	})
+}
+
+func TestFirebaseService_SendBudgetFollowsTier(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.VisitorMessageDailyLimit = 1
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		require.Nil(t, s.userManager.AddTier(&user.Tier{
+			ID:                    "ti_123",
+			Code:                  "pro",
+			MessageLimit:          2,
+			MessageExpiryDuration: time.Hour,
+		}))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "mytopic", user.PermissionReadWrite))
+		devices := deviceSendLimitFactor + 1
+		for i := 0; i < devices; i++ {
+			registerTestDevice(t, s, fmt.Sprintf("ios%d", i), "", device.DeliveryDevice, "mytopic")
+		}
+
+		// One message a day is a budget of deviceSendLimitFactor sends: too few for the topic's devices
+		rr := request(t, s, "PUT", "/mytopic", "anonymous", nil)
+		require.Equal(t, 200, rr.Code)
+		time.Sleep(200 * time.Millisecond)
+		require.Empty(t, sender.FIDs())
+
+		// The tier's two messages a day are enough
+		rr = request(t, s, "PUT", "/mytopic", "pro", map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) == devices
+		})
+	})
+}
+
 func newTestServerWithFirebaseService(t *testing.T, conf *Config) (*Server, *testFirebaseDeviceSender) {
 	s := newTestServerWithDevices(t, conf)
 	sender := &testFirebaseDeviceSender{}

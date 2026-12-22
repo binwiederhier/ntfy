@@ -279,6 +279,10 @@ it as registered now (`Store.Touch`), and anything else leaves it for the next r
 Real FIDs can be minted with the app's public Firebase config, which is what the creation limits and the alert on
 `ntfy_devices_total` are for.
 
+**Creation limits.** New devices: 6 per hour per visitor key (`deviceCreationRule`), and for IPv6 also 60 at once, then
+one per minute, per /48 (`deviceCreationNetworkIPv6Rule`), since a /48 holds 256 visitor keys at /56 (65k at /64) and is
+cheap to get. Both answer 42912. Changes of an existing device: 10 per minute per device.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -290,17 +294,16 @@ sequenceDiagram
     participant W as Worker (1 of 64)
     participant G as FCM
     P->>S: publish
-    S-)F: go Send(m)
+    S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
     D-->>F: targets: id, fid, platform, user name, role, sync topic
     loop each target
         F->>U: Authorize(read), ACL cache
-        alt can read, and the platform gets this event
-            F->>F: toDeviceMessage once per platform, copy with the FID
-            F->>W: enqueue, non-blocking
-        else
-            F->>F: skip
-        end
+    end
+    F->>S: publisher.AllowDeviceSends(eligible), all or nothing
+    loop each eligible target
+        F->>F: toDeviceMessage once per platform, copy with the FID
+        F->>W: enqueue, non-blocking
     end
     W->>G: Send(Message.Fid), 10s deadline
     G-->>W: ok or error
@@ -327,12 +330,18 @@ sequenceDiagram
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
   (`RemoveWithFID`), so a device that refreshed its FID stays. `INVALID_ARGUMENT` can be the FID's fault or our
   payload's, so it first probes the FID with a minimal message built like a real one (`probeFID`), and deletes the
-  row only if that fails too.
+  row only if that fails too. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
+  (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
+  either.
+- **Budget:** a publisher's messages may fan out to its daily message limit x `deviceSendLimitFactor` (10) device
+  sends, a bucket refilling over a day (`visitor.deviceSendRule`, kind `device_sends`), so the budget follows
+  the tier. A message is charged for all its eligible devices at once (`Publisher.AllowDeviceSends`); if fewer sends
+  are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,
   `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the
-  unsent `dropped` and `expired`.
+  unsent `dropped`, `expired` and `limited`.
 
 Known limits: the target query runs on every publish and is not cached; a topic with more devices than fit in the
 queues loses the overflow; an update can overtake its original, since each publish looks up its targets in its own

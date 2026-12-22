@@ -2481,6 +2481,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * If `terms-url` is set and payments are enabled, Stripe Checkout also requires accepting the terms of service. The terms URL must be set in the Stripe dashboard, too ([#2339](https://github.com/binwiederhier/ntfy/pull/2339), thanks to [@costowell](https://github.com/costowell) for the contribution)
 * Add `privacy-url` and `legal-notice-url` options, and show links to the terms of service, privacy policy and legal notice in the web app ([#1606](https://github.com/binwiederhier/ntfy/issues/1606), [#1735](https://github.com/binwiederhier/ntfy/issues/1735), [#2069](https://github.com/binwiederhier/ntfy/pull/2069), thanks to [@michaelschefczyk](https://github.com/michaelschefczyk) and [@reapply4648](https://github.com/reapply4648) for reporting, and [@Deathspeaks](https://github.com/Deathspeaks) for the first implementation)
 * Per-device Firebase delivery: apps can register their device (`POST /v1/devices`), and the server can then send messages to the device's Firebase installation ID instead of an FCM topic, including the full content of protected topics. The new `experimental-firebase-default-delivery` option (`topic` or `device`) decides which one newly registered apps are asked to use. It defaults to `topic`, so nothing changes by default. Only relevant if `firebase-key-file` is set. See [Firebase (FCM)](config.md#firebase-fcm) ([#2251](https://github.com/binwiederhier/ntfy/issues/2251), [#2297](https://github.com/binwiederhier/ntfy/pull/2297), [#2322](https://github.com/binwiederhier/ntfy/pull/2322), [#2325](https://github.com/binwiederhier/ntfy/pull/2325), [#2315](https://github.com/binwiederhier/ntfy/pull/2315))
+* Add admin API endpoint `POST /v1/users/email/primary` to set a user's primary email address ([#2364](https://github.com/binwiederhier/ntfy/pull/2364))
 
 **Bug fixes + maintenance:**
 
@@ -2493,6 +2494,10 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
 * Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
 * Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
+
+**Security:**
+
+* Build with Go 1.27.5, which includes security fixes
 
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 

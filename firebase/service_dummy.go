@@ -14,7 +14,7 @@ type Service struct {
 }
 
 // Send does nothing, see Service
-func (s *Service) Send(m *model.Message) {
+func (s *Service) Send(m *model.Message, publisher Publisher) {
 	// Never created, see Service
 }
 

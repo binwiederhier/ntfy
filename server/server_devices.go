@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -30,6 +31,19 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
+	// Device send limit = daily message limit x this, so a topic with many devices can't turn each publish into
+	// thousands of FCM sends (see visitor.deviceSendRule). A message to more devices than the publisher has left
+	// goes to none of them.
+	deviceSendLimitFactor = 10
+
+	// New devices per IPv6 /48, on top of the per-visitor limit: a /48 holds 256 visitor keys at /56 (ntfy.sh)
+	// and 65k at the default /64, and is cheap to get (e.g. from a tunnel broker). People rarely add devices, so
+	// many users can share one bucket, unlike the visitor key's other limits.
+	deviceCreationNetworkIPv6PrefixBits  = 48
+	deviceCreationNetworkIPv6LimitBurst  = 60
+	deviceCreationNetworkIPv6LimitRefill = time.Minute
+	deviceCreationNetworkIPv6KeyPrefix   = "device-net:"
+
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run
 	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
@@ -54,6 +68,11 @@ var (
 		Kind:   limit.KindDeviceChanges,
 		Burst:  deviceChangeLimitBurst,
 		Refill: deviceChangeLimitRefill,
+	}
+	deviceCreationNetworkIPv6Rule = limit.Rule{
+		Kind:   limit.KindDevices,
+		Burst:  deviceCreationNetworkIPv6LimitBurst,
+		Refill: deviceCreationNetworkIPv6LimitRefill,
 	}
 )
 
@@ -157,6 +176,13 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	if existingID == "" {
 		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
+		} else if !v.ip.Is6() {
+			return nil
+		}
+		bits := min(deviceCreationNetworkIPv6PrefixBits, s.config.VisitorPrefixBitsIPv6)
+		key := deviceCreationNetworkIPv6KeyPrefix + netip.PrefixFrom(v.ip, bits).Masked().String()
+		if d := s.limiter.Allow(key, deviceCreationNetworkIPv6Rule, 1); !d.OK {
+			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
 		}
 		return nil
 	}
@@ -246,4 +272,25 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 		}
 	}
 	return nil
+}
+
+// devicePublisher is the visitor that published a message, as the firebase.Publisher of its device sends
+type devicePublisher struct {
+	v *visitor
+}
+
+func newDevicePublisher(v *visitor) *devicePublisher {
+	return &devicePublisher{
+		v: v,
+	}
+}
+
+// AllowDeviceSends takes n sends from the visitor's device send budget, see visitor.DeviceSendsAllowed
+func (p *devicePublisher) AllowDeviceSends(n int) bool {
+	return p.v.DeviceSendsAllowed(n)
+}
+
+// QuotaExceeded pauses the visitor's Firebase sends, see visitor.FirebaseTemporarilyDeny
+func (p *devicePublisher) QuotaExceeded() {
+	p.v.FirebaseTemporarilyDeny()
 }

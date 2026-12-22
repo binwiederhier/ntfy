@@ -6,11 +6,47 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 | Component        | Version | Release date  |
 |------------------|---------|---------------|
-| ntfy server      | v2.38.4 | Dec 8, 2026   |
+| ntfy server      | v2.39.0 | Dec 20, 2026  |
 | ntfy Android app | v1.25.2 | July 23, 2026 |
 | ntfy iOS app     | v1.7.0  | May 30, 2026  |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
+
+## ntfy server v2.39.0
+Released December 20, 2026
+
+This release makes clustering generally available and adds options for terms of service, privacy policy and legal
+notice links. It is also a security release: it fixes a template that could crash the server and requires the
+current password to change the account e-mail address. Upgrading is recommended.
+
+**Security:**
+
+* Require the current password to add, remove, or set the primary account e-mail address, so an access token alone can no longer swap the recovery address and take over an account via password reset ([GHSA-p5hf-29w6-882v](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-p5hf-29w6-882v), thanks to [@Yanchon918s](https://github.com/Yanchon918s) for reporting)
+* Fix a server crash caused by comparing a self-referencing value with `eq` or `ne` in a message template ([GHSA-c2h8-3v6x-r22r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c2h8-3v6x-r22r), thanks to Dickson Wu of SEAL & CertiK for reporting)
+* Build with Go 1.27.5, which fixes several vulnerabilities in `net/http`, `encoding/json` and `mime/multipart`
+
+**Features:**
+
+* [Clustering](config.md#clustering) is no longer experimental: the cluster options lost their `experimental-` prefix, e.g. `cluster-listen` instead of `experimental-cluster-listen` (and `NTFY_CLUSTER_LISTEN`); the old names are [deprecated](deprecations.md) but still work ([#2170](https://github.com/binwiederhier/ntfy/pull/2170))
+* Web app: show the message's icon (`X-Icon`) in browser notifications instead of the ntfy logo ([#1436](https://github.com/binwiederhier/ntfy/issues/1436), [#2311](https://github.com/binwiederhier/ntfy/pull/2311), thanks to [@lingo](https://github.com/lingo) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
+* Add `terms-url` option: when set, signing up requires accepting the terms of service at that URL, and the time of acceptance is stored with the new account. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2338](https://github.com/binwiederhier/ntfy/pull/2338), thanks to [@costowell](https://github.com/costowell) for the contribution)
+* If `terms-url` is set and payments are enabled, Stripe Checkout also requires accepting the terms of service. The terms URL must be set in the Stripe dashboard, too ([#2339](https://github.com/binwiederhier/ntfy/pull/2339), thanks to [@costowell](https://github.com/costowell) for the contribution)
+* Add `privacy-url` and `legal-notice-url` options, and show links to the terms of service, privacy policy and legal notice in the web app ([#1606](https://github.com/binwiederhier/ntfy/issues/1606), [#1735](https://github.com/binwiederhier/ntfy/issues/1735), [#2069](https://github.com/binwiederhier/ntfy/pull/2069), thanks to [@michaelschefczyk](https://github.com/michaelschefczyk) and [@reapply4648](https://github.com/reapply4648) for reporting, and [@Deathspeaks](https://github.com/Deathspeaks) for the first implementation)
+* Per-device Firebase delivery: apps can register their device (`POST /v1/devices`), and the server can then send messages to the device's Firebase installation ID instead of an FCM topic, including the full content of protected topics. The new `experimental-firebase-default-delivery` option (`topic` or `device`) decides which one newly registered apps are asked to use. It defaults to `topic`, so nothing changes by default. Only relevant if `firebase-key-file` is set. See [Firebase (FCM)](config.md#firebase-fcm) ([#2251](https://github.com/binwiederhier/ntfy/issues/2251), [#2297](https://github.com/binwiederhier/ntfy/pull/2297), [#2322](https://github.com/binwiederhier/ntfy/pull/2322), [#2325](https://github.com/binwiederhier/ntfy/pull/2325), [#2315](https://github.com/binwiederhier/ntfy/pull/2315))
+* Add admin API endpoint `POST /v1/users/email/primary` to set a user's primary email address ([#2364](https://github.com/binwiederhier/ntfy/pull/2364))
+
+**Bug fixes + maintenance:**
+
+* Web app: fix topics not loading and new messages not showing up in Firefox 163 and newer, by ignoring the `Priority: i` HTTP header (RFC 9218) it now sends ([#2282](https://github.com/binwiederhier/ntfy/issues/2282), [#2287](https://github.com/binwiederhier/ntfy/pull/2287), thanks to [@fooness](https://github.com/fooness) for reporting, and [@B14CK313](https://github.com/B14CK313) for the contribution)
+* Accept `Yes`, `TRUE` and other spellings with capital letters in the `X-Email` and `X-Call` headers, like all other boolean parameters ([#2293](https://github.com/binwiederhier/ntfy/pull/2293), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Web app: strip the trailing slash from the service URL when adding a user in the settings, so the user's credentials are actually used for subscriptions on that server ([#2301](https://github.com/binwiederhier/ntfy/pull/2301), thanks to [@Dominion5254](https://github.com/Dominion5254) for the contribution)
+* Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
+* Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
+* Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
+* Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
+* Update web app dependencies
 
 ## ntfy server v2.38.4
 Released December 8, 2026
@@ -2470,39 +2506,6 @@ For older releases, check out the GitHub releases pages for the [ntfy server](ht
 and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/releases).
 
 ## Not released yet
-
-### ntfy server v2.39.0 (UNRELEASED)
-
-**Security:**
-
-* Require the current password to add, remove, or set the primary account e-mail address, so an access token alone can no longer swap the recovery address and take over an account via password reset ([GHSA-p5hf-29w6-882v](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-p5hf-29w6-882v), thanks to [@Yanchon918s](https://github.com/Yanchon918s) for reporting)
-* Fix a server crash caused by comparing a self-referencing value with `eq` or `ne` in a message template ([GHSA-c2h8-3v6x-r22r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-c2h8-3v6x-r22r), thanks to Dickson Wu of SEAL & CertiK for reporting)
-
-**Features:**
-
-* [Clustering](config.md#clustering) is no longer experimental: the cluster options lost their `experimental-` prefix, e.g. `cluster-listen` instead of `experimental-cluster-listen` (and `NTFY_CLUSTER_LISTEN`); the old names are [deprecated](deprecations.md) but still work ([#2170](https://github.com/binwiederhier/ntfy/pull/2170))
-* Web app: show the message's icon (`X-Icon`) in browser notifications instead of the ntfy logo ([#1436](https://github.com/binwiederhier/ntfy/issues/1436), [#2311](https://github.com/binwiederhier/ntfy/pull/2311), thanks to [@lingo](https://github.com/lingo) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
-* Add `terms-url` option: when set, signing up requires accepting the terms of service at that URL, and the time of acceptance is stored with the new account. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2338](https://github.com/binwiederhier/ntfy/pull/2338), thanks to [@costowell](https://github.com/costowell) for the contribution)
-* If `terms-url` is set and payments are enabled, Stripe Checkout also requires accepting the terms of service. The terms URL must be set in the Stripe dashboard, too ([#2339](https://github.com/binwiederhier/ntfy/pull/2339), thanks to [@costowell](https://github.com/costowell) for the contribution)
-* Add `privacy-url` and `legal-notice-url` options, and show links to the terms of service, privacy policy and legal notice in the web app ([#1606](https://github.com/binwiederhier/ntfy/issues/1606), [#1735](https://github.com/binwiederhier/ntfy/issues/1735), [#2069](https://github.com/binwiederhier/ntfy/pull/2069), thanks to [@michaelschefczyk](https://github.com/michaelschefczyk) and [@reapply4648](https://github.com/reapply4648) for reporting, and [@Deathspeaks](https://github.com/Deathspeaks) for the first implementation)
-* Per-device Firebase delivery: apps can register their device (`POST /v1/devices`), and the server can then send messages to the device's Firebase installation ID instead of an FCM topic, including the full content of protected topics. The new `experimental-firebase-default-delivery` option (`topic` or `device`) decides which one newly registered apps are asked to use. It defaults to `topic`, so nothing changes by default. Only relevant if `firebase-key-file` is set. See [Firebase (FCM)](config.md#firebase-fcm) ([#2251](https://github.com/binwiederhier/ntfy/issues/2251), [#2297](https://github.com/binwiederhier/ntfy/pull/2297), [#2322](https://github.com/binwiederhier/ntfy/pull/2322), [#2325](https://github.com/binwiederhier/ntfy/pull/2325), [#2315](https://github.com/binwiederhier/ntfy/pull/2315))
-* Add admin API endpoint `POST /v1/users/email/primary` to set a user's primary email address ([#2364](https://github.com/binwiederhier/ntfy/pull/2364))
-
-**Bug fixes + maintenance:**
-
-* Web app: fix topics not loading and new messages not showing up in Firefox 163 and newer, by ignoring the `Priority: i` HTTP header (RFC 9218) it now sends ([#2282](https://github.com/binwiederhier/ntfy/issues/2282), [#2287](https://github.com/binwiederhier/ntfy/pull/2287), thanks to [@fooness](https://github.com/fooness) for reporting, and [@B14CK313](https://github.com/B14CK313) for the contribution)
-* Accept `Yes`, `TRUE` and other spellings with capital letters in the `X-Email` and `X-Call` headers, like all other boolean parameters ([#2293](https://github.com/binwiederhier/ntfy/pull/2293), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
-* Web app: strip the trailing slash from the service URL when adding a user in the settings, so the user's credentials are actually used for subscriptions on that server ([#2301](https://github.com/binwiederhier/ntfy/pull/2301), thanks to [@Dominion5254](https://github.com/Dominion5254) for the contribution)
-* Accept action names with capital letters (e.g. `View` or `HTTP`) in the short `X-Actions` format when the URL or value is passed without a key ([#2292](https://github.com/binwiederhier/ntfy/pull/2292), thanks to [@joshazmy](https://github.com/joshazmy) for the contribution)
-* Reject size limits in `G`, `M` and `K` that are too large, instead of turning them into a negative limit ([#2284](https://github.com/binwiederhier/ntfy/pull/2284), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
-* Read the `cache-batch-size` option from `NTFY_CACHE_BATCH_SIZE`, as documented; the old `NTFY_BATCH_SIZE` still works ([#2194](https://github.com/binwiederhier/ntfy/pull/2194), thanks to [@reynoldsalec](https://github.com/reynoldsalec) for reporting)
-* Accept `P` and `E` size units, and no longer crash `ntfy tier list` and friends on size limits of a petabyte or more ([#2328](https://github.com/binwiederhier/ntfy/pull/2328), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
-* Treat a published body of exactly the message size limit (4,096 bytes) as a message instead of an attachment; long emails that are cut to the limit now arrive as text, too ([#2281](https://github.com/binwiederhier/ntfy/pull/2281), thanks to [@Juupeee](https://github.com/Juupeee) for the contribution)
-* Allow spaces in `log-level-overrides` values, e.g. `user_agent=Mozilla/5.0 (X11; Linux x86_64) -> debug` ([#1063](https://github.com/binwiederhier/ntfy/issues/1063), [#2255](https://github.com/binwiederhier/ntfy/pull/2255), thanks to [@patanne](https://github.com/patanne) for reporting, and [@zrajesh](https://github.com/zrajesh) for the contribution)
-
-**Security:**
-
-* Build with Go 1.27.5, which includes security fixes
 
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 

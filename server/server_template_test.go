@@ -292,7 +292,7 @@ func TestServer_MessageTemplate_ExecuteErrorNamesParameter(t *testing.T) {
 func TestServer_MessageTemplate_EqCyclicValueDoesNotCrashServer(t *testing.T) {
 	// Comparing a self-referential value with eq/ne formats the operand into the "non-comparable"
 	// error with %v (template/gotext/funcs.go). fmt has no cycle detection, so formatting recurses
-	// until the Go runtime aborts the whole process with "fatal error: stack overflow" -- an exit,
+	// until the Go runtime aborts the whole process with "fatal error: stack overflow": an exit,
 	// not a recoverable panic, so one anonymous publish takes the server down
 	// (GHSA-c2h8-3v6x-r22r). The crash cannot be observed in-process, so the publishes run in a
 	// child process and the parent asserts the child did not die and the server stayed up.
@@ -359,12 +359,12 @@ func TestServer_MessageTemplate_EqCyclicValue_CleanError(t *testing.T) {
 	// The fix makes eq/ne on a non-comparable operand return an error naming only the operand TYPE,
 	// never its value. This runs in-process with NON-cyclic operands on purpose: it can never
 	// recurse, so it pins the error shape and the no-leak property directly and fails on a clean
-	// assertion (not a process crash) if the fix regresses -- the "sentinelkey" operand value
+	// assertion (not a process crash) if the fix regresses; the "sentinelkey" operand value
 	// appears in the pre-fix %v error but must be absent once only the type is printed. The cyclic
 	// crash itself is pinned by the subprocess test above.
 	s := newTestServer(t, newTestConfig(t, ""))
 	// The operand is built in a separate action ($a := ...), so "sentinelkey" reaches the error
-	// only if eq formats the operand VALUE -- not via the erroring action's source text, which Go
+	// only if eq formats the operand VALUE, not via the erroring action's source text, which Go
 	// templates echo as the error location (that text is bounded and is not the vulnerability).
 	for _, tpl := range []string{
 		`{{$a := dict "sentinelkey" 1}}{{eq $a $a}}`,                 // map vs map: canCompare true, not Comparable

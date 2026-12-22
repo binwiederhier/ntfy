@@ -473,7 +473,7 @@ func TestAccount_EmailHandlers_RequireCurrentPassword(t *testing.T) {
 		s.mailer = &testMailer{}
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 
@@ -500,7 +500,7 @@ func TestAccount_EmailHandlers_RequireCurrentPassword(t *testing.T) {
 		rr = request(t, s, "DELETE", "/v1/account/email", `{"email": "owner@example.com"}`, bearer)
 		require.Equal(t, 400, rr.Code)
 
-		// A wrong (non-empty) password gets 40026 -- the branch that actually gates Authenticate
+		// A wrong (non-empty) password gets 40026: the branch that actually gates Authenticate
 		rr = request(t, s, "PUT", "/v1/account/email", `{"email": "attacker@evil.example", "password": "WRONG"}`, bearer)
 		require.Equal(t, 400, rr.Code)
 		require.Equal(t, 40026, toHTTPError(t, rr.Body.String()).Code)
@@ -535,7 +535,7 @@ func TestAccount_EmailHandlers_PasswordGuessThrottled(t *testing.T) {
 		s.mailer = &testMailer{}
 		defer s.closeDatabases()
 
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("phil")
 		require.Nil(t, err)
 		token, err := s.userManager.CreateToken(u.ID, "", time.Now().Add(time.Hour), netip.IPv4Unspecified(), false)

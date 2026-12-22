@@ -270,10 +270,20 @@ default is, and sends to every device that reports `delivery = device`.
 **Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
 and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
-days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
-expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
-someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
-catches that, until device rows get an expiry of their own (#2351).
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery can't
+simply expire: their app left its FCM topics, and only registers again when it is opened, which many people never do.
+So the leader probes the ones not refreshed for 30 days, up to 200 per manager run (`deviceDeliveryProbeAfter`,
+`deviceProbeBatchSize`, `Service.ProbeStale`), in the background, one device after another and one run at a time
+(`Close` waits for it): a dry-run send (`SendDryRun`, nothing is delivered) of a minimal message to the FID.
+`UNREGISTERED` or `INVALID_ARGUMENT` removes the row; anything else marks it as registered now (`Store.Touch`), so a
+device that keeps failing can't block the ones behind it, and is probed again in 30 days. Junk FIDs go. A dry run
+can't check an iOS device's APNs token, so for iOS, `ok` only means the FID is still known to FCM.
+Real FIDs can be minted with the app's public Firebase config, which is what the creation limits and the alert on
+`ntfy_devices_total` are for.
+
+**Creation limits.** New devices: 6 per hour per visitor key (`deviceCreationRule`), and for IPv6 also 60 at once, then
+one per minute, per /48 (`deviceCreationNetworkIPv6Rule`), since a /48 holds 256 visitor keys at /56 (65k at /64) and is
+cheap to get. Both answer 42912. Changes of an existing device: 10 per minute per device.
 
 ```mermaid
 sequenceDiagram

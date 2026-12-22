@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -35,10 +36,24 @@ const (
 	// goes to none of them.
 	deviceSendLimitFactor = 10
 
+	// New devices per IPv6 /48, on top of the per-visitor limit: a /48 holds 256 visitor keys at /56 (ntfy.sh)
+	// and 65k at the default /64, and is cheap to get (e.g. from a tunnel broker). People rarely add devices, so
+	// many users can share one bucket, unlike the visitor key's other limits.
+	deviceCreationNetworkIPv6PrefixBits  = 48
+	deviceCreationNetworkIPv6LimitBurst  = 60
+	deviceCreationNetworkIPv6LimitRefill = time.Minute
+	deviceCreationNetworkIPv6KeyPrefix   = "device-net:"
+
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run
 	deviceTopicDeliveryExpiry = 30 * 24 * time.Hour
 	devicePruneBatchSize      = 10_000
+
+	// Devices on device delivery can't simply expire: the app only registers when it is opened, and many people
+	// never open it. So the leader probes the ones that haven't registered for a while with FCM, a batch per
+	// manager run, removes the ones FCM reports gone, and marks the live ones as registered.
+	deviceDeliveryProbeAfter = 30 * 24 * time.Hour
+	deviceProbeBatchSize     = 200
 )
 
 var (
@@ -53,6 +68,11 @@ var (
 		Kind:   limit.KindDeviceChanges,
 		Burst:  deviceChangeLimitBurst,
 		Refill: deviceChangeLimitRefill,
+	}
+	deviceCreationNetworkIPv6Rule = limit.Rule{
+		Kind:   limit.KindDevices,
+		Burst:  deviceCreationNetworkIPv6LimitBurst,
+		Refill: deviceCreationNetworkIPv6LimitRefill,
 	}
 )
 
@@ -156,6 +176,13 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	if existingID == "" {
 		if d := s.limiter.Allow(v.key, deviceCreationRule, 1); !d.OK {
 			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
+		} else if !v.ip.Is6() {
+			return nil
+		}
+		bits := min(deviceCreationNetworkIPv6PrefixBits, s.config.VisitorPrefixBitsIPv6)
+		key := deviceCreationNetworkIPv6KeyPrefix + netip.PrefixFrom(v.ip, bits).Masked().String()
+		if d := s.limiter.Allow(key, deviceCreationNetworkIPv6Rule, 1); !d.OK {
+			return errHTTPTooManyRequestsLimitDeviceCreation.WithLimitDecision(d)
 		}
 		return nil
 	}
@@ -179,7 +206,8 @@ func (s *Server) countDevices() {
 	metrics.Devices.Set(float64(count))
 }
 
-// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry)
+// pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry), and
+// starts probing the devices on device delivery that did
 func (s *Server) pruneDevices() {
 	if s.devices == nil {
 		return
@@ -187,9 +215,13 @@ func (s *Server) pruneDevices() {
 	removed, err := s.devices.RemoveExpiredTopicDelivery(time.Now().Add(-deviceTopicDeliveryExpiry), devicePruneBatchSize)
 	if err != nil {
 		log.Tag(tagManager).Err(err).Warn("Error pruning devices")
-		return
+	} else {
+		log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
 	}
-	log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
+	if s.firebase != nil {
+		// Each probe can take up to the send timeout, so the manager doesn't wait for them
+		go s.firebase.ProbeStale(time.Now().Add(-deviceDeliveryProbeAfter), deviceProbeBatchSize)
+	}
 }
 
 // ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off

@@ -18,6 +18,7 @@ import (
 const (
 	tagStartup   = "startup"
 	tagHTTP      = "http"
+	tagActivity  = "activity"
 	tagPublish   = "publish"
 	tagSubscribe = "subscribe"
 	tagFirebase  = "firebase"
@@ -70,6 +71,30 @@ func logem(smtpConn *smtp.Conn) *log.Event {
 		ev.Field("smtp_remote_addr", smtpConn.Conn().RemoteAddr().String())
 	}
 	return ev
+}
+
+// Keep activity logs separate from the full request and message contexts, which can contain credentials and content.
+func logPublish(v *visitor, m *model.Message) {
+	var attachmentSize int64
+	if m.Attachment != nil {
+		attachmentSize = m.Attachment.Size
+	}
+	log.Tag(tagActivity).Fields(log.Context{
+		"topic":           m.Topic,
+		"visitor_ip":      v.IP().String(),
+		"authenticated":   v.Authenticated(),
+		"message_id":      m.ID,
+		"attachment_size": attachmentSize,
+	}).Info("Message published")
+}
+
+func logSubscribe(v *visitor, topics []*topic) {
+	for _, t := range topics {
+		log.Tag(tagActivity).Fields(log.Context{
+			"topic":      t.ID,
+			"visitor_ip": v.IP().String(),
+		}).Info("Subscription opened")
+	}
 }
 
 func httpContext(r *http.Request) log.Context {

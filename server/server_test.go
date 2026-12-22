@@ -45,6 +45,23 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestServer_LogTopicActivity(t *testing.T) {
+	s := newTestServer(t, newTestConfig(t, ""))
+	output := captureLog(t, func() {
+		r := request(t, s, "POST", "/", `{"topic":"mytopic","message":"private message"}`, nil)
+		require.Equal(t, 200, r.Code)
+		require.Equal(t, 400, request(t, s, "POST", "/", "{", nil).Code)
+		require.Equal(t, 200, request(t, s, "GET", "/mytopic/json?poll=1", "", nil).Code)
+		subscribe(t, s, "/mytopic,other/json", httptest.NewRecorder())()
+	})
+	require.Equal(t, 1, strings.Count(output, "Message published"))
+	require.Equal(t, 2, strings.Count(output, "Subscription opened"))
+	require.Equal(t, 2, strings.Count(output, "topic=mytopic"))
+	require.Contains(t, output, "topic=other")
+	require.Contains(t, output, "visitor_ip=9.9.9.9")
+	require.NotContains(t, output, "private message")
+}
+
 func TestServer_PublishAndPoll(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfig(t, databaseURL))

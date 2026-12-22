@@ -323,8 +323,8 @@ sequenceDiagram
   (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
   (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
   either.
-- **Budget:** a publisher's messages may fan out to `deviceSendsPerMessage` (10) device sends per message of its daily
-  message limit, a bucket refilling over a day (`visitor.deviceSendRule`, kind `device_sends`), so the budget follows
+- **Budget:** a publisher's messages may fan out to its daily message limit x `deviceSendLimitFactor` (10) device
+  sends, a bucket refilling over a day (`visitor.deviceSendRule`, kind `device_sends`), so the budget follows
   the tier. A message is charged for all its eligible devices at once (`Publisher.AllowDeviceSends`); if fewer sends
   are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to

@@ -405,12 +405,12 @@ func (v *visitor) authRule() limit.Rule {
 	}
 }
 
-// deviceSendRule is a bucket of deviceSendsPerMessage per daily message, refilling over a day, so the budget
-// follows the visitor's tier
+// deviceSendRule is a bucket of the daily message limit x deviceSendLimitFactor, refilling over a day, so the
+// budget follows the visitor's tier
 func (v *visitor) deviceSendRule() limit.Rule {
 	rule := limit.Rule{
 		Kind:  limit.KindDeviceSends,
-		Burst: v.limits.MessageLimit * deviceSendsPerMessage,
+		Burst: v.limits.MessageLimit * deviceSendLimitFactor,
 	}
 	if rule.Burst > 0 {
 		rule.Refill = oneDay / time.Duration(rule.Burst)

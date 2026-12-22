@@ -195,7 +195,7 @@ func TestFirebaseService_SendBudget(t *testing.T) {
 
 		// The publisher has one device send left, the message would go to two devices: it goes to none
 		v := s.visitor(netip.MustParseAddr("9.9.9.9"), nil)
-		require.True(t, s.limiter.Allow(v.key, v.deviceSendRule(), deviceSendsPerMessage-1).OK)
+		require.True(t, s.limiter.Allow(v.key, v.deviceSendRule(), deviceSendLimitFactor-1).OK)
 		rr := request(t, s, "PUT", "/mytopic", "over budget", nil)
 		require.Equal(t, 200, rr.Code)
 		time.Sleep(200 * time.Millisecond)
@@ -226,12 +226,12 @@ func TestFirebaseService_SendBudgetFollowsTier(t *testing.T) {
 		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "mytopic", user.PermissionReadWrite))
-		devices := deviceSendsPerMessage + 1
+		devices := deviceSendLimitFactor + 1
 		for i := 0; i < devices; i++ {
 			registerTestDevice(t, s, fmt.Sprintf("ios%d", i), "", device.DeliveryDevice, "mytopic")
 		}
 
-		// One message a day is a budget of deviceSendsPerMessage: too few for the topic's devices
+		// One message a day is a budget of deviceSendLimitFactor sends: too few for the topic's devices
 		rr := request(t, s, "PUT", "/mytopic", "anonymous", nil)
 		require.Equal(t, 200, rr.Code)
 		time.Sleep(200 * time.Millisecond)

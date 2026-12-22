@@ -30,10 +30,10 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
-	// Device sends a publisher's messages may fan out to, per message of its daily message limit, so a topic with
-	// many devices can't turn each publish into thousands of FCM sends (see visitor.deviceSendRule). A message to
-	// more devices than the publisher has left goes to none of them.
-	deviceSendsPerMessage = 10
+	// Device send limit = daily message limit x this, so a topic with many devices can't turn each publish into
+	// thousands of FCM sends (see visitor.deviceSendRule). A message to more devices than the publisher has left
+	// goes to none of them.
+	deviceSendLimitFactor = 10
 
 	// Devices on FCM topics lose nothing when their row goes (their app registers again when it opens), so
 	// the ones that stopped registering are deleted, a batch per manager run

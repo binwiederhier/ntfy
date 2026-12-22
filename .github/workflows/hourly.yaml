@@ -1,0 +1,30 @@
+name: hourly
+on:
+  schedule:
+    - cron: '17 * * * *' # Not on the hour, GitHub delays or drops schedules at busy times
+jobs:
+  trigger:
+    # Starts the test and build workflows for the default branch, unless they already ran for the latest commit.
+    # This is a separate workflow so that hours without new commits don't show up as passing test
+    # runs, which would turn the README badge green after a failure.
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # To start the workflows
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }} # Schedules always run on the default branch
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Start workflows if there are new commits
+        run: |
+          for workflow in test.yaml build.yaml; do
+            runs=$(gh run list --workflow "$workflow" --branch "$BRANCH" --commit "$SHA" --json databaseId --jq length)
+            if [ "$runs" -eq 0 ]; then
+              echo "$workflow: starting for $SHA"
+              gh workflow run "$workflow" --ref "$BRANCH"
+            else
+              echo "$workflow: already ran for $SHA"
+            fi
+          done

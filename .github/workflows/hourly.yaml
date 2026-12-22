@@ -7,7 +7,6 @@ jobs:
     # Starts the test and build workflows for main, unless they already ran for the latest commit.
     # This is a separate workflow so that hours without new commits don't show up as passing test
     # runs, which would turn the README badge green after a failure.
-    if: github.repository == 'binwiederhier/ntfy' # Not in forks
     runs-on: ubuntu-24.04
     permissions:
       actions: write # To start the workflows

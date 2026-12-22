@@ -19,8 +19,8 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 }
 
 // ProbeStale does nothing, see Service
-func (s *Service) ProbeStale(before time.Time, limit int) (removed, kept int) {
-	return 0, 0 // Never created, see Service
+func (s *Service) ProbeStale(before time.Time, limit int) {
+	// Never created, see Service
 }
 
 // Close does nothing, see Service

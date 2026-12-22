@@ -219,14 +219,9 @@ func (s *Server) pruneDevices() {
 		log.Tag(tagManager).Debug("Removed %d expired device(s)", removed)
 	}
 	if s.firebase != nil {
-		go s.probeDevices() // Each probe can take up to the send timeout, so the manager doesn't wait for them
+		// Each probe can take up to the send timeout, so the manager doesn't wait for them
+		go s.firebase.ProbeStale(time.Now().Add(-deviceDeliveryProbeAfter), deviceProbeBatchSize)
 	}
-}
-
-// probeDevices probes the devices on device delivery that stopped registering (see deviceDeliveryProbeAfter)
-func (s *Server) probeDevices() {
-	removed, kept := s.firebase.ProbeStale(time.Now().Add(-deviceDeliveryProbeAfter), deviceProbeBatchSize)
-	log.Tag(tagManager).Debug("Probed stale devices: removed %d, kept %d", removed, kept)
 }
 
 // ensureDevicesEnabled returns 404 for the device routes if there is no device registry, i.e. Firebase is off

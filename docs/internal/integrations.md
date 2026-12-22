@@ -273,9 +273,11 @@ and registers again (as a new row) the next time it opens. So the leader deletes
 days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery can't
 simply expire: their app left its FCM topics, and only registers again when it is opened, which many people never do.
 So the leader probes the ones not refreshed for 30 days, up to 200 per manager run (`deviceDeliveryProbeAfter`,
-`deviceProbeBatchSize`, `Service.ProbeStale`), in the background and one run at a time: a dry-run send (`SendDryRun`,
-nothing is delivered) of a minimal message to the FID. `UNREGISTERED` or `INVALID_ARGUMENT` removes the row, `ok` marks
-it as registered now (`Store.Touch`), and anything else leaves it for the next run. Live devices stay; junk FIDs go.
+`deviceProbeBatchSize`, `Service.ProbeStale`), in the background, one device after another and one run at a time
+(`Close` waits for it): a dry-run send (`SendDryRun`, nothing is delivered) of a minimal message to the FID.
+`UNREGISTERED` or `INVALID_ARGUMENT` removes the row; anything else marks it as registered now (`Store.Touch`), so a
+device that keeps failing can't block the ones behind it, and is probed again in 30 days. Junk FIDs go. A dry run
+can't check an iOS device's APNs token, so for iOS, `ok` only means the FID is still known to FCM.
 Real FIDs can be minted with the app's public Firebase config, which is what the creation limits and the alert on
 `ntfy_devices_total` are for.
 
@@ -307,7 +309,7 @@ sequenceDiagram
     end
     W->>G: Send(Message.Fid), 10s deadline
     G-->>W: ok or error
-    opt UNREGISTERED, or INVALID_ARGUMENT and the probe fails too
+    opt UNREGISTERED
         W->>D: RemoveWithFID(id, fid), primary
     end
 ```
@@ -326,11 +328,9 @@ sequenceDiagram
   always goes to the same worker (FNV of its ID), so its messages go out in the order they were queued. A full queue
   drops the send (`dropped`); a job older than `jobTTL` (10 minutes) is not sent (`expired`).
 - **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
-  503s. A failed send is not queued again; the app's next poll picks the message up. `UNREGISTERED`, told by the
+  503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
-  (`RemoveWithFID`), so a device that refreshed its FID stays. `INVALID_ARGUMENT` can be the FID's fault or our
-  payload's, so it first probes the FID with a minimal message built like a real one (`probeFID`), and deletes the
-  row only if that fails too. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
+  (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
   (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
   either.
 - **Budget:** a publisher's messages may fan out to its daily message limit x `deviceSendLimitFactor` (10) device

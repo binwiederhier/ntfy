@@ -29,6 +29,7 @@ type testSender struct {
 	results  map[string]string
 	probes   map[string]string // Results of Validate by FID (ResultOK by default)
 	probed   []string
+	validate chan struct{} // If set, every Validate waits for it to be closed
 	block    chan struct{} // If set, every send waits for it to be closed
 	messages []*messaging.Message
 	mu       sync.Mutex
@@ -57,8 +58,14 @@ func (s *testSender) Send(m *messaging.Message) (string, error) {
 
 func (s *testSender) Validate(m *messaging.Message) (string, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.probed = append(s.probed, m.Fid)
+	block := s.validate
+	s.mu.Unlock()
+	if block != nil {
+		<-block
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if result, ok := s.probes[m.Fid]; ok {
 		return result, errors.New(result)
 	}
@@ -382,35 +389,6 @@ func (p *testPublisher) QuotaExceededCount() int {
 	return p.quotaExceeded
 }
 
-func TestService_InvalidArgumentProbesFID(t *testing.T) {
-	sender := newTestSender()
-	store := newTestStore(t)
-	s := NewService(sender, store, nil, testBaseURL)
-	t.Cleanup(s.Close)
-	registerTestDevice(t, store, "bad-fid", device.PlatformAndroid, "mytopic")
-	registerTestDevice(t, store, "bad-payload", device.PlatformIOS, "mytopic")
-	registerTestDevice(t, store, "fine", device.PlatformAndroid, "mytopic")
-	sender.SetResult("bad-fid", ResultInvalidArgument)
-	sender.SetResult("bad-payload", ResultInvalidArgument)
-	sender.SetProbeResult("bad-fid", ResultInvalidArgument)
-
-	// INVALID_ARGUMENT can be our payload's fault too, so only a FID that fails a minimal probe as well is removed
-	s.Send(model.NewDefaultMessage("mytopic", "hi"), newTestPublisher())
-	waitFor(t, func() bool {
-		count, err := store.Count()
-		return err == nil && count == 2
-	})
-	require.Equal(t, []string{"bad-fid", "bad-payload"}, sender.Probed())
-	targets, err := store.TargetsForTopic(context.Background(), "mytopic")
-	require.Nil(t, err)
-	fids := make([]string, 0)
-	for _, target := range targets {
-		fids = append(fids, target.FID)
-	}
-	sort.Strings(fids)
-	require.Equal(t, []string{"bad-payload", "fine"}, fids)
-}
-
 func TestService_ProbeStale(t *testing.T) {
 	sender := newTestSender()
 	store, d := newTestStoreWithDB(t)
@@ -424,20 +402,17 @@ func TestService_ProbeStale(t *testing.T) {
 	sender.SetProbeResult("junk", ResultInvalidArgument)
 	sender.SetProbeResult("fcm-down", ResultUnavailable)
 
-	// Devices that FCM says are gone are removed; live ones are touched, so they are not probed again for a while;
-	// on any other result, nothing changes and the next run probes them again
+	// Devices that FCM says are gone are removed; all others are touched, so they are not probed again for a while,
+	// and a device that keeps failing (e.g. FCM is down for it) can't block the ones behind it
 	_, err := d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d", time.Now().Add(-40*24*time.Hour).Unix()))
 	require.Nil(t, err)
 	before := time.Now().Add(-30 * 24 * time.Hour)
-	removed, kept := s.ProbeStale(before, 100)
-	require.Equal(t, 2, removed)
-	require.Equal(t, 1, kept)
+	s.ProbeStale(before, 100)
 	require.Equal(t, []string{"alive", "fcm-down", "junk", "uninstalled"}, sender.Probed())
 	require.Empty(t, sender.FIDs()) // Probes are never sent
 	stale, err := store.StaleDeviceDelivery(before, 100)
 	require.Nil(t, err)
-	require.Len(t, stale, 1)
-	require.Equal(t, "fcm-down", stale[0].FID)
+	require.Empty(t, stale)
 	count, err := store.Count()
 	require.Nil(t, err)
 	require.Equal(t, 2, count)
@@ -454,10 +429,35 @@ func TestService_ProbeStaleOneAtATime(t *testing.T) {
 
 	// A run that is still going (e.g. FCM is slow) is not joined by another one
 	s.probing.Store(true)
-	removed, kept := s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
-	require.Equal(t, 0, removed+kept)
+	s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
 	require.Empty(t, sender.Probed())
 	s.probing.Store(false)
-	_, kept = s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
-	require.Equal(t, 1, kept)
+	s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
+	require.Equal(t, []string{"alive"}, sender.Probed())
+}
+
+func TestService_ProbeStaleNoWritesAfterClose(t *testing.T) {
+	sender := newTestSender()
+	sender.validate = make(chan struct{})
+	store, d := newTestStoreWithDB(t)
+	s := NewService(sender, store, nil, testBaseURL)
+	registerTestDevice(t, store, "uninstalled", device.PlatformIOS, "mytopic")
+	sender.SetProbeResult("uninstalled", ResultUnregistered)
+	_, err := d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d", time.Now().Add(-40*24*time.Hour).Unix()))
+	require.Nil(t, err)
+
+	// A probe that is still out when the service closes leaves the database alone (Server.Stop closes it next)
+	go s.ProbeStale(time.Now().Add(-30*24*time.Hour), 100)
+	waitFor(t, func() bool {
+		return len(sender.Probed()) == 1
+	})
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		close(sender.validate)
+	}()
+	s.Close()
+	time.Sleep(300 * time.Millisecond) // The probe is long back
+	count, err := store.Count()
+	require.Nil(t, err)
+	require.Equal(t, 1, count)
 }

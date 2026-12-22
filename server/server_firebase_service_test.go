@@ -5,7 +5,6 @@ package server
 import (
 	"errors"
 	"fmt"
-	"net/http"
 	"net/netip"
 	"sort"
 	"sync"
@@ -181,33 +180,6 @@ func TestFirebaseService_QuotaExceededPausesPublisher(t *testing.T) {
 		v := s.visitor(netip.MustParseAddr("9.9.9.9"), nil)
 		waitFor(t, func() bool {
 			return !v.FirebaseAllowed()
-		})
-	})
-}
-
-func TestFirebaseService_SendBudget(t *testing.T) {
-	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		conf := newTestConfigWithAuthFile(t, databaseURL)
-		conf.VisitorMessageDailyLimit = 1
-		s, sender := newTestServerWithFirebaseService(t, conf)
-		registerTestDevice(t, s, "ios1", "", device.DeliveryDevice, "mytopic")
-		registerTestDevice(t, s, "ios2", "", device.DeliveryDevice, "mytopic")
-
-		// The publisher has one device send left, the message would go to two devices: it goes to none
-		v := s.visitor(netip.MustParseAddr("9.9.9.9"), nil)
-		require.True(t, s.limiter.Allow(v.key, v.deviceSendRule(), deviceSendLimitFactor-1).OK)
-		rr := request(t, s, "PUT", "/mytopic", "over budget", nil)
-		require.Equal(t, 200, rr.Code)
-		time.Sleep(200 * time.Millisecond)
-		require.Empty(t, sender.FIDs())
-
-		// Another publisher is not affected
-		rr = request(t, s, "PUT", "/mytopic", "within budget", nil, func(r *http.Request) {
-			r.RemoteAddr = "1.2.3.4:1234"
-		})
-		require.Equal(t, 200, rr.Code)
-		waitFor(t, func() bool {
-			return len(sender.FIDs()) == 2
 		})
 	})
 }

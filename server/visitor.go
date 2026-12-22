@@ -188,6 +188,9 @@ func (v *visitor) FirebaseTemporarilyDeny() {
 
 // DeviceSendsAllowed takes n device sends from the visitor's budget if it has them, all or nothing
 func (v *visitor) DeviceSendsAllowed(n int) bool {
+	if v.limits.MessageLimit <= 0 {
+		return false // A budget of zero admits nothing; the limit service reads it as "no cap"
+	}
 	return v.env.limiter.Allow(v.key, v.deviceSendRule(), int64(n)).OK
 }
 

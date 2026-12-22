@@ -86,7 +86,7 @@ func TestService_DeadFIDs(t *testing.T) {
 	sender.SetResult("invalid-argument", ResultInvalidArgument) // Not proof the app is gone
 	sender.SetResult("unavailable", ResultUnavailable)
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), newTestPublisher())
 	waitFor(t, func() bool {
 		count, err := store.Count()
 		return err == nil && count == 2
@@ -111,8 +111,8 @@ func TestService_DeletesAndClearsSkipIOS(t *testing.T) {
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
 	// The iOS app ignores deletes and clears, so only Android gets them
-	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"), nil)
-	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"), nil)
+	s.Send(model.NewActionMessage(model.MessageDeleteEvent, "mytopic", "seq1"), newTestPublisher())
+	s.Send(model.NewActionMessage(model.MessageClearEvent, "mytopic", "seq1"), newTestPublisher())
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) >= 2
 	})
@@ -129,7 +129,7 @@ func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 	registerTestDevice(t, store, "ios2", device.PlatformIOS, "mytopic")
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic")
 
-	s.Send(model.NewDefaultMessage("mytopic", "hi"), nil)
+	s.Send(model.NewDefaultMessage("mytopic", "hi"), newTestPublisher())
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 3
 	})
@@ -217,6 +217,7 @@ func newTestService(t *testing.T, sender *testSender) *Service {
 
 func newTestJob(fid string, queued time.Time) *sendJob {
 	return &sendJob{
+		publisher: newTestPublisher(),
 		target: &device.Target{
 			DeviceID: "d_" + fid,
 			FID:      fid,
@@ -280,10 +281,7 @@ func TestService_PublisherBudgetLimitsSends(t *testing.T) {
 	s.Send(model.NewDefaultMessage("big", "hi"), publisher)
 	s.Send(model.NewDefaultMessage("small", "hi"), publisher)
 	s.Send(model.NewDefaultMessage("big", "hi"), publisher)
-	waitFor(t, func() bool {
-		return len(sender.FIDs()) == 3
-	})
-	time.Sleep(100 * time.Millisecond)
+	s.Close() // Drains the queues
 	require.Equal(t, []string{"b1", "b2", "b3"}, sender.FIDs())
 	require.Equal(t, 1, publisher.Left())
 	require.Equal(t, limitedBefore+5, testutil.ToFloat64(metrics.FirebaseDeviceSends.WithLabelValues(device.PlatformAndroid, ResultLimited)))
@@ -298,7 +296,7 @@ func TestService_QuotaExceededReportedToPublisher(t *testing.T) {
 	registerTestDevice(t, store, "a2", device.PlatformAndroid, "mytopic")
 	sender.SetResult("a2", ResultQuotaExceeded)
 
-	publisher := &testPublisher{left: 100}
+	publisher := newTestPublisher()
 	s.Send(model.NewDefaultMessage("mytopic", "hi"), publisher)
 	waitFor(t, func() bool {
 		return len(sender.FIDs()) == 2
@@ -313,6 +311,12 @@ type testPublisher struct {
 	left          int
 	quotaExceeded int
 	mu            sync.Mutex
+}
+
+func newTestPublisher() *testPublisher {
+	return &testPublisher{
+		left: 1000,
+	}
 }
 
 func (p *testPublisher) AllowDeviceSends(n int) bool {

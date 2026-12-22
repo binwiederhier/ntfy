@@ -231,3 +231,19 @@ func validateDeviceRequest(req *apiDeviceRequest) error {
 	}
 	return nil
 }
+
+// devicePublisher is the visitor that published a message, as the firebase.Publisher of its device sends
+type devicePublisher struct {
+	v *visitor
+}
+
+func newDevicePublisher(v *visitor) *devicePublisher {
+	return &devicePublisher{
+		v: v,
+	}
+}
+
+// QuotaExceeded pauses the visitor's Firebase sends, see visitor.FirebaseTemporarilyDeny
+func (p *devicePublisher) QuotaExceeded() {
+	p.v.FirebaseTemporarilyDeny()
+}

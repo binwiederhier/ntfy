@@ -362,7 +362,7 @@ update-template:
 	for f in $$(go list -f '{{range .GoFiles}}{{.}} {{end}}' internal/fmtsort); do cp "$$src/internal/fmtsort/$$f" template/gotext/fmtsort/; done; \
 	sed -i 's/^package template$$/package gotext/' template/gotext/*.go; \
 	sed -i 's#"internal/fmtsort"#"heckel.io/ntfy/v2/template/gotext/fmtsort"#' template/gotext/*.go; \
-	( cd template/gotext && for p in patches/*.patch; do echo "Applying $$p"; git apply "$$p" || exit 1; done )
+	for p in template/gotext/patches/*.patch; do echo "Applying $$p"; git apply --directory=template/gotext "$$p" || exit 1; done
 	go env GOVERSION > template/gotext/GENERATED_FROM
 	@echo "Regenerated template/gotext/ from $(TEMPLATE_GO_VERSION) (files enumerated via 'go list'); review with 'git diff'."
 

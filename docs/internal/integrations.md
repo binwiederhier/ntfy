@@ -275,6 +275,10 @@ expire, since their app left its FCM topics, and any app may report `delivery = 
 someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
 catches that, until device rows get an expiry of their own (#2351).
 
+**Creation limits.** New devices: 6 per hour per visitor key (`deviceCreationRule`), and for IPv6 also 60 at once, then
+one per minute, per /48 (`deviceCreationNetworkIPv6Rule`), since a /48 holds 256 visitor keys at /56 (65k at /64) and is
+cheap to get. Both answer 42912. Changes of an existing device: 10 per minute per device.
+
 ```mermaid
 sequenceDiagram
     autonumber

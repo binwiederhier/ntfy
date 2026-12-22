@@ -13,7 +13,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
 
 ## ntfy server v2.39.0
-Released December 20, 2026
+Released December 22, 2026
 
 This release makes clustering generally available and adds options for terms of service, privacy policy and legal
 notice links. It is also a security release: it fixes a template that could crash the server and requires the

@@ -410,7 +410,7 @@ func TestService_ProbeStale(t *testing.T) {
 	s.ProbeStale(before, 100)
 	require.Equal(t, []string{"alive", "fcm-down", "junk", "uninstalled"}, sender.Probed())
 	require.Empty(t, sender.FIDs()) // Probes are never sent
-	stale, err := store.StaleDeviceDelivery(before, 100)
+	stale, err := store.StaleDeviceDelivery(context.Background(), before, 100)
 	require.Nil(t, err)
 	require.Empty(t, stale)
 	count, err := store.Count()

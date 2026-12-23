@@ -89,6 +89,13 @@ const (
 	sqliteDeleteUsersMarkedQuery        = `DELETE FROM user WHERE deleted < ?`
 	sqliteDeleteUsersProvisionedQuery   = `DELETE FROM user WHERE provisioned = 1`
 
+	// Device queries; these must run before the matching user query, see deleteDevicesTx
+	sqliteDeleteDevicesByUserIDQuery    = `DELETE FROM device WHERE user_id = ? RETURNING id`
+	sqliteDeleteDevicesByUsernameQuery  = `DELETE FROM device WHERE user_id = (SELECT id FROM user WHERE user = ?) RETURNING id`
+	sqliteDeleteDevicesUsersMarkedQuery = `DELETE FROM device WHERE user_id IN (SELECT id FROM user WHERE deleted < ?) RETURNING id`
+	sqliteDeleteDevicesProvisionedQuery = `DELETE FROM device WHERE user_id IN (SELECT id FROM user WHERE provisioned = 1) RETURNING id`
+	sqliteDeleteDeviceTopicsQuery       = `DELETE FROM device_topic WHERE device_id = ?`
+
 	// Access queries
 	sqliteSelectTopicPermsQuery = `
 		SELECT read, write
@@ -281,6 +288,11 @@ var sqliteQueries = queries{
 	deleteUserTier:                 sqliteDeleteUserTierQuery,
 	deleteUsersMarked:              sqliteDeleteUsersMarkedQuery,
 	deleteUsersProvisioned:         sqliteDeleteUsersProvisionedQuery,
+	deleteDevicesByUserID:          sqliteDeleteDevicesByUserIDQuery,
+	deleteDevicesByUsername:        sqliteDeleteDevicesByUsernameQuery,
+	deleteDevicesUsersMarked:       sqliteDeleteDevicesUsersMarkedQuery,
+	deleteDevicesProvisioned:       sqliteDeleteDevicesProvisionedQuery,
+	deleteDeviceTopics:             sqliteDeleteDeviceTopicsQuery,
 	selectTopicPerms:               sqliteSelectTopicPermsQuery,
 	selectAccessCacheAll:           sqliteSelectAccessCacheAllQuery,
 	selectUserAllAccess:            sqliteSelectUserAllAccessQuery,

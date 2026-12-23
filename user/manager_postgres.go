@@ -83,6 +83,13 @@ const (
 	postgresDeleteUsersMarkedQuery        = `DELETE FROM "user" WHERE deleted < $1`
 	postgresDeleteUsersProvisionedQuery   = `DELETE FROM "user" WHERE provisioned = true`
 
+	// Device queries; these must run before the matching user query, see deleteDevicesTx
+	postgresDeleteDevicesByUserIDQuery    = `DELETE FROM device WHERE user_id = $1 RETURNING id`
+	postgresDeleteDevicesByUsernameQuery  = `DELETE FROM device WHERE user_id = (SELECT id FROM "user" WHERE user_name = $1) RETURNING id`
+	postgresDeleteDevicesUsersMarkedQuery = `DELETE FROM device WHERE user_id IN (SELECT id FROM "user" WHERE deleted < $1) RETURNING id`
+	postgresDeleteDevicesProvisionedQuery = `DELETE FROM device WHERE user_id IN (SELECT id FROM "user" WHERE provisioned = true) RETURNING id`
+	postgresDeleteDeviceTopicsQuery       = `DELETE FROM device_topic WHERE device_id = $1`
+
 	// Access queries
 	postgresSelectTopicPermsQuery = `
 		SELECT read, write
@@ -283,6 +290,11 @@ var postgresQueries = queries{
 	deleteUserTier:                 postgresDeleteUserTierQuery,
 	deleteUsersMarked:              postgresDeleteUsersMarkedQuery,
 	deleteUsersProvisioned:         postgresDeleteUsersProvisionedQuery,
+	deleteDevicesByUserID:          postgresDeleteDevicesByUserIDQuery,
+	deleteDevicesByUsername:        postgresDeleteDevicesByUsernameQuery,
+	deleteDevicesUsersMarked:       postgresDeleteDevicesUsersMarkedQuery,
+	deleteDevicesProvisioned:       postgresDeleteDevicesProvisionedQuery,
+	deleteDeviceTopics:             postgresDeleteDeviceTopicsQuery,
 	selectTopicPerms:               postgresSelectTopicPermsQuery,
 	selectAccessCacheAll:           postgresSelectAccessCacheAllQuery,
 	selectUserAllAccess:            postgresSelectUserAllAccessQuery,

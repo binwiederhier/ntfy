@@ -171,6 +171,7 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 		require.Nil(t, err)
 		ben, err := manager.User("ben")
 		require.Nil(t, err)
+		require.Nil(t, manager.MarkUserRemoved(ben)) // Before registering, since it deletes ben's devices
 		users := map[string]string{
 			"fid-phil": phil.ID,
 			"fid-ben":  ben.ID,
@@ -182,7 +183,6 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 			d.UserID = userID
 			register(t, store, d)
 		}
-		require.Nil(t, manager.MarkUserRemoved(ben))
 
 		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)

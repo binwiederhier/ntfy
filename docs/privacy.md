@@ -168,7 +168,9 @@ the EU/EEA and UK, our legal basis for this is our legitimate interest in operat
   encrypted, access to them is restricted, and they are used only to restore the service or to investigate abuse.
 - **Legal preservation**: when we receive a valid legal request (for example, a preservation request from law
   enforcement), or when needed to investigate a specific abuse case, we may preserve specific data beyond
-  these periods for as long as that request or case requires.
+  these periods for as long as that request or case requires. Law enforcement and legal requests should be
+  sent to [legal@mail.ntfy.sh](mailto:legal@mail.ntfy.sh), see the
+  [contact page](contact.md#law-enforcement-and-legal-requests).
 
 You have the right to object to this processing on grounds relating to your particular situation (see
 [Your rights](#your-rights)). Because the logs serve to protect the service and other users against abuse, we

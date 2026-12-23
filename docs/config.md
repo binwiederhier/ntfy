@@ -2574,6 +2574,11 @@ The following config options define the logging behavior:
     - `field=value -> level` to match a value exactly, e.g. `tag=manager -> trace`
     - `field -> level` to match any value, e.g. `time_taken_ms -> debug`
 
+At `info` (the default), ntfy logs the topic and visitor IP for each accepted publish and each topic in a newly
+opened subscription stream. Polls are excluded. Publish logs also include the message ID, authentication status
+and attachment size. Protect these logs, since anyone with the name of an unprotected topic can subscribe to it.
+To suppress these events, add `"tag=activity -> warn"` to `log-level-overrides`.
+
 **Logging config (good for production use):**
 ``` yaml
 log-level: info

@@ -350,7 +350,8 @@ You have to list the topics that the assistant may use with `--topic`:
     ```
 
 === "Cursor"
-    Add this to `~/.cursor/mcp.json` (all projects), or `.cursor/mcp.json` (one project):
+    Add this to `~/.cursor/mcp.json` (all projects), or `.cursor/mcp.json` (one project). If Cursor cannot find `ntfy`,
+    use the full path of the binary (see `which ntfy`):
     ``` json
     {
       "mcpServers": {

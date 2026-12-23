@@ -3077,6 +3077,124 @@ func TestStoreRemoveDeletedUsers(t *testing.T) {
 	})
 }
 
+func TestStoreRemoveUser_DeletesDevices(t *testing.T) {
+	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
+		addUserWithDevices(t, manager, "phil", "d_phil1", "d_phil2")
+		addUserWithDevices(t, manager, "ben", "d_ben")
+		insertTestDevice(t, manager, "d_anon", "")
+
+		require.Nil(t, manager.RemoveUser("phil"))
+		require.Equal(t, []string{"d_anon", "d_ben"}, testDeviceIDs(t, manager))
+	})
+}
+
+func TestStoreMarkUserRemoved_DeletesDevices(t *testing.T) {
+	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
+		phil := addUserWithDevices(t, manager, "phil", "d_phil1", "d_phil2")
+		addUserWithDevices(t, manager, "ben", "d_ben")
+		insertTestDevice(t, manager, "d_anon", "")
+
+		require.Nil(t, manager.MarkUserRemoved(phil))
+		require.Equal(t, []string{"d_anon", "d_ben"}, testDeviceIDs(t, manager))
+	})
+}
+
+func TestStoreRemoveDeletedUsers_DeletesDevices(t *testing.T) {
+	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
+		phil := addUserWithDevices(t, manager, "phil", "d_phil")
+		ben := addUserWithDevices(t, manager, "ben", "d_ben")
+		require.Nil(t, manager.MarkUserRemoved(phil))
+		require.Nil(t, manager.MarkUserRemoved(ben))
+
+		// Rows that are there after marking, e.g. from a registration that raced it
+		insertTestDevice(t, manager, "d_phil", phil.ID)
+		insertTestDevice(t, manager, "d_ben", ben.ID)
+		insertTestDevice(t, manager, "d_anon", "")
+
+		// Only phil is past the hard-delete duration
+		_, err := testDB(manager).Exec(manager.queries.updateUserDeleted, time.Now().Add(-time.Hour).Unix(), phil.ID)
+		require.Nil(t, err)
+		require.Nil(t, manager.RemoveDeletedUsers())
+		require.Equal(t, []string{"d_anon", "d_ben"}, testDeviceIDs(t, manager))
+	})
+}
+
+func TestManager_RemoveProvisionedUsers_DeletesDevices(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		hash := "$2a$10$YLiO8U21sX1uhZamTLJXHuxgVC0Z/GKISibrKCLohPgtG7yIxSk4C"
+		conf := &Config{
+			ProvisionEnabled: true,
+			Users: []*User{
+				{Name: "phil", Hash: hash, Role: RoleUser},
+				{Name: "ben", Hash: hash, Role: RoleUser},
+			},
+		}
+		a := newManager(conf)
+		for _, username := range []string{"phil", "ben"} {
+			u, err := a.User(username)
+			require.Nil(t, err)
+			insertTestDevice(t, a, "d_"+username, u.ID)
+		}
+		addUserWithDevices(t, a, "manual", "d_manual")
+		require.Nil(t, a.Close())
+
+		// Remove one user from the config
+		conf.Users = conf.Users[:1]
+		a = newManager(conf)
+		require.Equal(t, []string{"d_manual", "d_phil"}, testDeviceIDs(t, a))
+		require.Nil(t, a.Close())
+
+		// Remove all users from the config
+		conf.Users = nil
+		a = newTestManagerFromConfig(t, newManager, conf)
+		require.Equal(t, []string{"d_manual"}, testDeviceIDs(t, a))
+	})
+}
+
+func addUserWithDevices(t *testing.T, manager *Manager, username string, deviceIDs ...string) *User {
+	t.Helper()
+	require.Nil(t, manager.AddUser(username, "mypass", RoleUser, false, false))
+	u, err := manager.User(username)
+	require.Nil(t, err)
+	for _, id := range deviceIDs {
+		insertTestDevice(t, manager, id, u.ID)
+	}
+	return u
+}
+
+// insertTestDevice inserts a device with one topic; the device store can't be used here, since it differs by backend
+func insertTestDevice(t *testing.T, manager *Manager, id, userID string) {
+	t.Helper()
+	_, err := testDB(manager).Exec(fmt.Sprintf(`
+		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
+		VALUES ('%s', 'fid-%s', 'ios', '1.9.0', '%s', '1.2.3.0', 'device', 'device', 1, 1)
+	`, id, id, userID))
+	require.Nil(t, err)
+	_, err = testDB(manager).Exec(fmt.Sprintf(`INSERT INTO device_topic (device_id, topic) VALUES ('%s', 'mytopic')`, id))
+	require.Nil(t, err)
+}
+
+// testDeviceIDs returns the IDs of all devices, and checks that no topics of other devices are left
+func testDeviceIDs(t *testing.T, manager *Manager) []string {
+	t.Helper()
+	query := func(q string) []string {
+		rows, err := testDB(manager).Query(q)
+		require.Nil(t, err)
+		defer rows.Close()
+		ids := make([]string, 0)
+		for rows.Next() {
+			var id string
+			require.Nil(t, rows.Scan(&id))
+			ids = append(ids, id)
+		}
+		require.Nil(t, rows.Err())
+		return ids
+	}
+	ids := query(`SELECT id FROM device ORDER BY id`)
+	require.Equal(t, ids, query(`SELECT device_id FROM device_topic ORDER BY device_id`))
+	return ids
+}
+
 func TestStoreAllGrants(t *testing.T) {
 	forEachStoreBackend(t, func(t *testing.T, manager *Manager) {
 		require.Nil(t, manager.AddUser("phil", "mypass", RoleUser, false, false))

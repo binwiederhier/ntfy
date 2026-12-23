@@ -135,8 +135,8 @@ func TestFirebaseService_DeletedUserIsAnonymous(t *testing.T) {
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionReadWrite))
 		phil, err := s.userManager.User("phil")
 		require.Nil(t, err)
-		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "private-alerts", "public")
-		require.Nil(t, s.userManager.MarkUserRemoved(phil)) // Deleted, but the row stays for a while
+		require.Nil(t, s.userManager.MarkUserRemoved(phil))
+		registerTestDevice(t, s, "ios-phil", phil.ID, device.DeliveryDevice, "private-alerts", "public") // Registration that raced the delete
 
 		rr := request(t, s, "PUT", "/private-alerts", "door opened", nil)
 		require.Equal(t, 200, rr.Code)

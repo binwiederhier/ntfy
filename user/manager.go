@@ -239,6 +239,9 @@ func (a *Manager) removeUserTx(tx *sql.Tx, username string) error {
 	if !AllowedUsername(username) {
 		return ErrInvalidArgument
 	}
+	if err := a.deleteDevicesTx(tx, a.queries.deleteDevicesByUsername, username); err != nil {
+		return err
+	}
 	// Rows in user_access, user_token, etc. are deleted via foreign keys
 	if _, err := tx.Exec(a.queries.deleteUser, username); err != nil {
 		return err
@@ -246,7 +249,35 @@ func (a *Manager) removeUserTx(tx *sql.Tx, username string) error {
 	return nil
 }
 
-// MarkUserRemoved sets the deleted flag on the user, and deletes all access tokens. This prevents
+// deleteDevicesTx deletes the devices matched by the query and their topics. The device table has no foreign
+// key to the user table, since anonymous devices have no user. Device rows go first, and topics are deleted
+// explicitly, for the same reasons as in device.Store.Remove.
+func (a *Manager) deleteDevicesTx(tx *sql.Tx, query string, args ...any) error {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := tx.Exec(a.queries.deleteDeviceTopics, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MarkUserRemoved sets the deleted flag on the user, and deletes all access tokens and devices. This prevents
 // successful auth via Authenticate. A background process will delete the user at a later date.
 func (a *Manager) MarkUserRemoved(user *User) error {
 	if !AllowedUsername(user.Name) {
@@ -257,6 +288,9 @@ func (a *Manager) MarkUserRemoved(user *User) error {
 			return err
 		}
 		if _, err := tx.Exec(a.queries.deleteAllToken, user.ID); err != nil {
+			return err
+		}
+		if err := a.deleteDevicesTx(tx, a.queries.deleteDevicesByUserID, user.ID); err != nil {
 			return err
 		}
 		deletedTime := time.Now().Add(userHardDeleteAfterDuration).Unix()
@@ -272,13 +306,21 @@ func (a *Manager) MarkUserRemoved(user *User) error {
 	return a.accessWritten()
 }
 
-// RemoveDeletedUsers deletes all users that have been marked deleted
+// RemoveDeletedUsers deletes all users that have been marked deleted, and any devices they still have
 func (a *Manager) RemoveDeletedUsers() error {
-	res, err := a.db.Exec(a.queries.deleteUsersMarked, time.Now().Unix())
-	if err != nil {
+	var affected int64
+	err := db.ExecTx(a.db, func(tx *sql.Tx) error {
+		now := time.Now().Unix()
+		if err := a.deleteDevicesTx(tx, a.queries.deleteDevicesUsersMarked, now); err != nil {
+			return err
+		}
+		res, err := tx.Exec(a.queries.deleteUsersMarked, now)
+		if err != nil {
+			return err
+		}
+		affected, err = res.RowsAffected()
 		return err
-	}
-	affected, err := res.RowsAffected()
+	})
 	if err != nil {
 		return err
 	} else if affected == 0 {
@@ -1851,6 +1893,9 @@ func (a *Manager) removeAllProvisioned() error {
 			return err
 		}
 		if _, err := tx.Exec(a.queries.deleteAllProvisionedTokens); err != nil {
+			return err
+		}
+		if err := a.deleteDevicesTx(tx, a.queries.deleteDevicesProvisioned); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(a.queries.deleteUsersProvisioned); err != nil {

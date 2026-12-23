@@ -378,6 +378,13 @@ type queries struct {
 	deleteUsersMarked              string
 	deleteUsersProvisioned         string
 
+	// Device queries
+	deleteDevicesByUserID    string
+	deleteDevicesByUsername  string
+	deleteDevicesUsersMarked string
+	deleteDevicesProvisioned string
+	deleteDeviceTopics       string
+
 	// Access queries
 	selectTopicPerms            string // Direct-DB authorizeTopicAccess query; used when the in-memory cache is disabled
 	selectAccessCacheAll        string // Bulk load: (user_name, topic, read, write) for the in-memory ACL cache

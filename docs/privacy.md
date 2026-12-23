@@ -1,6 +1,6 @@
 # Privacy policy
 
-**Last updated:** December 21, 2026
+**Last updated:** December 23, 2026
 
 This privacy policy describes how ntfy LLC ("ntfy", "we", "us", or "our") collects, uses, and handles your information
 when you use the ntfy.sh service, web app, and mobile applications (Android and iOS).
@@ -8,7 +8,9 @@ when you use the ntfy.sh service, web app, and mobile applications (Android and 
 ## Our commitment to privacy
 
 We love free software, and we're doing this because it's fun. We have no bad intentions, and **we will
-never monetize or sell your information**. The ntfy service and software will always stay free and open source.
+never monetize or sell your information**. We share it only in the few cases described in
+[When we share your information](#when-we-share-your-information). The ntfy service and software will always
+stay free and open source.
 If you don't trust us or your messages are sensitive, you can [self-host your own ntfy server](install.md).
 
 ## Information we collect
@@ -152,6 +154,21 @@ The ntfy web app is a static website that stores all data locally in your browse
 
 No cookies are used for tracking. The web app does not have a backend beyond the ntfy API.
 
+## When we share your information
+
+We do not sell your information, and we do not share it for advertising or marketing. We share it only in
+these cases:
+
+- **Service providers**: with the [third-party services](#third-party-services) listed above, as far as needed
+  to deliver the service (for example push notifications, phone calls, emails and payments).
+- **Legal process**: with law enforcement or other parties, when we receive valid legal process that requires
+  it (for example a subpoena or a court order). We disclose only the data that the legal process covers. Law
+  enforcement and legal requests should be sent to [legal@mail.ntfy.sh](mailto:legal@mail.ntfy.sh), see the
+  [contact page](contact.md#law-enforcement-and-legal-requests).
+- **Abuse**: when we investigate abuse of the service (such as spam, phishing, malware delivery or attacks on
+  the service), we may report it to law enforcement or to the providers concerned, including the data
+  needed to act on the report.
+
 ## Logs and backups
 
 We keep server logs and backups to secure the service, to detect, investigate and prevent abuse (such as spam,
@@ -168,9 +185,8 @@ the EU/EEA and UK, our legal basis for this is our legitimate interest in operat
   encrypted, access to them is restricted, and they are used only to restore the service or to investigate abuse.
 - **Legal preservation**: when we receive a valid legal request (for example, a preservation request from law
   enforcement), or when needed to investigate a specific abuse case, we may preserve specific data beyond
-  these periods for as long as that request or case requires. Law enforcement and legal requests should be
-  sent to [legal@mail.ntfy.sh](mailto:legal@mail.ntfy.sh), see the
-  [contact page](contact.md#law-enforcement-and-legal-requests).
+  these periods for as long as that request or case requires (see also
+  [When we share your information](#when-we-share-your-information)).
 
 You have the right to object to this processing on grounds relating to your particular situation (see
 [Your rights](#your-rights)). Because the logs serve to protect the service and other users against abuse, we

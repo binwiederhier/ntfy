@@ -38,7 +38,7 @@ type Sender interface {
 	SendNotification(to string, m *model.Message, senderIP string) error
 	NotificationCounts() (total int64, success int64, failure int64)
 	SendEmailVerification(to, link string) error
-	SendPasswordReset(to, link string) error
+	SendPasswordReset(to, username, link string) error
 }
 
 // realSender is the SMTP-backed implementation of Sender. Pending verification/reset state lives
@@ -88,13 +88,16 @@ This link expires in 24 hours. If you did not request this, you can safely ignor
 }
 
 // SendPasswordReset sends an email containing a magic link to set a new password. The link
-// carries a one-time token validated against the database.
-func (s *realSender) SendPasswordReset(to, link string) error {
-	body := fmt.Sprintf(`Click the link below to set a new password for your ntfy account:
+// carries a one-time token validated against the database. The email names the account, since its
+// email address may also be the username of another account, which wins at login.
+func (s *realSender) SendPasswordReset(to, username, link string) error {
+	body := fmt.Sprintf(`Click the link below to set a new password for your ntfy account "%s":
 
 %s
 
-This link expires in 1 hour. If you did not request this, you can safely ignore this email -- your password will not change.`, link)
+After that, log in with the username "%s".
+
+This link expires in 1 hour. If you did not request this, you can safely ignore this email -- your password will not change.`, username, link, username)
 	return s.send(to, passwordResetSubject, body)
 }
 

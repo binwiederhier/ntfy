@@ -76,6 +76,15 @@ func TestSender_AuthNoSupportedMechanism(t *testing.T) {
 	require.Empty(t, smtpServer.data())
 }
 
+func TestSender_SendPasswordReset(t *testing.T) {
+	smtpServer := newTestSMTPServer(t, "PLAIN")
+	sender := NewSender(smtpServer.config("phil", "secret"))
+	require.Nil(t, sender.SendPasswordReset("someone@example.com", "Foo", "https://ntfy.example.com/reset"))
+	require.Contains(t, smtpServer.data(), `your ntfy account "Foo"`)
+	require.Contains(t, smtpServer.data(), "https://ntfy.example.com/reset")
+	require.Contains(t, smtpServer.data(), `log in with the username "Foo"`)
+}
+
 // testSMTPServer is a minimal SMTP server that only supports the given AUTH mechanisms
 // and accepts the user "phil" with password "secret". If tlsConfig is set, it offers
 // STARTTLS and only advertises AUTH after the connection is encrypted.

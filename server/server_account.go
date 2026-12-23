@@ -876,14 +876,14 @@ func (s *Server) handleAccountPasswordResetRequest(w http.ResponseWriter, r *htt
 	v.AccountActionPerformed() // Consume a token on every request (including no-match), to throttle probing
 	identifier := strings.TrimSpace(req.Identifier)
 	if identifier != "" && s.config.BaseURL != "" {
-		if userID, email, ok := s.resolveResetPasswordTarget(identifier); ok {
-			token, err := s.userManager.AddMagicLink(user.MagicLinkKindPasswordReset, userID, "", passwordResetTokenExpiry)
+		if u, email, ok := s.resolveResetPasswordTarget(identifier); ok {
+			token, err := s.userManager.AddMagicLink(user.MagicLinkKindPasswordReset, u.ID, "", passwordResetTokenExpiry)
 			if err != nil {
 				logvr(v, r).Tag(tagAccount).Err(err).Warn("Failed to create password reset token")
 			} else {
 				link := s.config.BaseURL + webAppPasswordResetPathPrefix + token
-				logvr(v, r).Tag(tagAccount).Field("user_id", userID).Info("Sending password reset link")
-				if err := s.mailer.SendPasswordReset(email, link); err != nil {
+				logvr(v, r).Tag(tagAccount).Field("user_id", u.ID).Info("Sending password reset link")
+				if err := s.mailer.SendPasswordReset(email, u.Name, link); err != nil {
 					logvr(v, r).Tag(tagAccount).Err(err).Warn("Failed to send password reset email")
 				}
 			}
@@ -898,16 +898,16 @@ func (s *Server) handleAccountPasswordResetRequest(w http.ResponseWriter, r *htt
 // and its primary email. It applies the reset policy on top of the lookup: provisioned users are
 // excluded, and ok=false is returned unless the account has a verified primary email (reset
 // requires one, and that is where the link is sent).
-func (s *Server) resolveResetPasswordTarget(identifier string) (userID string, email string, ok bool) {
+func (s *Server) resolveResetPasswordTarget(identifier string) (u *user.User, email string, ok bool) {
 	u, err := s.userManager.UserByEmailOrUsername(identifier)
 	if err != nil || u == nil || u.Provisioned {
-		return "", "", false
+		return nil, "", false
 	}
 	primary, err := s.userManager.PrimaryEmail(u.ID)
 	if err != nil || primary == "" {
-		return "", "", false
+		return nil, "", false
 	}
-	return u.ID, primary, true
+	return u, primary, true
 }
 
 // handleAccountPasswordReset performs the reset (POST /v1/account/password/reset, unauthenticated):

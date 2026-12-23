@@ -42,6 +42,21 @@ If you discover a security vulnerability, please report it responsibly via [secu
 To report spam, phishing, or other abuse of ntfy.sh, please email [report-abuse@mail.ntfy.sh](mailto:report-abuse@mail.ntfy.sh).
 Please include the topic name and any relevant message details so we can investigate.
 
+We actively fight abuse of ntfy.sh, for example by blocking abusive topics, banning IP addresses, and
+[restricting cross-site publishing](https://blog.ntfy.sh/2026/12/16/abuse-cross-site-publishing/) (since
+December 2026). We also cooperate fully with law enforcement, see
+[law enforcement and legal requests](#law-enforcement-and-legal-requests).
+
+## Law enforcement and legal requests
+
+Law enforcement agencies and others serving legal process on ntfy LLC (subpoenas, court orders, or other legal
+process) should email [legal@mail.ntfy.sh](mailto:legal@mail.ntfy.sh). This address goes directly to me, not to
+the support team, so it is also the right place for sensitive or confidential matters.
+
+We only disclose user data to requesting parties in response to valid legal process, as described in our
+[privacy policy](privacy.md#when-we-share-your-information). Please send requests from an official email
+address, and include the topic names, usernames or IP addresses concerned, as well as the relevant time range.
+
 ## Other inquiries
 
 For questions about our [privacy policy](privacy.md), data handling, or to exercise your data rights 

@@ -50,7 +50,8 @@ December 2026). We also cooperate fully with law enforcement, see
 ## Law enforcement and legal requests
 
 Law enforcement agencies and others serving legal process on ntfy LLC (subpoenas, court orders, preservation
-requests, or other legal process) should email [legal@mail.ntfy.sh](mailto:legal@mail.ntfy.sh).
+requests, or other legal process) should email [legal@mail.ntfy.sh](mailto:legal@mail.ntfy.sh). This address
+goes directly to me, not to the support team, so it is also the right place for sensitive or confidential matters.
 
 We only disclose user data in response to valid legal process. Please send requests from an official email
 address, and include the topic names, usernames or IP addresses concerned, as well as the relevant time range.

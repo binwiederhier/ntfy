@@ -1185,6 +1185,7 @@ func TestPasswordReset_Link(t *testing.T) {
 		require.Nil(t, json.NewDecoder(rr.Body).Decode(&resp))
 		require.Equal(t, "ben@example.com", resp.Email)
 		require.Equal(t, resp.Link, mailer.resetLinks["ben@example.com"])
+		require.Equal(t, "ben", mailer.resetUsers["ben@example.com"])
 
 		// Unknown user
 		rr = requestAdminSocket(t, s, "POST", "/v1/users/password/reset", `{"username":"nobody"}`)

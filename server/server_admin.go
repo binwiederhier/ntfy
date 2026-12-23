@@ -427,7 +427,7 @@ func (s *Server) handleUsersPasswordReset(w http.ResponseWriter, r *http.Request
 	link := s.config.BaseURL + webAppPasswordResetPathPrefix + token
 	adminLog(v, r).Info("Creating password reset link for user %s", req.Username)
 	if req.SendEmail {
-		if err := s.mailer.SendPasswordReset(email, link); err != nil {
+		if err := s.mailer.SendPasswordReset(email, u.Name, link); err != nil {
 			adminLog(v, r).Err(err).Warn("Failed to send password reset email to %s", email)
 			return fmt.Errorf("failed to send reset email to %s: %w", email, err)
 		}

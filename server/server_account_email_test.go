@@ -17,10 +17,11 @@ import (
 type captureMailer struct {
 	verifyLinks map[string]string // email -> verification link
 	resetLinks  map[string]string // email -> reset link
+	resetUsers  map[string]string // email -> username in the reset email
 }
 
 func newCaptureMailer() *captureMailer {
-	return &captureMailer{verifyLinks: map[string]string{}, resetLinks: map[string]string{}}
+	return &captureMailer{verifyLinks: map[string]string{}, resetLinks: map[string]string{}, resetUsers: map[string]string{}}
 }
 
 func (c *captureMailer) SendEmailVerification(to, link string) error {
@@ -28,8 +29,9 @@ func (c *captureMailer) SendEmailVerification(to, link string) error {
 	return nil
 }
 
-func (c *captureMailer) SendPasswordReset(to, link string) error {
+func (c *captureMailer) SendPasswordReset(to, username, link string) error {
 	c.resetLinks[to] = link
+	c.resetUsers[to] = username
 	return nil
 }
 
@@ -294,8 +296,9 @@ func TestAccount_PasswordReset_EmailLookalikeUsernameDoesNotShadow(t *testing.T)
 		// Reset by the ambiguous identifier: the verified email must win over the look-alike username
 		rr := request(t, s, "POST", "/v1/account/password/reset/request", `{"identifier":"phil@example.com"}`, nil)
 		require.Equal(t, 200, rr.Code)
-		require.NotEmpty(t, mailer.resetLinks["phil@example.com"])  // sent to the email owner (account A)
-		require.Empty(t, mailer.resetLinks["squatter@example.com"]) // NOT the username squatter (account B)
+		require.NotEmpty(t, mailer.resetLinks["phil@example.com"])     // sent to the email owner (account A)
+		require.Empty(t, mailer.resetLinks["squatter@example.com"])    // NOT the username squatter (account B)
+		require.Equal(t, "ben", mailer.resetUsers["phil@example.com"]) // named, since logging in by email reaches account B
 
 		// The token resets account A (ben); the squatter's password is untouched
 		token := tokenFromLink(t, mailer.resetLinks["phil@example.com"], "https://ntfy.example.com/account/password/reset/")

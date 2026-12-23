@@ -1286,7 +1286,7 @@ func (t *testMailer) LastMessage() *model.Message {
 
 func (t *testMailer) SendEmailVerification(to, link string) error { return nil }
 
-func (t *testMailer) SendPasswordReset(to, link string) error { return nil }
+func (t *testMailer) SendPasswordReset(to, username, link string) error { return nil }
 
 func TestServer_PublishTooManyRequests_Defaults(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {

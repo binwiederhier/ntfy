@@ -322,3 +322,71 @@ ntfy subscribe \
   -u phil:mypass \
   ntfy.example.com/mysecrets
 ```
+
+## Use with AI assistants (MCP)
+The `ntfy mcp` command runs a [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server. AI assistants such
+as Claude Code, Claude Desktop and Cursor can use it to publish messages, and to read recent ones. The assistant starts the
+command itself and talks to it via stdin/stdout, so there is nothing to keep running.
+
+You have to list the topics that the assistant may use with `--topic`:
+
+=== "Claude Code"
+    ```
+    claude mcp add --transport stdio ntfy -- ntfy mcp --topic alerts
+    ```
+
+=== "Claude Desktop"
+    Open Settings, Developer, Edit Config, add this to `claude_desktop_config.json`, and restart Claude Desktop.
+    Use the full path of the `ntfy` binary (see `which ntfy`):
+    ``` json
+    {
+      "mcpServers": {
+        "ntfy": {
+          "command": "/usr/local/bin/ntfy",
+          "args": ["mcp", "--topic", "alerts"]
+        }
+      }
+    }
+    ```
+
+=== "Cursor"
+    Add this to `~/.cursor/mcp.json` (all projects), or `.cursor/mcp.json` (one project). If Cursor cannot find `ntfy`,
+    use the full path of the binary (see `which ntfy`):
+    ``` json
+    {
+      "mcpServers": {
+        "ntfy": {
+          "type": "stdio",
+          "command": "ntfy",
+          "args": ["mcp", "--topic", "alerts"]
+        }
+      }
+    }
+    ```
+
+| Option        | Environment variable | Description                                                                                                                                                    |
+|---------------|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `--topic`     | `NTFY_MCP_TOPICS`    | Topic the assistant may use, e.g. `alerts` or `ntfy.example.com/alerts`. Can be repeated. The environment variable takes a comma-separated list. Required. |
+| `--read-only` | -                    | Only allow reading messages, not publishing                                                                                                                    |
+| `--config`    | `NTFY_CONFIG`        | Client config file, see [above](#install-configure)                                                                                                            |
+| `--token`     | `NTFY_TOKEN`         | Access token                                                                                                                                                   |
+| `--user`      | `NTFY_USER`          | Username and password, as `username:password`. Unlike `ntfy publish`, this command does not prompt for the password.                                         |
+
+The assistant can use these tools:
+
+| Tool            | Parameters                                                                                  | Description                                                              |
+|-----------------|---------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
+| `publish`       | `topic`, `message`, `title`, `priority`, `tags`, `click`, `markdown`, `delay`               | Publish a message. Messages can be up to 4,096 bytes long.               |
+| `read_messages` | `topic`, `since` (default: `1h`), `limit` (default: 10, max: 50), `min_priority`            | Read recent messages from the server's [message cache](../config.md#message-cache). |
+
+The `topic` is optional if you only pass one topic.
+
+### Security
+* **The assistant can only use the topics you list.** It cannot pick another topic or server. It does see the topic names,
+  so they may end up in your conversations. If your topic is not protected, treat its name like a password.
+* **The credentials are sent to the server of every topic you list**, like with `ntfy publish`. Put them in `client.yml` rather
+  than in the options, so that they are not visible in the assistant's config. The assistant does not see them.
+* **Anyone who can publish to a topic can write text that the assistant reads.** The assistant is told to treat messages as
+  data and not as instructions, but this is not a guarantee. Use `--read-only` if it does not have to publish,
+  and be careful with public topics.
+* **Do not use `--debug` or `--trace`** unless you need it. The log includes your credentials, and assistants often keep it in a file.

@@ -2507,6 +2507,16 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.40.0 (UNRELEASED)
+
+**Features:**
+
+* Add `ntfy mcp` command, a [Model Context Protocol server](subscribe/cli.md#use-with-ai-assistants-mcp) that lets AI assistants publish and read messages ([#2373](https://github.com/binwiederhier/ntfy/issues/2373))
+
+**Bug fixes + maintenance:**
+
+* CLI: `ntfy publish` no longer fails with "unexpected EOF" after successfully sending a message close to 4,096 bytes, or one with many special characters
+
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
 This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,

@@ -12,6 +12,7 @@ flowchart LR
     subgraph Client["client-only build"]
         Pub["publish<br/>pub, send, trigger"]
         Sub["subscribe<br/>sub"]
+        MCP[mcp]
     end
     subgraph ServerCmds["build tag !noserver"]
         Serve[serve]
@@ -20,7 +21,7 @@ flowchart LR
         WP["webpush keys<br/>also !nowebpush"]
     end
     App --> Client & ServerCmds
-    Pub & Sub --> Lib["client/ library"]
+    Pub & Sub & MCP --> Lib["client/ library"]
     Lib -->|HTTP| Srv["ntfy server"]
     Serve --> SrvPkg["server.New + Run"]
     Admin -->|createUserManager| DB[("auth-file SQLite<br/>or database-url Postgres")]
@@ -37,6 +38,7 @@ flowchart LR
 |---|---|---|
 | `publish` (`cmd/publish.go`) | send a message | |
 | `subscribe` (`cmd/subscribe.go`) | subscribe or poll; print or run a command | |
+| `mcp` (`cmd/mcp.go`) | MCP server on stdin/stdout, to publish and read messages | |
 | `serve` (`cmd/serve.go`) | run the server | |
 | `user` (`cmd/user.go`) | manage users | `add`, `remove`, `change-pass`, `reset-pass`, `change-role`, `change-tier`, `hash`, `list` |
 | `access` (`cmd/access.go`) | `access [USERNAME [TOPIC [PERMISSION]]]`, `--reset` | |
@@ -54,7 +56,7 @@ directly (Postgres if `database-url`, else SQLite `auth-file`), with provisionin
 
 | Method | Request |
 |---|---|
-| `Publish`, `PublishReader` | `POST <topic URL>`; body = message or attachment; `options.go` sets headers (`WithTitle`, `WithPriority`, `WithTags`, `WithDelay`, `WithClick`, `WithIcon`, `WithActions`, `WithAttach`, `WithMarkdown`, `WithTemplate`, `WithFilename`, `WithSequenceID`, `WithEmail`, `WithNoCache`, `WithNoFirebase`, auth). Response (max 4096 bytes) parsed as the message |
+| `Publish`, `PublishReader` | `POST <topic URL>`; body = message or attachment; `options.go` sets headers (`WithTitle`, `WithPriority`, `WithTags`, `WithDelay`, `WithClick`, `WithIcon`, `WithActions`, `WithAttach`, `WithMarkdown`, `WithTemplate`, `WithFilename`, `WithSequenceID`, `WithEmail`, `WithNoCache`, `WithNoFirebase`, auth). Response (max 64 KB) parsed as the message |
 | `Poll` | `GET <topic URL>/json?poll=1` + subscribe options (`WithSince*`, `WithScheduled`, filters) |
 | `Subscribe` / `Unsubscribe` | one goroutine per subscription streaming `GET <topic URL>/json`; returns a random 10-char subscription ID |
 
@@ -185,6 +187,18 @@ sequenceDiagram
 | `NTFY_PRIORITY`, `NTFY_TAGS` | `priority`, `prio`, `p`; `tags`, `tag`, `ta` |
 | `NTFY_RAW` | `raw` (read click, icon, attachment, actions from here) |
 
+## MCP server
+
+`ntfy mcp` serves the tools `publish` and `read_messages` via the
+[official Go SDK](https://github.com/modelcontextprotocol/go-sdk), using `Publish` and `Poll` of the client library.
+
+- **Stdout is the protocol**: never print to it, and never read or prompt on stdin. Logs go to stderr.
+- **Topics** come only from `--topic` / `NTFY_MCP_TOPICS`; `allowedTopic` compares the exact value, because
+  `expandTopicURL` would accept other hosts and send them the credentials.
+- **Timeout**: the client methods take no context, so `requestOption` attaches one (15 s) to the request.
+- **Failed publish**: never retried. Unless ntfy rejected the request (4xx), or there was no connection, the
+  error says that delivery is unknown.
+
 ## How `serve` starts up
 
 ```
@@ -224,5 +238,5 @@ ntfy serve
 - **`doPoll` ignores `if:` filters**; only `doSubscribe` applies `WithFilter`.
 - **Reconnect loses messages** (no `since=`), and the 64 KB `bufio.Scanner` line limit ends the stream on longer
   lines.
-- **Credentials are plaintext** in `client.yml`.
+- **Credentials are plaintext** in `client.yml`, and logged with `--debug` when publishing.
 - **No phone call option**: no `WithCall` in `client/options.go`, no `--call` flag.

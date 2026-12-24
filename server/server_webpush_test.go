@@ -723,6 +723,42 @@ func TestServer_WebPush_Send_Timeout(t *testing.T) {
 	requireSubscriptionCount(t, s, "test-topic", 1)
 }
 
+func TestServer_WebPush_Send_RecordSize(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+
+	var bodyLen atomic.Int32
+	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.Nil(t, err)
+		bodyLen.Store(int32(len(body)))
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer pushService.Close()
+
+	sub := newTestWebPushSubscription(pushService.URL + "/push-receive")
+
+	// By default the body is padded to the webpush-go maximum record size
+	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
+	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
+
+	// Mozilla endpoints (e.g. Firefox for Android) must use the smaller record size, or
+	// Mozilla rejects the padded body with HTTP 413 (see #2202)
+	originalRecordSize := webPushRecordSize
+	webPushRecordSize = func(endpoint string) uint32 { return webPushMozillaRecordSize }
+	defer func() { webPushRecordSize = originalRecordSize }()
+	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
+	require.LessOrEqual(t, bodyLen.Load(), int32(webPushMozillaRecordSize))
+}
+
+func TestWebPushRecordSize(t *testing.T) {
+	require.Equal(t, uint32(2744), webPushRecordSize("https://updates.push.services.mozilla.com/wpush/v2/AAAB"))
+	require.Equal(t, uint32(2744), webPushRecordSize("https://foo.mozaws.net/push"))
+	require.Equal(t, uint32(2744), webPushRecordSize("https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB"))
+	require.Equal(t, uint32(webpush.MaxRecordSize), webPushRecordSize("https://fcm.googleapis.com/fcm/send/AAAB"))
+	require.Equal(t, uint32(webpush.MaxRecordSize), webPushRecordSize("https://web.push.apple.com/push/AAAB"))
+	require.Equal(t, uint32(webpush.MaxRecordSize), webPushRecordSize("not a url"))
+}
+
 func TestServer_WebPush_Send_NetworkErrorKeepsSubscription(t *testing.T) {
 	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
 

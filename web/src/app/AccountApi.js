@@ -16,6 +16,7 @@ import {
   accountReservationUrl,
   accountSettingsUrl,
   accountSubscriptionUrl,
+  accountTermsUrl,
   accountTokenUrl,
   accountUrl,
   maybeWithBearerAuth,
@@ -124,6 +125,15 @@ class AccountApi {
         password: currentPassword,
         new_password: newPassword,
       }),
+    });
+  }
+
+  async acceptTerms() {
+    const url = accountTermsUrl(config.base_url);
+    console.log(`[AccountApi] Accepting the terms of service ${url}`);
+    await fetchOrThrow(url, {
+      method: "POST",
+      headers: withBearerAuth({}, session.token()),
     });
   }
 

@@ -1,5 +1,5 @@
 import { useParams } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import subscriptionManager from "../app/SubscriptionManager";
 import { disallowedTopic, expandSecureUrl, topicUrl } from "../app/utils";
@@ -13,6 +13,7 @@ import versionChecker from "../app/VersionChecker";
 import { UnauthorizedError } from "../app/errors";
 import notifier from "../app/Notifier";
 import prefs from "../app/Prefs";
+import terms, { TERMS_STATE } from "../app/Terms";
 import { EVENT_MESSAGE_DELETE, EVENT_MESSAGE_CLEAR, SW_PERIODIC_SYNC_EXTEND_TOKEN_TAG } from "../app/events";
 
 /**
@@ -23,14 +24,20 @@ import { EVENT_MESSAGE_DELETE, EVENT_MESSAGE_CLEAR, SW_PERIODIC_SYNC_EXTEND_TOKE
  * When Web Push is enabled, we do not need to connect to our home server via WebSocket, since notifications
  * will be delivered via Web Push. However, we still need to connect to other servers via WebSocket, or for internal
  * topics, such as sync topics (st_...).
+ *
+ * If the user is overdue to accept the terms of service, we do not connect to our home server at all.
  */
-export const useConnectionListeners = (account, subscriptions, users, webPushTopics) => {
+export const useConnectionListeners = (account, subscriptions, users, webPushTopics, termsState) => {
+  const overdue = termsState === TERMS_STATE.OVERDUE;
   const wsSubscriptions = useMemo(
-    () => (subscriptions && webPushTopics ? subscriptions.filter((s) => !webPushTopics.includes(s.topic)) : []),
+    () =>
+      subscriptions && webPushTopics
+        ? subscriptions.filter((s) => !webPushTopics.includes(s.topic) && !(overdue && s.baseUrl === config.base_url))
+        : [],
     // wsSubscriptions should stay stable unless the list of subscription IDs changes. Without the memo, the connection
     // listener calls a refresh for no reason. This isn't a problem due to the makeConnectionId, but it triggers an
     // unnecessary recomputation for every received message.
-    [JSON.stringify({ subscriptions: subscriptions?.map(({ id }) => id), webPushTopics })],
+    [JSON.stringify({ subscriptions: subscriptions?.map(({ id }) => id), webPushTopics, overdue })],
   );
 
   // Register listeners for incoming messages, and connection state changes
@@ -219,12 +226,14 @@ const useWebPushListener = (topics) => {
   });
 };
 
+const noTopics = [];
+
 /**
  * Hook to return a list of Web Push enabled topics using a live query. This hook will return an empty list if
  * permissions are not granted, or if the browser does not support Web Push. Notification permissions are acted upon
- * automatically.
+ * automatically. If the user is overdue to accept the terms of service, the browser is unsubscribed until they do.
  */
-export const useWebPushTopics = () => {
+export const useWebPushTopics = (termsState) => {
   const pushPossible = useNotificationPermissionListener(() => notifier.pushPossible());
 
   const topics = useLiveQuery(
@@ -233,7 +242,7 @@ export const useWebPushTopics = () => {
     [pushPossible],
   );
 
-  useWebPushListener(topics);
+  useWebPushListener(termsState === TERMS_STATE.OVERDUE ? noTopics : topics);
 
   return topics;
 };
@@ -381,4 +390,36 @@ export const useVersionChangeListener = (onVersionChange) => {
       versionChecker.resetListener();
     };
   }, [onVersionChange]);
+};
+
+const maxTimeoutMillis = 2 ** 31 - 1; // setTimeout() fires right away for anything above, i.e. about 24 days
+
+/**
+ * Returns whether the user still has to accept the terms of service (see Terms.js), and a function to
+ * call once an anonymous user did. It updates when the deadline passes, and when another tab accepts.
+ */
+export const useTermsState = (account) => {
+  const [, setUpdates] = useState(0);
+  const update = useCallback(() => setUpdates((prev) => prev + 1), []);
+  const state = terms.state(account);
+
+  useEffect(() => {
+    if (state !== TERMS_STATE.DUE || !config.terms_accept_deadline) {
+      return () => {};
+    }
+    let timer;
+    const wait = () => {
+      const remaining = config.terms_accept_deadline * 1000 - Date.now();
+      timer = setTimeout(remaining > maxTimeoutMillis ? wait : update, Math.min(Math.max(remaining, 0), maxTimeoutMillis));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [state, update]);
+
+  useEffect(() => {
+    window.addEventListener("storage", update); // Only fires for changes made by other tabs
+    return () => window.removeEventListener("storage", update);
+  }, [update]);
+
+  return [state, update];
 };

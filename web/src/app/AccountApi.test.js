@@ -63,6 +63,17 @@ describe("AccountApi.login", () => {
   });
 });
 
+describe("AccountApi.acceptTerms", () => {
+  it("POSTs to the terms URL as the logged-in user", async () => {
+    fetchMock.mockResolvedValue(ok());
+    await accountApi.acceptTerms();
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://ntfy.sh/v1/account/terms");
+    expect(options.method).toBe("POST");
+    expect(options.headers.Authorization).toBe("Bearer test-token");
+  });
+});
+
 describe("AccountApi.create", () => {
   it("POSTs username/password and defaults email to an empty string and the terms to not accepted", async () => {
     fetchMock.mockResolvedValue(ok());

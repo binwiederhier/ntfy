@@ -14,8 +14,9 @@ import userManager from "../app/UserManager";
 import { findSubscriptionForRoute, getKebabCaseLangStr, darkModeEnabled, updateFavicon } from "../app/utils";
 import ErrorBoundary from "./ErrorBoundary";
 import routes from "./routes";
-import { useAccountListener, useBackgroundProcesses, useConnectionListeners, useWebPushTopics } from "./hooks";
+import { useAccountListener, useBackgroundProcesses, useConnectionListeners, useTermsState, useWebPushTopics } from "./hooks";
 import PublishDialog from "./PublishDialog";
+import TermsDialog from "./TermsDialog";
 import Messaging from "./Messaging";
 import Login from "./Login";
 import Signup from "./Signup";
@@ -25,6 +26,7 @@ import PasswordReset from "./PasswordReset";
 import PasswordResetRequest from "./PasswordResetRequest";
 import initI18n from "../app/i18n"; // Translations!
 import prefs from "../app/Prefs";
+import { TERMS_STATE } from "../app/Terms";
 import RTLCacheProvider from "./RTLCacheProvider";
 import session from "../app/Session";
 import AccountContext from "./AccountContext";
@@ -124,12 +126,13 @@ const Layout = () => {
   // Preloaded here so the All view (and single topics, via filter) have data on mount -- no empty
   // frame when switching.
   const allNotifications = useLiveQuery(() => subscriptionManager.getAllNotifications());
-  const webPushTopics = useWebPushTopics();
+  const [termsState, onTermsAccepted] = useTermsState(account);
+  const webPushTopics = useWebPushTopics(termsState);
   const subscriptionsWithoutInternal = subscriptions?.filter((s) => !s.internal);
   const newNotificationsCount = subscriptionsWithoutInternal?.reduce((prev, cur) => prev + cur.new, 0) || 0;
   const selected = findSubscriptionForRoute(subscriptionsWithoutInternal || [], params, config.base_url);
 
-  useConnectionListeners(account, subscriptions, users, webPushTopics);
+  useConnectionListeners(account, subscriptions, users, webPushTopics, termsState);
   useAccountListener(setAccount);
   useBackgroundProcesses();
   useEffect(() => updateTitle(newNotificationsCount), [newNotificationsCount]);
@@ -162,7 +165,11 @@ const Layout = () => {
             }}
           />
         </Main>
-        <Messaging selected={selected} dialogOpenMode={sendDialogOpenMode} onDialogOpenModeChange={setSendDialogOpenMode} />
+        {/* Its publish dialog also opens when a file is dragged in, and would cover the terms dialog */}
+        {termsState !== TERMS_STATE.OVERDUE && (
+          <Messaging selected={selected} dialogOpenMode={sendDialogOpenMode} onDialogOpenModeChange={setSendDialogOpenMode} />
+        )}
+        <TermsDialog state={termsState} onAccepted={onTermsAccepted} />
       </Box>
     </PrefCacheProvider>
   );

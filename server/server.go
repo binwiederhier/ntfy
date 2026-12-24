@@ -1184,7 +1184,11 @@ func (s *Server) handlePublishInternal(w http.ResponseWriter, r *http.Request, v
 		}
 	}
 	if m.PollID != "" {
-		m = model.NewPollRequestMessage(t.ID, m.PollID)
+		pollRequest := model.NewPollRequestMessage(t.ID, m.PollID)
+		if m.SequenceID != m.ID { // Only if the sender passed one, see forwardPollRequest
+			pollRequest.SequenceID = m.SequenceID
+		}
+		m = pollRequest
 	}
 	m.Sender = v.IP()
 	m.User = v.MaybeUserID()
@@ -1389,6 +1393,12 @@ func (s *Server) forwardPollRequest(v *visitor, m *model.Message) {
 	}
 	req.Header.Set("User-Agent", "ntfy/"+s.config.BuildVersion)
 	req.Header.Set("X-Poll-ID", m.ID)
+	if m.SequenceID != "" {
+		// Lets the alert of an update replace the one it updates, see firebase.APNSCollapseID. Hashed like the
+		// topic, so the upstream server does not learn the sequence ID; the hash is itself a valid sequence ID.
+		sequenceHash := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s/%s", topicURL, m.SequenceID))))
+		req.Header.Set("X-Sequence-ID", sequenceHash)
+	}
 	if s.config.UpstreamAccessToken != "" {
 		req.Header.Set("Authorization", util.BearerAuth(s.config.UpstreamAccessToken))
 	}

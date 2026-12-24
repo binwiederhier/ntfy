@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -4008,6 +4009,117 @@ func TestServer_UpstreamBaseURL_With_Access_Token_Success(t *testing.T) {
 			pID := pollID.Load()
 			return pID != nil && *pID == m.ID
 		})
+	})
+}
+
+func TestServer_UpstreamBaseURL_ForwardsHashedSequenceID(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		t.Parallel()
+		var sequenceIDs sync.Map // Poll ID -> forwarded sequence ID
+		upstreamServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			sequenceIDs.Store(r.Header.Get("X-Poll-ID"), r.Header.Get("X-Sequence-ID"))
+		}))
+		defer upstreamServer.Close()
+
+		c := newTestConfigWithAuthFile(t, databaseURL)
+		c.BaseURL = "http://myserver.internal"
+		c.UpstreamBaseURL = upstreamServer.URL
+		s := newTestServer(t, c)
+
+		// publish sends a message, and returns its ID and the sequence ID that the upstream server received
+		publish := func(path string, headers map[string]string) (id string, forwarded string) {
+			response := request(t, s, "PUT", path, "hi there", headers)
+			require.Equal(t, 200, response.Code)
+			id = toMessage(t, response.Body.String()).ID
+			waitFor(t, func() bool {
+				value, ok := sequenceIDs.Load(id)
+				if ok {
+					forwarded = value.(string)
+				}
+				return ok
+			})
+			return id, forwarded
+		}
+
+		// Custom sequence ID: only a hash of the topic URL and the sequence ID is forwarded
+		_, first := publish("/mytopic/door", nil)
+		_, update := publish("/mytopic", map[string]string{"X-Sequence-ID": "door"})
+		require.Equal(t, fmt.Sprintf("%x", sha256.Sum256([]byte("http://myserver.internal/mytopic/door"))), first)
+		require.Regexp(t, sequenceIDRegex, first) // The upstream server must accept it
+		require.Equal(t, first, update)
+
+		// Without a sequence ID, an update refers to the message ID
+		id, first := publish("/mytopic", nil)
+		_, update = publish("/mytopic/"+id, nil)
+		require.Equal(t, first, update)
+		require.NotContains(t, first, id)
+
+		// Other sequences, and the same sequence ID on another topic, are not mixed up
+		_, otherSequence := publish("/mytopic/window", nil)
+		_, otherTopic := publish("/othertopic/window", nil)
+		require.NotEqual(t, first, otherSequence)
+		require.NotEqual(t, otherSequence, otherTopic)
+	})
+}
+
+func TestServer_UpstreamBaseURL_UpdateReplacesIOSAlert(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// Publish to a self-hosted server that forwards to a real upstream server, and look at the alerts it sends
+		sender := newTestFirebaseSender(10)
+		upstream := newTestServer(t, newTestConfig(t, databaseURL))
+		upstream.firebaseClient = newFirebaseClient(sender, &testAuther{Allow: true}, nil)
+		upstreamServer := httptest.NewServer(http.HandlerFunc(upstream.handle))
+		defer upstreamServer.Close()
+
+		c := newTestConfig(t, "") // The two servers must not share a database
+		c.BaseURL = "http://myserver.internal"
+		c.UpstreamBaseURL = upstreamServer.URL
+		s := newTestServer(t, c)
+
+		// publish sends a message, and returns the collapse ID of the resulting alert
+		publish := func(path string) string {
+			sent := len(sender.Messages())
+			response := request(t, s, "PUT", path, "hi there", nil)
+			require.Equal(t, 200, response.Code)
+			waitFor(t, func() bool {
+				return len(sender.Messages()) == sent+1
+			})
+			alert := sender.Messages()[sent]
+			require.Equal(t, "poll_request", alert.Data["event"])
+			require.Equal(t, toMessage(t, response.Body.String()).ID, alert.Data["poll_id"])
+			return alert.APNS.Headers["apns-collapse-id"]
+		}
+		question := publish("/mytopic/question")
+		answer := publish("/mytopic/question")
+		other := publish("/mytopic")
+		require.NotEmpty(t, question)
+		require.Equal(t, question, answer)
+		require.NotEqual(t, question, other)
+	})
+}
+
+func TestServer_PublishPollRequest_SequenceID(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+
+		response := request(t, s, "POST", "/mytopic", "", map[string]string{
+			"X-Poll-ID":     "s4PdJozxM8na",
+			"X-Sequence-ID": "seq1",
+		})
+		require.Equal(t, 200, response.Code)
+		m := toMessage(t, response.Body.String())
+		require.Equal(t, model.PollRequestEvent, m.Event)
+		require.Equal(t, "s4PdJozxM8na", m.PollID)
+		require.Equal(t, "seq1", m.SequenceID)
+
+		// Older servers don't pass a sequence ID
+		response = request(t, s, "POST", "/mytopic", "", map[string]string{
+			"X-Poll-ID": "s4PdJozxM8na",
+		})
+		require.Equal(t, 200, response.Code)
+		m = toMessage(t, response.Body.String())
+		require.Equal(t, model.PollRequestEvent, m.Event)
+		require.Equal(t, "", m.SequenceID)
 	})
 }
 

@@ -201,7 +201,7 @@ sequenceDiagram
     participant I as iOS NSE
     P->>H: POST /backups-alerts
     H->>H: dispatch, go forwardPollRequest
-    H->>U: POST /sha256 of topic URL, X-Poll-ID, empty body
+    H->>U: POST /sha256 of topic URL, X-Poll-ID, X-Sequence-ID (hashed), empty body
     Note over H,U: bearer upstream-access-token if set, 10s timeout
     U->>U: parsePublishParams: poll id set, cache=false
     U->>F: poll_request on FCM topic = hash

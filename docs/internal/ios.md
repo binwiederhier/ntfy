@@ -156,7 +156,7 @@ sequenceDiagram
     participant APNs
     participant NSE
     Pub->>Self: POST /mytopic
-    Self->>S: POST /sha256(topic URL), header X-Poll-ID, empty body
+    Self->>S: POST /sha256(topic URL), headers X-Poll-ID and X-Sequence-ID (hashed), empty body
     S->>FCM: event=poll_request, message="New message", poll_id
     FCM->>APNs: alert push
     APNs->>NSE: wake extension
@@ -165,8 +165,9 @@ sequenceDiagram
     NSE-->>APNs: real content shown as a notification
 ```
 
-The self-hosted server needs `upstream-base-url: "https://ntfy.sh"`. ntfy.sh and FCM see only the topic hash and the
-message ID. If the NSE can't fetch the message in time, iOS shows the push as sent ("New message").
+The self-hosted server needs `upstream-base-url: "https://ntfy.sh"`. ntfy.sh and FCM see only the topic hash, the
+message ID, and a hash of the sequence ID (for `apns-collapse-id`, so an update replaces the alert it updates). If the
+NSE can't fetch the message in time, iOS shows the push as sent ("New message").
 
 ### Event types
 

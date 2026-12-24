@@ -62,7 +62,12 @@ func configBasedLimits(conf *Config) *Limits {
 	}
 }
 
+// replenishDurationToDailyLimit returns the daily cap that a replenish interval implies; 0 (never
+// refills) implies no daily limit
 func replenishDurationToDailyLimit(duration time.Duration) int64 {
+	if duration <= 0 {
+		return 0
+	}
 	return int64(oneDay / duration)
 }
 

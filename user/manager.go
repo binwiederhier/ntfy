@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"heckel.io/ntfy/v2/db"
@@ -145,13 +147,18 @@ func (a *Manager) asyncExpiredMagicLinkReapLoop(interval time.Duration) {
 // returns a User if correct and not marked as deleted. The identifier is resolved in a single query
 // via userByNameOrEmail, so a user can log in with either their username or their primary
 // email. The method returns in constant-ish time (one query, one bcrypt compare), regardless of
-// whether the identifier exists or the password is correct or incorrect.
+// whether the identifier exists or the password is correct or incorrect. Wrong credentials return
+// ErrUnauthenticated; any other error means that they could not be checked (e.g. database is locked).
 func (a *Manager) Authenticate(identifier, password string) (*User, error) {
 	if identifier == Everyone {
 		return nil, ErrUnauthenticated
+	} else if !utf8.ValidString(identifier) || strings.Contains(identifier, "\x00") {
+		return nil, ErrUnauthenticated // Postgres rejects these, which would look like a database error
 	}
 	user, err := a.userByNameOrEmail(identifier)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrUserNotFound) {
+		return nil, err
+	} else if err != nil {
 		log.Tag(tag).Field("user_name", identifier).Err(err).Trace("Authentication of user failed (1)")
 		bcrypt.CompareHashAndPassword([]byte(userAuthIntentionalSlowDownHash), []byte("intentional slow-down to avoid timing attacks"))
 		return nil, ErrUnauthenticated
@@ -167,13 +174,16 @@ func (a *Manager) Authenticate(identifier, password string) (*User, error) {
 }
 
 // AuthenticateToken checks if the token exists and returns the associated User if it does.
-// The method sets the User.Token value to the token that was used for authentication.
+// The method sets the User.Token value to the token that was used for authentication. As with
+// Authenticate, only ErrUnauthenticated means that the token is wrong.
 func (a *Manager) AuthenticateToken(token string) (*User, error) {
-	if len(token) != tokenLength {
+	if !ValidToken(token) {
 		return nil, ErrUnauthenticated
 	}
 	user, err := a.userByToken(token)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrUserNotFound) {
+		return nil, err
+	} else if err != nil {
 		log.Tag(tag).Field("token", token).Err(err).Trace("Authentication of token failed")
 		return nil, ErrUnauthenticated
 	}
@@ -566,6 +576,9 @@ func (a *Manager) UsersCount() (int64, error) {
 func (a *Manager) readUser(rows *sql.Rows) (*User, error) {
 	defer rows.Close()
 	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		return nil, ErrUserNotFound
 	}
 	user, err := a.scanUser(rows)
@@ -788,7 +801,7 @@ func (a *Manager) authorizeTopicAccess(usernameOrEveryone, topic string) (read, 
 	}
 	defer rows.Close()
 	if !rows.Next() {
-		return false, false, false, nil
+		return false, false, false, rows.Err()
 	}
 	if err := rows.Scan(&read, &write); err != nil {
 		return false, false, false, err

@@ -1969,6 +1969,22 @@ func TestManager_Authenticate_DatabaseError(t *testing.T) {
 	})
 }
 
+func TestManager_Authenticate_InvalidText(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+
+		// Postgres does not accept these as text, but they are wrong credentials, not a database error
+		for _, name := range []string{"ph\xefl", "phil\x00"} {
+			_, err := a.Authenticate(name, "phil")
+			require.ErrorIs(t, err, ErrUnauthenticated)
+		}
+		for _, char := range []string{"\xef", "\x00"} {
+			_, err := a.AuthenticateToken(tokenPrefix + strings.Repeat(char, tokenLength-len(tokenPrefix)))
+			require.ErrorIs(t, err, ErrUnauthenticated)
+		}
+	})
+}
+
 func newTestManager(t *testing.T, newManager newManagerFunc, defaultAccess Permission) *Manager {
 	a := newManager(&Config{
 		DefaultAccess:       defaultAccess,

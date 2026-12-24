@@ -129,6 +129,7 @@ func TestToDeviceMessage_Delete(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, "message_delete", fbm.Data["event"])
 	require.Equal(t, "seq1", fbm.Data["sequence_id"])
+	require.Equal(t, "0", fbm.Data["priority"])
 
 	// The iOS app ignores deletes and clears, so there is no payload for it
 	require.True(t, deviceGets(device.PlatformAndroid, m.Event))

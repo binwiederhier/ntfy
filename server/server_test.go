@@ -5124,6 +5124,31 @@ func TestServer_DeleteMessage_WithFirebase(t *testing.T) {
 		require.Equal(t, 2, len(sender.Messages()))
 		require.Equal(t, "message_delete", sender.Messages()[1].Data["event"])
 		require.Equal(t, "firebase-seq", sender.Messages()[1].Data["sequence_id"])
+		require.Nil(t, sender.Messages()[1].Android) // No priority: normal delivery
+		require.Equal(t, "0", sender.Messages()[1].Data["priority"])
+
+		// Delete with Priority: 5 must be delivered with high priority, so idle devices wake up (#1857)
+		response = request(t, s, "DELETE", "/mytopic/firebase-seq", "", map[string]string{
+			"Priority": "5",
+		})
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, 5, toMessage(t, response.Body.String()).Priority)
+
+		time.Sleep(100 * time.Millisecond) // Firebase publishing happens
+		require.Equal(t, 3, len(sender.Messages()))
+		require.Equal(t, "message_delete", sender.Messages()[2].Data["event"])
+		require.NotNil(t, sender.Messages()[2].Android)
+		require.Equal(t, "high", sender.Messages()[2].Android.Priority)
+		require.Equal(t, "5", sender.Messages()[2].Data["priority"])
+
+		// Query parameter form works too
+		response = request(t, s, "DELETE", "/mytopic/firebase-seq?priority=5", "", nil)
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, 5, toMessage(t, response.Body.String()).Priority)
+
+		// Invalid priority is rejected like on publish
+		response = request(t, s, "DELETE", "/mytopic/firebase-seq?priority=bogus", "", nil)
+		require.Equal(t, 400, response.Code)
 	})
 }
 

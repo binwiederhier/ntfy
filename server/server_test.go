@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -1205,6 +1206,39 @@ func TestServer_Auth_Fail_Rate_Limiting(t *testing.T) {
 		require.Equal(t, 429, response.Code)
 		require.Equal(t, 42909, toHTTPError(t, response.Body.String()).Code)
 	})
+}
+
+func TestServer_Auth_DatabaseError_NotAnAuthFailure(t *testing.T) {
+	c := newTestConfigWithAuthFile(t, "")
+	c.AuthStartupQueries = "PRAGMA busy_timeout = 10;"
+	c.VisitorAuthFailureLimitBurst = 3
+	s := newTestServer(t, c)
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+	auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+	require.Equal(t, 200, request(t, s, "PUT", "/mytopic", "test", auth).Code)
+
+	// Another process locks the database: this is a server error, not a wrong password
+	other, err := sql.Open("sqlite3", c.AuthFile)
+	require.Nil(t, err)
+	defer other.Close()
+	other.SetMaxOpenConns(1)
+	_, err = other.Exec("BEGIN EXCLUSIVE")
+	require.Nil(t, err)
+	for i := 0; i < 5; i++ {
+		require.Equal(t, 500, request(t, s, "PUT", "/mytopic", "test", auth).Code)
+	}
+	require.Equal(t, 500, request(t, s, "PUT", "/mytopic", "test", nil).Code) // Same for the access check, not a 403
+
+	// Once the lock is gone, the user is not locked out by the auth failure limit
+	_, err = other.Exec("ROLLBACK")
+	require.Nil(t, err)
+	require.Equal(t, 200, request(t, s, "PUT", "/mytopic", "test", auth).Code)
+
+	// Wrong credentials and malformed headers still are auth failures
+	require.Equal(t, 401, request(t, s, "PUT", "/mytopic", "test", map[string]string{"Authorization": util.BasicAuth("phil", "wrong")}).Code)
+	require.Equal(t, 401, request(t, s, "PUT", "/mytopic", "test", map[string]string{"Authorization": "Basic not-base64"}).Code)
+	require.Equal(t, 401, request(t, s, "PUT", "/mytopic", "test", map[string]string{"Authorization": util.BearerAuth("tk_doesnotexist")}).Code)
+	require.Equal(t, 429, request(t, s, "PUT", "/mytopic", "test", auth).Code)
 }
 
 func TestServer_Auth_ViaQuery(t *testing.T) {

@@ -700,11 +700,12 @@ func (s *Server) reauthenticateCurrentPassword(v *visitor, u *user.User, passwor
 	if d := v.AuthAllowed(); !d.OK {
 		return errHTTPTooManyRequestsLimitAuthFailure.WithLimitDecision(d)
 	}
-	if _, err := s.userManager.Authenticate(u.Name, password); err != nil {
+	_, err := s.userManager.Authenticate(u.Name, password)
+	if errors.Is(err, user.ErrUnauthenticated) {
 		v.AuthFailed()
 		return errHTTPBadRequestIncorrectPasswordConfirmation
 	}
-	return nil
+	return err
 }
 
 // handleAccountEmailAdd starts email verification (PUT /v1/account/email): it generates a

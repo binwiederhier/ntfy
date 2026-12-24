@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -42,10 +43,15 @@ func (s *Server) maybeAuthenticate(r *http.Request) (*http.Request, *visitor, er
 		return r, vip, errHTTPTooManyRequestsLimitAuthFailure.WithLimitDecision(d) // Always return visitor, even when error occurs!
 	}
 	u, err := s.authenticate(r, header)
-	if err != nil {
+	if errors.Is(err, user.ErrUnauthenticated) {
 		vip.AuthFailed()
 		logr(r).Err(err).Debug("Authentication failed")
 		return r, vip, errHTTPUnauthorized // Always return visitor, even when error occurs!
+	} else if err != nil {
+		// The credentials could not be checked, e.g. because the database is locked or down. They may well
+		// be valid, so this is a server error, and does not count towards the auth failure limit.
+		logr(r).Err(err).Warn("Unable to authenticate user")
+		return r, vip, err
 	}
 	// Authentication with user was successful
 	return r, s.visitor(ip, u), nil
@@ -85,11 +91,11 @@ func supportedAuthHeader(value string) bool {
 	return strings.HasPrefix(value, "basic ") || strings.HasPrefix(value, "bearer ")
 }
 
-func (s *Server) authenticateBasicAuth(r *http.Request, value string) (user *user.User, err error) {
+func (s *Server) authenticateBasicAuth(r *http.Request, value string) (*user.User, error) {
 	r.Header.Set("Authorization", value)
 	username, password, ok := r.BasicAuth()
 	if !ok {
-		return nil, errors.New("invalid basic auth")
+		return nil, fmt.Errorf("invalid basic auth: %w", user.ErrUnauthenticated)
 	} else if username == "" {
 		return s.authenticateBearerAuth(r, password) // Treat password as token
 	}

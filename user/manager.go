@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"heckel.io/ntfy/v2/db"
@@ -150,6 +152,8 @@ func (a *Manager) asyncExpiredMagicLinkReapLoop(interval time.Duration) {
 func (a *Manager) Authenticate(identifier, password string) (*User, error) {
 	if identifier == Everyone {
 		return nil, ErrUnauthenticated
+	} else if !utf8.ValidString(identifier) || strings.Contains(identifier, "\x00") {
+		return nil, ErrUnauthenticated // Postgres rejects these, which would look like a database error
 	}
 	user, err := a.userByNameOrEmail(identifier)
 	if err != nil && !errors.Is(err, ErrUserNotFound) {
@@ -173,7 +177,7 @@ func (a *Manager) Authenticate(identifier, password string) (*User, error) {
 // The method sets the User.Token value to the token that was used for authentication. As with
 // Authenticate, only ErrUnauthenticated means that the token is wrong.
 func (a *Manager) AuthenticateToken(token string) (*User, error) {
-	if len(token) != tokenLength {
+	if !ValidToken(token) {
 		return nil, ErrUnauthenticated
 	}
 	user, err := a.userByToken(token)
@@ -797,7 +801,7 @@ func (a *Manager) authorizeTopicAccess(usernameOrEveryone, topic string) (read, 
 	}
 	defer rows.Close()
 	if !rows.Next() {
-		return false, false, false, nil
+		return false, false, false, rows.Err()
 	}
 	if err := rows.Scan(&read, &write); err != nil {
 		return false, false, false, err

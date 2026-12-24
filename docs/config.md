@@ -1697,15 +1697,20 @@ In case you're curious, here's an example of the entire flow:
 - The app subscribes to the Firebase topic `6de73be8dfb7d69e...` (the SHA256 of the topic URL)
 - When you publish a message to `https://ntfy.example.com/mytopic`, your ntfy server will publish a 
   poll request to `https://ntfy.sh/6de73be8dfb7d69e...`. The request from your server to the upstream server 
-  contains only the message ID (in the `X-Poll-ID` header), and the SHA256 checksum of the topic URL (as upstream topic).
+  contains only the message ID (in the `X-Poll-ID` header), the SHA256 checksum of the topic URL (as upstream topic), and
+  the SHA256 checksum of the topic URL and [sequence ID](publish.md#updating-deleting-notifications) (in the `X-Sequence-ID`
+  header, so that an updated notification replaces the original one).
 - The ntfy.sh server publishes the poll request message to Firebase, which forwards it to APNS, which forwards it to your iOS device
 - Your iOS device receives the poll request, and fetches the actual message from your server, and then displays it
 
 Here's an example of what the self-hosted server forwards to the upstream server. The request is equivalent to this curl:
 
 ```
-curl -X POST -H "X-Poll-ID: s4PdJozxM8na" https://ntfy.sh/6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b
-{"id":"4HsClFEuCIcs","time":1654087955,"event":"poll_request","topic":"6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b","message":"New message","poll_id":"s4PdJozxM8na"}
+curl -X POST \
+  -H "X-Poll-ID: s4PdJozxM8na" \
+  -H "X-Sequence-ID: d653bd342e3eb056192483df6eeabd55d74b6bf62fa4481b13f57f0bb5dd5b5c" \
+  https://ntfy.sh/6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b
+{"id":"4HsClFEuCIcs","sequence_id":"d653bd342e3eb056192483df6eeabd55d74b6bf62fa4481b13f57f0bb5dd5b5c","time":1654087955,"event":"poll_request","topic":"6de73be8dfb7d69e32fb2c00c23fe7adbd8b5504406e3068c273aa24cef4055b","message":"New message","poll_id":"s4PdJozxM8na"}
 ```
 
 Note that the self-hosted server literally sends the message `New message` for every message, even if your message 

@@ -123,6 +123,8 @@ var flagsServe = append(
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "stripe-secret-key", Aliases: []string{"stripe_secret_key"}, EnvVars: []string{"NTFY_STRIPE_SECRET_KEY"}, Value: "", Usage: "key used for the Stripe API communication, this enables payments"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "stripe-webhook-key", Aliases: []string{"stripe_webhook_key"}, EnvVars: []string{"NTFY_STRIPE_WEBHOOK_KEY"}, Value: "", Usage: "key required to validate the authenticity of incoming webhooks from Stripe"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "terms-url", Aliases: []string{"terms_url"}, EnvVars: []string{"NTFY_TERMS_URL"}, Value: "", Usage: "URL of the terms of service that users must accept to sign up"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "terms-last-updated", Aliases: []string{"terms_last_updated"}, EnvVars: []string{"NTFY_TERMS_LAST_UPDATED"}, Value: "", Usage: "date or time the terms of service last changed; users who have not accepted them since are asked to"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "terms-accept-deadline", Aliases: []string{"terms_accept_deadline"}, EnvVars: []string{"NTFY_TERMS_ACCEPT_DEADLINE"}, Value: "", Usage: "date or time after which users who have not accepted the current terms of service lose access to topics"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "privacy-url", Aliases: []string{"privacy_url"}, EnvVars: []string{"NTFY_PRIVACY_URL"}, Value: "", Usage: "URL of the privacy policy, linked in the web app"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "legal-notice-url", Aliases: []string{"legal_notice_url"}, EnvVars: []string{"NTFY_LEGAL_NOTICE_URL"}, Value: "", Usage: "URL of the legal notice (imprint), linked in the web app"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "billing-contact", Aliases: []string{"billing_contact"}, EnvVars: []string{"NTFY_BILLING_CONTACT"}, Value: "", Usage: "e-mail or website to display in upgrade dialog (only if payments are enabled)"}),
@@ -259,6 +261,8 @@ func execServe(c *cli.Context) error {
 	stripeWebhookKey := c.String("stripe-webhook-key")
 	billingContact := c.String("billing-contact")
 	termsURL := c.String("terms-url")
+	termsLastUpdatedStr := c.String("terms-last-updated")
+	termsAcceptDeadlineStr := c.String("terms-accept-deadline")
 	privacyURL := c.String("privacy-url")
 	legalNoticeURL := c.String("legal-notice-url")
 	metricsListenHTTP := c.String("metrics-listen-http")
@@ -277,6 +281,17 @@ func execServe(c *cli.Context) error {
 	cacheBatchTimeout, err := util.ParseDuration(cacheBatchTimeoutStr)
 	if err != nil {
 		return fmt.Errorf("invalid cache batch timeout: %s", cacheBatchTimeoutStr)
+	}
+	var termsLastUpdated, termsAcceptDeadline time.Time
+	if termsLastUpdatedStr != "" {
+		if termsLastUpdated, err = util.ParseDateOrTime(termsLastUpdatedStr); err != nil {
+			return fmt.Errorf("invalid terms-last-updated: %s, must be a date (YYYY-MM-DD) or an RFC 3339 timestamp", termsLastUpdatedStr)
+		}
+	}
+	if termsAcceptDeadlineStr != "" {
+		if termsAcceptDeadline, err = util.ParseDateOrTime(termsAcceptDeadlineStr); err != nil {
+			return fmt.Errorf("invalid terms-accept-deadline: %s, must be a date (YYYY-MM-DD) or an RFC 3339 timestamp", termsAcceptDeadlineStr)
+		}
 	}
 	attachmentExpiryDuration, err := util.ParseDuration(attachmentExpiryDurationStr)
 	if err != nil {
@@ -432,6 +447,14 @@ func execServe(c *cli.Context) error {
 		return errors.New("cannot set enable-signup, enable-login, require-login, enable-reserve-topics, or stripe-secret-key if auth-file or database-url is not set")
 	} else if termsURL != "" && !isHTTPURL(termsURL) {
 		return errors.New("if set, terms-url must start with http:// or https://")
+	} else if !termsLastUpdated.IsZero() && termsURL == "" {
+		return errors.New("if terms-last-updated is set, terms-url must also be set")
+	} else if termsLastUpdated.After(time.Now()) {
+		return errors.New("terms-last-updated cannot be in the future, or nobody could accept the terms until then")
+	} else if !termsAcceptDeadline.IsZero() && termsLastUpdated.IsZero() {
+		return errors.New("if terms-accept-deadline is set, terms-last-updated must also be set")
+	} else if !termsAcceptDeadline.IsZero() && !termsAcceptDeadline.After(termsLastUpdated) {
+		return errors.New("terms-accept-deadline must be after terms-last-updated")
 	} else if privacyURL != "" && !isHTTPURL(privacyURL) {
 		return errors.New("if set, privacy-url must start with http:// or https://")
 	} else if legalNoticeURL != "" && !isHTTPURL(legalNoticeURL) {
@@ -631,6 +654,8 @@ func execServe(c *cli.Context) error {
 	conf.StripeWebhookKey = stripeWebhookKey
 	conf.BillingContact = billingContact
 	conf.TermsURL = termsURL
+	conf.TermsLastUpdated = termsLastUpdated
+	conf.TermsAcceptDeadline = termsAcceptDeadline
 	conf.PrivacyURL = privacyURL
 	conf.LegalNoticeURL = legalNoticeURL
 	conf.EnableSignup = enableSignup

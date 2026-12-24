@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -198,9 +199,17 @@ func (s *Server) authorizeTopic(next handleFunc, perm user.Permission) handleFun
 		for _, t := range topics {
 			if err := s.userManager.Authorize(u, t.ID, perm); err != nil {
 				logvr(v, r).With(t).Err(err).Debug("Access to topic %s not authorized", t.ID)
-				return errHTTPForbidden.With(t)
+				return s.forbiddenError(err).With(t)
 			}
 		}
 		return next(w, r, v)
 	}
+}
+
+// forbiddenError returns the HTTP error for an error of userManager.Authorize
+func (s *Server) forbiddenError(err error) *errHTTP {
+	if errors.Is(err, user.ErrTermsNotAccepted) {
+		return errHTTPForbiddenTermsNotAccepted.Wrap("see %s", s.config.TermsURL)
+	}
+	return errHTTPForbidden
 }

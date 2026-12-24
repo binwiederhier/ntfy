@@ -385,13 +385,23 @@
 #
 # - terms-url: If set, users must accept the terms of service at this URL to sign up. The web app shows a
 #   required checkbox linking to it, and the time of acceptance is stored with the new account. Accounts
-#   created by an admin are not asked.
+#   created by an admin are not asked at signup.
+# - terms-last-updated: When the terms last changed. The web app asks everyone who has not accepted them since
+#   then, including accounts that never did, to accept them. Admins are exempt.
+# - terms-accept-deadline: Until then, users can dismiss that question. Afterwards, users who have not accepted
+#   the terms cannot publish or subscribe anymore (HTTP 403) until they do. Anonymous users are only asked in
+#   the web app, and never blocked. If unset, users are asked, but never blocked.
 # - privacy-url, legal-notice-url: If set, the web app links to the privacy policy and the legal notice
 #   (imprint) at these URLs. Some countries (e.g. Germany) require them.
 #
 # The web app links to all URLs that are set at the bottom of the navigation, and on the login and signup pages.
 #
+# terms-last-updated and terms-accept-deadline are a date (midnight UTC), or an RFC 3339 timestamp, e.g.
+# "2026-12-24" or "2026-12-24T18:00:00Z".
+#
 # terms-url:
+# terms-last-updated:
+# terms-accept-deadline:
 # privacy-url:
 # legal-notice-url:
 
@@ -497,6 +507,7 @@
 #   - "42909:2"      # auth-failure flood: bans at half the threshold
 #   - "50701:0.05"   # UnifiedPush push without a subscriber: app servers with many offline phones
 #   - "41002:0.05"   # abandoned UnifiedPush topic (410 Gone): the same app servers
+#   - "40303:0.05"   # terms of service not accepted in time: apps retrying, not an attack
 
 # Rate limiting: IPv4/IPv6 address prefix bits used for rate limiting
 # - visitor-prefix-bits-ipv4: number of bits of the IPv4 address to use for rate limiting (default: 32, full address)

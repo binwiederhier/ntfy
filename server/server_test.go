@@ -337,14 +337,16 @@ func TestServer_WebConfig_TermsURL(t *testing.T) {
 		s := newTestServer(t, newTestConfig(t, databaseURL))
 		rr := request(t, s, "GET", "/v1/config", "", nil)
 		require.Equal(t, 200, rr.Code)
-		require.Contains(t, rr.Body.String(), `"terms_url":""`)
+		require.Contains(t, rr.Body.String(), `"terms_url":"","terms_last_updated":0,"terms_accept_deadline":0`)
 
 		conf := newTestConfig(t, databaseURL)
 		conf.TermsURL = "https://ntfy.sh/docs/terms/"
+		conf.TermsLastUpdated = time.Unix(1700000000, 0)
+		conf.TermsAcceptDeadline = time.Unix(1700086400, 0)
 		s2 := newTestServer(t, conf)
 		rr = request(t, s2, "GET", "/v1/config", "", nil)
 		require.Equal(t, 200, rr.Code)
-		require.Contains(t, rr.Body.String(), `"terms_url":"https://ntfy.sh/docs/terms/"`)
+		require.Contains(t, rr.Body.String(), `"terms_url":"https://ntfy.sh/docs/terms/","terms_last_updated":1700000000,"terms_accept_deadline":1700086400`)
 	})
 }
 

@@ -63,6 +63,7 @@ var DefaultBanWeights = []string{
 	banWeight(errHTTPTooManyRequestsLimitAuthFailure, 2),   // Brute-force auth flood: bans at half the threshold
 	banWeight(errHTTPInsufficientStorageUnifiedPush, 0.05), // An app server pushing to many offline phones is not an attack
 	banWeight(errHTTPGoneUnifiedPushTopicAbandoned, 0.05),  // The same app servers, told a subscription is gone
+	banWeight(errHTTPForbiddenTermsNotAccepted, 0.05),      // Apps retrying after the deadline; a ban would keep the user from accepting
 }
 
 // banWeight formats a "CODE:WEIGHT" ban-feed default from an ntfy error, so the codes stay in sync with
@@ -230,10 +231,12 @@ type Config struct {
 	StripeWebhookKey                     string
 	StripePriceCacheDuration             time.Duration
 	BillingContact                       string
-	TermsURL                             string // If set, signups must accept the terms of service at this URL
-	PrivacyURL                           string // If set, the web app links to the privacy policy at this URL
-	LegalNoticeURL                       string // If set, the web app links to the legal notice (imprint) at this URL
-	EnableSignup                         bool   // Enable creation of accounts via API and UI
+	TermsURL                             string    // If set, signups must accept the terms of service at this URL
+	TermsLastUpdated                     time.Time // If set, users who have not accepted the terms since then are asked to
+	TermsAcceptDeadline                  time.Time // If set, users who still have to accept the terms lose access to topics from then on
+	PrivacyURL                           string    // If set, the web app links to the privacy policy at this URL
+	LegalNoticeURL                       string    // If set, the web app links to the legal notice (imprint) at this URL
+	EnableSignup                         bool      // Enable creation of accounts via API and UI
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics
@@ -370,6 +373,8 @@ func NewConfig() *Config {
 		StripePriceCacheDuration:             DefaultStripePriceCacheDuration,
 		BillingContact:                       "",
 		TermsURL:                             "",
+		TermsLastUpdated:                     time.Time{},
+		TermsAcceptDeadline:                  time.Time{},
 		PrivacyURL:                           "",
 		LegalNoticeURL:                       "",
 		EnableSignup:                         false,

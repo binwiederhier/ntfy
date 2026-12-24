@@ -807,6 +807,33 @@ func TestCLI_Serve_TermsURLValidation(t *testing.T) {
 	require.Contains(t, err.Error(), "terms-url must start with http:// or https://")
 }
 
+func TestCLI_Serve_TermsDatesValidation(t *testing.T) {
+	tomorrow := time.Now().Add(48 * time.Hour).UTC().Format(time.DateOnly)
+	tests := map[string]struct {
+		config string
+		err    string
+	}{
+		"updated without url":       {"terms-last-updated: 2026-01-01", "terms-url must also be set"},
+		"invalid updated":           {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: Jan 1", "invalid terms-last-updated"},
+		"updated in the future":     {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: " + tomorrow, "terms-last-updated cannot be in the future"},
+		"invalid deadline":          {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nterms-accept-deadline: 30d", "invalid terms-accept-deadline"},
+		"deadline without updated":  {"terms-url: https://ntfy.sh/docs/terms/\nterms-accept-deadline: 2026-02-01", "terms-last-updated must also be set"},
+		"deadline before updated":   {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-02-01\nterms-accept-deadline: 2026-01-01", "terms-accept-deadline must be after terms-last-updated"},
+		"deadline same as updated":  {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-02-01\nterms-accept-deadline: 2026-02-01T00:00:00Z", "terms-accept-deadline must be after terms-last-updated"},
+		"valid, unquoted in config": {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nterms-accept-deadline: 2026-02-01T18:00:00Z\nprivacy-url: invalid", "privacy-url must start with"}, // Fails at the check after the terms
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			configFile := filepath.Join(t.TempDir(), "server.yml")
+			require.Nil(t, os.WriteFile(configFile, []byte(test.config+"\n"), 0600))
+			app, _, _, _ := newTestApp()
+			err := app.Run([]string{"ntfy", "serve", "--config=" + configFile})
+			require.Error(t, err)
+			require.Contains(t, err.Error(), test.err)
+		})
+	}
+}
+
 func TestCLI_Serve_LegalURLsValidation(t *testing.T) {
 	for _, name := range []string{"privacy-url", "legal-notice-url"} {
 		t.Run(name, func(t *testing.T) {

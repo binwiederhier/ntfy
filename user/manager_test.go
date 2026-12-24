@@ -3839,6 +3839,81 @@ func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery, countInde
 	require.Equal(t, 1, indexes)
 }
 
+func TestManager_AcceptTerms(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "mypass", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		require.Nil(t, a.AcceptTerms(phil.ID))
+		phil, err = a.User("phil")
+		require.Nil(t, err)
+		require.WithinDuration(t, time.Now(), phil.TermsAccepted, 5*time.Second)
+		ben, err := a.User("ben")
+		require.Nil(t, err)
+		require.True(t, ben.TermsAccepted.IsZero())
+	})
+}
+
+func TestManager_Authorize_TermsNotAccepted(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		now := time.Now()
+		a := newTestManager(t, newManager, PermissionReadWrite)
+		require.Nil(t, a.AddUser("phil", "mypass", RoleAdmin, false, false))
+		require.Nil(t, a.AddUser("ben", "mypass", RoleUser, false, false))
+		require.Nil(t, a.AddUser("john", "mypass", RoleUser, false, true))
+		require.Nil(t, a.AllowAccess("ben", "secret", PermissionDenyAll))
+		testUser := func(username string) *User {
+			u, err := a.User(username)
+			require.Nil(t, err)
+			return u
+		}
+		phil, ben, john := testUser("phil"), testUser("ben"), testUser("john")
+		requireAccess := func(u *User) {
+			require.True(t, a.TermsDeadline(u).IsZero() || a.TermsDeadline(u).After(now))
+			require.Nil(t, a.Authorize(u, "mytopic", PermissionRead))
+			require.Nil(t, a.Authorize(u, "mytopic", PermissionWrite))
+		}
+		requireNoAccess := func(u *User) {
+			require.Equal(t, a.config.TermsAcceptDeadline, a.TermsDeadline(u))
+			for _, topic := range []string{"mytopic", "secret", u.SyncTopic} {
+				require.Equal(t, ErrTermsNotAccepted, a.Authorize(u, topic, PermissionRead))
+				require.Equal(t, ErrTermsNotAccepted, a.Authorize(u, topic, PermissionWrite))
+			}
+		}
+
+		// Nothing to accept, no deadline, and before the deadline
+		requireAccess(ben)
+		a.config.TermsLastUpdated = now.Add(-24 * time.Hour)
+		requireAccess(ben)
+		require.True(t, a.TermsDeadline(ben).IsZero())
+		a.config.TermsAcceptDeadline = now.Add(time.Hour)
+		requireAccess(ben)
+		require.Equal(t, a.config.TermsAcceptDeadline, a.TermsDeadline(ben))
+		require.Equal(t, ErrUnauthorized, a.Authorize(ben, "secret", PermissionRead))
+
+		// After the deadline: only users who have not accepted the terms lose access
+		a.config.TermsAcceptDeadline = now.Add(-time.Hour)
+		requireNoAccess(ben)
+		for _, u := range []*User{phil, john, nil} {
+			requireAccess(u)
+			require.True(t, a.TermsDeadline(u).IsZero())
+		}
+
+		// Accepting them restores the access they had, not more
+		require.Nil(t, a.AcceptTerms(ben.ID))
+		ben = testUser("ben")
+		requireAccess(ben)
+		require.Equal(t, ErrUnauthorized, a.Authorize(ben, "secret", PermissionRead))
+
+		// The terms change again after they were accepted
+		a.config.TermsLastUpdated = now.Add(time.Minute)
+		requireNoAccess(ben)
+		requireNoAccess(john)
+	})
+}
+
 func TestManager_AddUserTermsAccepted(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)

@@ -18,9 +18,12 @@ func init() {
 	commands = append(commands, cmdSubscribe)
 }
 
+// flagsSubscribe mirrors flagsPublish: --config honors NTFY_CONFIG and --default-host
+// (NTFY_DEFAULT_HOST) overrides the config file's default-host.
 var flagsSubscribe = append(
 	append([]cli.Flag{}, flagsDefault...),
-	&cli.StringFlag{Name: "config", Aliases: []string{"c"}, Usage: "client config file"},
+	&cli.StringFlag{Name: "config", Aliases: []string{"c"}, EnvVars: []string{"NTFY_CONFIG"}, Usage: "client config file"},
+	&cli.StringFlag{Name: "default-host", Aliases: []string{"default_host"}, EnvVars: []string{"NTFY_DEFAULT_HOST"}, Usage: "base URL used to expand short topic names"},
 	&cli.StringFlag{Name: "since", Aliases: []string{"s"}, Usage: "return events since `SINCE` (Unix timestamp, or all)"},
 	&cli.StringFlag{Name: "user", Aliases: []string{"u"}, EnvVars: []string{"NTFY_USER"}, Usage: "username[:password] used to auth against the server"},
 	&cli.StringFlag{Name: "token", Aliases: []string{"k"}, EnvVars: []string{"NTFY_TOKEN"}, Usage: "access token used to auth against the server"},
@@ -301,16 +304,42 @@ func envVar(value string, vars ...string) []string {
 func loadConfig(c *cli.Context) (*client.Config, error) {
 	filename := c.String("config")
 	if filename != "" {
-		return client.LoadConfig(filename)
+		conf, err := client.LoadConfig(filename)
+		if err != nil {
+			return nil, err
+		}
+		if err := applyDefaultHost(c, conf); err != nil {
+			return nil, err
+		}
+		return conf, nil
 	}
 	if client.DefaultConfigFile != "" {
 		if s, _ := os.Stat(client.DefaultConfigFile); s != nil {
-			return client.LoadConfig(client.DefaultConfigFile)
+			conf, err := client.LoadConfig(client.DefaultConfigFile)
+			if err != nil {
+				return nil, err
+			}
+			if err := applyDefaultHost(c, conf); err != nil {
+				return nil, err
+			}
+			return conf, nil
 		}
 		log.Debug("Config file %s not found", client.DefaultConfigFile)
 	}
-	log.Debug("Loading default config")
-	return client.NewConfig(), nil
+	conf := client.NewConfig()
+	if err := applyDefaultHost(c, conf); err != nil {
+		return nil, err
+	}
+	return conf, nil
+}
+
+// applyDefaultHost applies --default-host (which also honors NTFY_DEFAULT_HOST via
+// cli EnvVars) over the config file value. Precedence: flag/env > config file > ntfy.sh.
+func applyDefaultHost(c *cli.Context, conf *client.Config) error {
+	if defaultHost := c.String("default-host"); defaultHost != "" {
+		conf.DefaultHost = defaultHost
+	}
+	return nil
 }
 
 func logMessagePrefix(m *client.Message) string {

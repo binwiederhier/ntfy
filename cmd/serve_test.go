@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"math/rand"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -870,4 +872,41 @@ func TestServe_CacheBatchSizeEnvVars(t *testing.T) {
 			require.Equal(t, 25, batchSize)
 		})
 	}
+}
+
+func TestCLI_Serve_RequireLoginImpliesEnableLogin(t *testing.T) {
+	dir := t.TempDir()
+	port := 10000 + rand.Intn(20000)
+	configFile := filepath.Join(dir, "server.yml")
+	config := fmt.Sprintf(`base-url: "http://127.0.0.1:%d"
+listen-http: ":%d"
+auth-file: "%s"
+enable-login: false
+require-login: true
+`, port, port, filepath.Join(dir, "user.db"))
+	require.Nil(t, os.WriteFile(configFile, []byte(config), 0600))
+	go func() {
+		app, _, _, _ := newTestApp()
+		err := app.Run([]string{"ntfy", "serve", "--config=" + configFile})
+		require.Nil(t, err)
+	}()
+	test.WaitForPortUp(t, port)
+
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/v1/config", port))
+	require.Nil(t, err)
+	defer resp.Body.Close()
+	var webConfig struct {
+		EnableLogin  bool `json:"enable_login"`
+		RequireLogin bool `json:"require_login"`
+	}
+	require.Nil(t, json.NewDecoder(resp.Body).Decode(&webConfig))
+	require.True(t, webConfig.EnableLogin)
+	require.True(t, webConfig.RequireLogin)
+}
+
+func TestCLI_Serve_RequireLoginWithoutAuthFile(t *testing.T) {
+	configFile := newEmptyFile(t) // Avoid issues with existing server.yml file on system
+	app, _, _, _ := newTestApp()
+	err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--require-login"})
+	require.ErrorContains(t, err, "if auth-file or database-url is not set")
 }

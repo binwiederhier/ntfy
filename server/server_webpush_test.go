@@ -790,6 +790,32 @@ func TestMarshalWebPushMessagePayload_Truncates(t *testing.T) {
 	require.Equal(t, originalTitle, decoded.Message.Title) // Title is only truncated if the body is gone
 }
 
+func TestMarshalWebPushMessagePayload_TruncatesEscapedBodyMaximally(t *testing.T) {
+	// '<' is JSON-escaped to \u003c (6 bytes), so the payload grows 6x faster than the raw body.
+	// Subtracting the escaped excess from the raw length used to truncate such a body to nothing,
+	// although 620 of the 800 characters fit within webPushPayloadSizeLimit
+	m := model.NewDefaultMessage("test-topic", strings.Repeat("<", 800))
+	original := m.Message
+
+	payload, err := marshalWebPushMessagePayload("https://ntfy.example.com/test-topic", m)
+	require.Nil(t, err)
+	require.LessOrEqual(t, len(payload), webPushPayloadSizeLimit)
+	require.Equal(t, original, m.Message) // Original message is never modified
+
+	var decoded webPushPayload
+	require.Nil(t, json.Unmarshal(payload, &decoded))
+	body := decoded.Message.Message
+	require.NotEmpty(t, body)
+	require.True(t, utf8.ValidString(body))
+	require.True(t, strings.HasPrefix(original, body))
+	// The body is maximal: adding one more '<' would exceed the limit
+	longer := *m
+	longer.Message = body + "<"
+	overPayload, err := json.Marshal(newWebPushPayload("https://ntfy.example.com/test-topic", &longer))
+	require.Nil(t, err)
+	require.Greater(t, len(overPayload), webPushPayloadSizeLimit)
+}
+
 func TestMarshalWebPushMessagePayload_TruncatesTitleIfBodyIsGone(t *testing.T) {
 	m := model.NewDefaultMessage("test-topic", "")
 	m.Title = strings.Repeat("ö", 3000)

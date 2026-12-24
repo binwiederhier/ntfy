@@ -1819,10 +1819,41 @@ of your terms. When it is set:
   or Stripe rejects the checkout.
 
 Accounts created by an admin (e.g. via `ntfy user add`) are not asked, and have no acceptance stored. Accounts that
-existed before `terms-url` was set are not asked either. When `terms-url` is unset (the default), signup works as before.
+existed before `terms-url` was set are not asked either, unless you [ask existing users](#asking-existing-users), too. When
+`terms-url` is unset (the default), signup works as before.
 
 ``` yaml
 terms-url: "https://ntfy.example.com/docs/terms/"
+```
+
+### Asking existing users
+To ask existing users to accept your terms, and to ask everyone again when the terms change, set `terms-last-updated` to
+the time they last changed. Everyone who has not accepted the terms since then is asked to, including accounts that never
+accepted them:
+
+* The web app shows a dialog that links to `terms-url`. Users can dismiss it, but it comes back with the next page load
+  until they accept.
+* For logged-in users, the time of acceptance is stored with their account. For anonymous users, it is stored in their
+  browser only, so that they are not asked again.
+* Admins are not asked.
+
+To make accepting the terms mandatory, also set `terms-accept-deadline`. From then on, for logged-in users who have not accepted:
+
+* The web app dialog can no longer be dismissed. Users can still go to their account page, e.g. to delete their account.
+* The server rejects publishing and subscribing with HTTP 403 (ntfy error code 40303), for all apps and API clients that log in
+  as that user. Open connections are closed at the deadline, and web push and per-device Firebase messages are no longer sent.
+* Access is back as soon as the user accepts the terms, in the web app or via `POST /v1/account/terms`.
+
+The deadline does not apply to anonymous users: they are asked, but can always dismiss the dialog. Messages sent to public topics via Firebase (FCM) topics cannot be held back per user either.
+
+Both options are a date (midnight UTC), or an RFC 3339 timestamp (e.g. `2027-02-01T18:00:00Z`). When you change the
+terms, set `terms-last-updated` to the time of the change, and `terms-accept-deadline` to a new deadline: it must be after
+`terms-last-updated`, or the server does not start.
+
+``` yaml
+terms-url: "https://ntfy.example.com/docs/terms/"
+terms-last-updated: "2027-01-01"
+terms-accept-deadline: "2027-02-01"
 ```
 
 ## Privacy policy and legal notice
@@ -2321,6 +2352,7 @@ applies the prefix):
       - "42909:2"      # too many auth failures -> brute force, ban at half the threshold
       - "50701:0.05"   # UnifiedPush push without a subscriber -> app servers with many offline phones
       - "41002:0.05"   # UnifiedPush topic abandoned (410 Gone) -> the same app servers
+      - "40303:0.05"   # terms of service not accepted in time: apps retrying, not an attack
       # everything else 4xx/5xx defaults to weight 1
     ```
 
@@ -2698,7 +2730,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `ban-file`                                 | `NTFY_BAN_FILE`                                 | *filename*                                          | -                 | Abuse ban-feed: file confirmed abusive visitor IPs are appended to, for fail2ban to tail. Empty disables the feature. See [Banning bad actors](#banning-bad-actors-fail2ban)                                                             |
 | `ban-window`                               | `NTFY_BAN_WINDOW`                               | *duration*                                          | 10m               | Abuse ban-feed: rolling window over which weighted strikes are counted, per IP prefix                                                                                                                                                     |
 | `ban-threshold`                            | `NTFY_BAN_THRESHOLD`                            | *number*                                            | 100               | Abuse ban-feed: weighted strikes per `ban-window` before a prefix is written to `ban-file`                                                                                                                                             |
-| `ban-weights`                              | `NTFY_BAN_WEIGHTS`                              | *list of KEY:WEIGHT*                                | `42909:2`, `50701:0.05`, `41002:0.05`| Abuse ban-feed: per-code strike weights (exact code, family `429*`, or `*`; longest match wins; `0` exempts). See [Banning bad actors](#banning-bad-actors-fail2ban)                                                                     |
+| `ban-weights`                              | `NTFY_BAN_WEIGHTS`                              | *list of KEY:WEIGHT*                                | `42909:2`, `50701:0.05`, `41002:0.05`, `40303:0.05`| Abuse ban-feed: per-code strike weights (exact code, family `429*`, or `*`; longest match wins; `0` exempts). See [Banning bad actors](#banning-bad-actors-fail2ban)                                                                     |
 | `web-root`                                 | `NTFY_WEB_ROOT`                                 | *path*, e.g. `/` or `/app`, or `disable`            | `/`               | Sets root of the web app (e.g. /, or /app), or disables it entirely (disable)                                                                                                                                                           |
 | `enable-signup`                            | `NTFY_ENABLE_SIGNUP`                            | *boolean* (`true` or `false`)                       | `false`           | Allows users to sign up via the web app, or API                                                                                                                                                                                         |
 | `enable-login`                             | `NTFY_ENABLE_LOGIN`                             | *boolean* (`true` or `false`)                       | `false`           | Allows users to log in via the web app, or API                                                                                                                                                                                          |
@@ -2708,6 +2740,8 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `stripe-webhook-key`                       | `NTFY_STRIPE_WEBHOOK_KEY`                       | *string*                                            | -                 | Payments: Key required to validate the authenticity of incoming webhooks from Stripe                                                                                                                                                    |
 | `billing-contact`                          | `NTFY_BILLING_CONTACT`                          | *email address* or *website*                        | -                 | Payments: Email or website displayed in Upgrade dialog as a billing contact                                                                                                                                                             |
 | `terms-url`                                | `NTFY_TERMS_URL`                                | *URL*                                               | -                 | If set, users must accept the terms of service at this URL to sign up                                                                                                                                                                   |
+| `terms-last-updated`                       | `NTFY_TERMS_LAST_UPDATED`                       | *date* or *RFC 3339 timestamp*                      | -                 | When the terms of service last changed. Users who have not accepted them since are asked to, see [terms of service](#asking-existing-users)                                                                                             |
+| `terms-accept-deadline`                    | `NTFY_TERMS_ACCEPT_DEADLINE`                    | *date* or *RFC 3339 timestamp*                      | -                 | Users who have not accepted the current terms of service lose access to topics from then on, see [terms of service](#asking-existing-users)                                                                                             |
 | `privacy-url`                              | `NTFY_PRIVACY_URL`                              | *URL*                                               | -                 | If set, the web app links to the privacy policy at this URL                                                                                                                                                                             |
 | `legal-notice-url`                         | `NTFY_LEGAL_NOTICE_URL`                         | *URL*                                               | -                 | If set, the web app links to the legal notice (imprint) at this URL                                                                                                                                                                     |
 | `web-push-public-key`                      | `NTFY_WEB_PUSH_PUBLIC_KEY`                      | *string*                                            | -                 | Web Push: Public Key. Run `ntfy webpush keys` to generate                                                                                                                                                                               |
@@ -2821,6 +2855,8 @@ OPTIONS:
    --stripe-secret-key value, --stripe_secret_key value                                                                   key used for the Stripe API communication, this enables payments [$NTFY_STRIPE_SECRET_KEY]
    --stripe-webhook-key value, --stripe_webhook_key value                                                                 key required to validate the authenticity of incoming webhooks from Stripe [$NTFY_STRIPE_WEBHOOK_KEY]
    --terms-url value, --terms_url value                                                                                   URL of the terms of service that users must accept to sign up [$NTFY_TERMS_URL]
+   --terms-last-updated value, --terms_last_updated value                                                                 date or time the terms of service last changed; users who have not accepted them since are asked to [$NTFY_TERMS_LAST_UPDATED]
+   --terms-accept-deadline value, --terms_accept_deadline value                                                           date or time after which users who have not accepted the current terms of service lose access to topics [$NTFY_TERMS_ACCEPT_DEADLINE]
    --privacy-url value, --privacy_url value                                                                               URL of the privacy policy, linked in the web app [$NTFY_PRIVACY_URL]
    --legal-notice-url value, --legal_notice_url value                                                                     URL of the legal notice (imprint), linked in the web app [$NTFY_LEGAL_NOTICE_URL]
    --billing-contact value, --billing_contact value                                                                       e-mail or website to display in upgrade dialog (only if payments are enabled) [$NTFY_BILLING_CONTACT]

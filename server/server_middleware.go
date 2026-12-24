@@ -209,9 +209,11 @@ func (s *Server) authorizeTopic(next handleFunc, perm user.Permission) handleFun
 		}
 		u := v.User()
 		for _, t := range topics {
-			if err := s.userManager.Authorize(u, t.ID, perm); err != nil {
+			if err := s.userManager.Authorize(u, t.ID, perm); errors.Is(err, user.ErrUnauthorized) || errors.Is(err, user.ErrTermsNotAccepted) {
 				logvr(v, r).With(t).Err(err).Debug("Access to topic %s not authorized", t.ID)
 				return s.forbiddenError(err).With(t)
+			} else if err != nil {
+				return err // The access could not be checked, e.g. because the database is locked or down
 			}
 		}
 		return next(w, r, v)

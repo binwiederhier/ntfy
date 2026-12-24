@@ -63,6 +63,59 @@ export const validMessageIcon = (url) => {
   }
 };
 
+// Strips Markdown syntax for OS notifications, which cannot render it. Only applied to
+// notifications (not in-app), and only when the message is marked text/markdown, so
+// plain-text bodies with literal *, _ or # pass through untouched. Code spans and
+// fenced blocks are protected verbatim via placeholders.
+export const stripMarkdown = (text) => {
+  if (!text) return "";
+  // Pick a marker that does not occur in the input, so literal private-use characters
+  // in a notification can never be mistaken for one of our placeholders.
+  let marker = "\uE000";
+  while (text.includes(marker)) marker += "\uE000";
+  const protectedChunks = [];
+  const protect = (chunk) => {
+    const token = `${marker}${protectedChunks.length}${marker}`;
+    protectedChunks.push(chunk);
+    return token;
+  };
+  const out = text
+    // Fenced code blocks: keep the code, drop the fence and language line
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => protect(code.replace(/\n$/, "")))
+    // Inline code spans
+    .replace(/`(?!`)([^`]+)`/g, (_, code) => protect(code))
+    // Images: keep the alt text
+    .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+    // Links: keep the link text; autolinks keep the URL
+    .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+    .replace(/<((?:https?|ftp):\/\/[^>\s]+)>/g, "$1")
+    // Bold/italic/strikethrough (word-boundary-aware so file_name survives)
+    .replace(/\*\*\*([^*]+)\*\*\*/g, "$1")
+    .replace(/___([^_]+)___/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1$2")
+    .replace(/(^|[\s(])_([^_\n]+)_/g, "$1$2")
+    // Block-level: headers, blockquotes, list markers, horizontal rules, HTML tags
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^>\s?/gm, "")
+    .replace(/^[\s]*([-*+]|\d+[.)])\s+/gm, "")
+    .replace(/^\s*([-*_]{3,}|\*{3,})\s*$/gm, "")
+    // Only strip things that actually look like tags, so literal text such as "x < 5 > y" survives
+    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?\/?>/g, "");
+  return out
+    .split(marker)
+    .map((part, i) => (i % 2 === 1 ? (protectedChunks[Number(part)] ?? "") : part))
+    .join("");
+};
+
+const notificationBody = (m) => {
+  const body = formatMessage(m);
+  return m.content_type === "text/markdown" ? stripMarkdown(body) : body;
+};
+
 /**
  * Computes a unique notification tag scoped by baseUrl, topic, and sequence ID.
  * This ensures notifications from different topics with the same sequence ID don't collide.
@@ -80,7 +133,7 @@ export const toNotificationParams = ({ message, defaultTitle, topicRoute, baseUr
   return [
     formatTitleWithDefault(message, defaultTitle),
     {
-      body: formatMessage(message),
+      body: notificationBody(message),
       badge,
       icon: notificationIcon,
       image,

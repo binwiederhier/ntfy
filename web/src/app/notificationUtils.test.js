@@ -9,6 +9,7 @@ import {
   messageWithSequenceId,
   icon,
   validMessageIcon,
+  stripMarkdown,
 } from "./notificationUtils";
 
 // Pick a real alias/emoji pair so we don't hardcode a specific glyph that could change upstream.
@@ -160,6 +161,82 @@ describe("toNotificationParams", () => {
     expect(validMessageIcon("blob:https://example.com/123")).toBe(false);
     expect(validMessageIcon(42)).toBe(false);
     expect(validMessageIcon(undefined)).toBe(false);
+  });
+
+  it("strips markdown from the notification body only for markdown messages", () => {
+    const [, mdOptions] = toNotificationParams({
+      message: { ...baseMessage, message: "**bold** and [link](https://example.com)", content_type: "text/markdown" },
+      defaultTitle: "fallback",
+      topicRoute: "/mytopic",
+      baseUrl: "https://ntfy.sh",
+      topic: "mytopic",
+    });
+    expect(mdOptions.body).toBe("bold and link");
+
+    const [, plainOptions] = toNotificationParams({
+      message: { ...baseMessage, message: "**bold** and [link](https://example.com)" },
+      defaultTitle: "fallback",
+      topicRoute: "/mytopic",
+      baseUrl: "https://ntfy.sh",
+      topic: "mytopic",
+    });
+    expect(plainOptions.body).toBe("**bold** and [link](https://example.com)");
+  });
+});
+
+describe("stripMarkdown", () => {
+  it.each([
+    ["**bold** text", "bold text"],
+    ["__bold__ text", "bold text"],
+    ["*italic* text", "italic text"],
+    ["_italic_ text", "italic text"],
+    ["***both*** text", "both text"],
+    ["~~gone~~ text", "gone text"],
+    ["a `code` span", "a code span"],
+    ["see [the docs](https://example.com/docs)", "see the docs"],
+    ["see [the docs][ref]", "see the docs"],
+    ["visit <https://example.com> now", "visit https://example.com now"],
+    ["![screenshot](https://example.com/s.png) after", "screenshot after"],
+    ["# Heading\nbody", "Heading\nbody"],
+    ["> quoted\nnext", "quoted\nnext"],
+    ["- one\n- two", "one\ntwo"],
+    ["1. first\n2. second", "first\nsecond"],
+    ["before\n\n---\n\nafter", "before\n\nafter"],
+    ["a <b>bold</b> word", "a bold word"],
+    ["run `npm **test**` now", "run npm **test** now"],
+  ])("strips %j", (input, expected) => {
+    expect(stripMarkdown(input)).toBe(expected);
+  });
+
+  it("keeps fenced code verbatim and drops the fence/language", () => {
+    expect(stripMarkdown("before\n```js\nconst x = **not bold**;\n```\nafter")).toBe("before\nconst x = **not bold**;\nafter");
+  });
+
+  it("leaves plain text with literal markers untouched", () => {
+    expect(stripMarkdown("2 * 3 = 6")).toBe("2 * 3 = 6");
+    expect(stripMarkdown("file_name_test")).toBe("file_name_test");
+    expect(stripMarkdown("a is not closed")).toBe("a is not closed");
+    expect(stripMarkdown("no constructs here")).toBe("no constructs here");
+  });
+
+  it("leaves literal private-use characters intact", () => {
+    expect(stripMarkdown("\uE0000\uE001 here")).toBe("\uE0000\uE001 here");
+    expect(stripMarkdown("before `code` \uE0000\uE001 after")).toBe("before code \uE0000\uE001 after");
+  });
+
+  it("keeps angle-bracket text that is not an HTML tag", () => {
+    expect(stripMarkdown("x < 5 > y")).toBe("x < 5 > y");
+    expect(stripMarkdown("a <b>bold</b> word")).toBe("a bold word");
+  });
+
+  it("handles nested parentheses in link destinations", () => {
+    expect(stripMarkdown("[link](https://a.com/(x)) end")).toBe("link end");
+    expect(stripMarkdown("![img](https://a.com/(x)) end")).toBe("img end");
+  });
+
+  it("returns an empty string for empty input", () => {
+    expect(stripMarkdown("")).toBe("");
+    expect(stripMarkdown(undefined)).toBe("");
   });
 });
 

@@ -180,12 +180,16 @@ func targetUser(target *device.Target) *user.User {
 	if target.UserName == "" {
 		return nil
 	}
-	return &user.User{
+	u := &user.User{
 		ID:        target.UserID,
 		Name:      target.UserName,
 		Role:      user.Role(target.UserRole),
 		SyncTopic: target.UserSyncTopic,
 	}
+	if target.TermsAccepted > 0 {
+		u.TermsAccepted = time.Unix(target.TermsAccepted, 0)
+	}
+	return u
 }
 
 // enqueue queues the job on its device's worker, or returns false if that queue is full or the service closed

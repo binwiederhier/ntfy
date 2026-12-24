@@ -47,6 +47,7 @@ type Target struct {
 	UserName      string
 	UserRole      string
 	UserSyncTopic string
+	TermsAccepted int64 // Unix time the user last accepted the terms of service; 0 if never
 }
 
 // Context returns the logging context for the device; the ID and FID are secrets, so only prefixes are logged

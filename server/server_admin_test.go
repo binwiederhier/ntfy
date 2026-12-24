@@ -64,6 +64,21 @@ func TestVersion_Admin(t *testing.T) {
 		// Unauthenticated user cannot access /v1/version
 		rr = request(t, s, "GET", "/v1/version", "", nil)
 		require.Equal(t, 401, rr.Code)
+
+		// /v1/config is public and includes the version (but not commit/date), so the web app can display it
+		rr = request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+
+		var configResponse map[string]any
+		require.Nil(t, json.NewDecoder(rr.Body).Decode(&configResponse))
+		require.Equal(t, "1.2.3", configResponse["version"])
+		require.NotContains(t, configResponse, "commit")
+		require.NotContains(t, configResponse, "date")
+
+		// /config.js serves the same config to the web app, including the version
+		rr = request(t, s, "GET", "/config.js", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"version": "1.2.3"`)
 	})
 }
 

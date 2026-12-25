@@ -22,7 +22,7 @@ import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { Trans, useTranslation } from "react-i18next";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { copyToClipboard, formatBytes, formatDateTime, maybeActionErrors, openUrl, shortUrl, topicUrl, unmatchedTags } from "../app/utils";
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
@@ -36,6 +36,8 @@ import priority5 from "../img/priority-5.svg";
 import logoOutline from "../img/ntfy-outline.svg";
 import AttachmentIcon from "./AttachmentIcon";
 import { useAutoSubscribe } from "./hooks";
+import SubscribeDialog from "./SubscribeDialog";
+import routes from "./routes";
 import { usePrefCache } from "./PrefCache";
 
 const priorityFiles = {
@@ -56,7 +58,11 @@ export const AllSubscriptions = () => {
 
 export const SingleSubscription = () => {
   const { subscriptions, selected, allNotifications } = useOutletContext();
-  useAutoSubscribe(subscriptions, selected);
+  const navigate = useNavigate();
+  const { loginTopic, clearLoginTopic } = useAutoSubscribe(subscriptions, selected);
+  if (!selected && loginTopic) {
+    return <SubscribeDialog open loginTopic={loginTopic} onCancel={() => navigate(routes.app)} onSuccess={clearLoginTopic} />;
+  }
   if (!selected || allNotifications === null || allNotifications === undefined) {
     return <DeferredLoading />;
   }

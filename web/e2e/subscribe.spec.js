@@ -111,6 +111,57 @@ test("protected topic asks for a login", async ({ page, request, users, serverCo
   await expect(page.getByRole("table", { name: "Users table" }).getByText(owner)).toBeVisible();
 });
 
+test.describe("visiting a protected topic URL", () => {
+  let owner;
+  let topic;
+
+  test.beforeEach(async ({ request, users, serverConfig }) => {
+    test.skip(!serverConfig.enable_reservations, "reservations disabled");
+    owner = await users.create({ paid: true });
+    topic = unique("protected");
+    const headers = { Authorization: `Bearer ${await apiToken(request, owner)}` };
+    expect((await request.post("/v1/account/reservation", { headers, data: { topic, everyone: "deny-all" } })).ok()).toBeTruthy();
+  });
+
+  test("asks for a login", async ({ page }) => {
+    // Backing out leaves the topic unsubscribed
+    await page.goto(`/${topic}`);
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Back" }).click();
+    await expect(page).not.toHaveURL(new RegExp(topic));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: topic })).toHaveCount(0);
+
+    await page.goto(`/${topic}`);
+    await expect(dialog.getByText("Login required")).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Username, e.g. phil", exact: true }).fill(owner);
+    await dialog.getByLabel("Password", { exact: true }).fill(password);
+    const live = connected(page, topic);
+    await dialog.getByRole("button", { name: "Login" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: topic, exact: true })).toBeVisible();
+    await live;
+  });
+
+  test("does not ask for a login if already logged in", async ({ page }) => {
+    await login(page, owner);
+    const live = connected(page, topic);
+    await page.goto(`/${topic}`);
+    await live;
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("does not ask for a login to another server", async ({ page }) => {
+    // The topic is protected on both servers, so a login prompt for either one would show up here
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    await page.route("https://other.example.com/**", (route) => route.fulfill({ status: 403, headers }));
+    await page.routeWebSocket(/other\.example\.com/, () => {}); // Stays open, but silent
+    await page.goto(`/other.example.com/${topic}`);
+    await expect(page.getByRole("button", { name: `other.example.com/${topic}` })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
 test.describe("subscription menu", () => {
   let topic;
 

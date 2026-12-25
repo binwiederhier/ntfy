@@ -50,9 +50,10 @@ export const subscribeTopic = async (baseUrl, topic, opts) => {
 
 const SubscribeDialog = (props) => {
   const theme = useTheme();
+  // If loginTopic is set, only the login page is shown, for that topic on this server
   const [baseUrl, setBaseUrl] = useState("");
-  const [topic, setTopic] = useState("");
-  const [showLoginPage, setShowLoginPage] = useState(false);
+  const [topic, setTopic] = useState(props.loginTopic ?? "");
+  const [showLoginPage, setShowLoginPage] = useState(!!props.loginTopic);
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 
   const handleSuccess = async () => {
@@ -77,7 +78,14 @@ const SubscribeDialog = (props) => {
           onSuccess={handleSuccess}
         />
       )}
-      {showLoginPage && <LoginPage baseUrl={baseUrl} topic={topic} onBack={() => setShowLoginPage(false)} onSuccess={handleSuccess} />}
+      {showLoginPage && (
+        <LoginPage
+          baseUrl={baseUrl}
+          topic={topic}
+          onBack={props.loginTopic ? props.onCancel : () => setShowLoginPage(false)}
+          onSuccess={handleSuccess}
+        />
+      )}
     </Dialog>
   );
 };

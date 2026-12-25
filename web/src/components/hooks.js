@@ -4,6 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import subscriptionManager from "../app/SubscriptionManager";
 import { disallowedTopic, expandSecureUrl, topicUrl } from "../app/utils";
 import routes from "./routes";
+import api from "../app/Api";
+import userManager from "../app/UserManager";
 import connectionManager from "../app/ConnectionManager";
 import poller from "../app/Poller";
 import pruner from "../app/Pruner";
@@ -117,13 +119,30 @@ export const useConnectionListeners = (account, subscriptions, users, webPushTop
   }, [wsSubscriptions, users]);
 };
 
+const requiresLogin = async (topic) => {
+  if (await userManager.get(config.base_url)) {
+    return false; // Same as in the subscribe dialog, only ask if there are no credentials yet
+  }
+  try {
+    return !(await api.topicAuth(config.base_url, topic));
+  } catch (e) {
+    console.log(`[Hooks] Checking access to ${topicUrl(config.base_url, topic)} failed`, e);
+    return false; // Subscribe anyway, the connection retries
+  }
+};
+
 /**
  * Automatically adds a subscription if we navigate to a page that has not been subscribed to.
  * This will only be run once after the initial page load.
+ *
+ * If the topic needs a login first, it is returned as loginTopic instead, for the caller to ask for one. This is only
+ * done for topics on this server, so that a link cannot ask for a password to another server.
  */
 export const useAutoSubscribe = (subscriptions, selected) => {
   const [hasRun, setHasRun] = useState(false);
+  const [loginTopic, setLoginTopic] = useState(null);
   const params = useParams();
+  const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
 
   useEffect(() => {
     const loaded = subscriptions !== null && subscriptions !== undefined;
@@ -133,9 +152,12 @@ export const useAutoSubscribe = (subscriptions, selected) => {
     setHasRun(true);
     const eligible = params.topic && !selected && !disallowedTopic(params.topic);
     if (eligible) {
-      const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
       console.log(`[Hooks] Auto-subscribing to ${topicUrl(baseUrl, params.topic)}`);
       (async () => {
+        if (baseUrl === config.base_url && (await requiresLogin(params.topic))) {
+          setLoginTopic(params.topic);
+          return;
+        }
         const subscription = await subscriptionManager.upsert(baseUrl, params.topic);
         if (session.exists()) {
           try {
@@ -150,7 +172,14 @@ export const useAutoSubscribe = (subscriptions, selected) => {
         poller.pollInBackground(subscription); // Dangle!
       })();
     }
-  }, [params, subscriptions, selected, hasRun]);
+  }, [params, baseUrl, subscriptions, selected, hasRun]);
+
+  // The user may have moved on to another topic during the check
+  const loginPending = baseUrl === config.base_url && loginTopic === params.topic;
+  return {
+    loginTopic: loginPending ? loginTopic : null,
+    clearLoginTopic: () => setLoginTopic(null),
+  };
 };
 
 const webPushBroadcastChannel = new BroadcastChannel("web-push-broadcast");

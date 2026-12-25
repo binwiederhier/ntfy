@@ -143,6 +143,14 @@ test.describe("visiting a protected topic URL", () => {
     await live;
   });
 
+  test("does not ask for a login if already logged in", async ({ page }) => {
+    await login(page, owner);
+    const live = connected(page, topic);
+    await page.goto(`/${topic}`);
+    await live;
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   test("does not ask for a login to another server", async ({ page }) => {
     // The topic is protected on both servers, so a login prompt for either one would show up here
     const headers = { "Access-Control-Allow-Origin": "*" };

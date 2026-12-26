@@ -395,13 +395,51 @@ export const useVersionChangeListener = (onVersionChange) => {
 const maxTimeoutMillis = 2 ** 31 - 1; // setTimeout() fires right away for anything above, i.e. about 24 days
 
 /**
- * Returns whether the user still has to accept the terms of service (see Terms.js), and a function to
- * call once an anonymous user did. It updates when the deadline passes, and when another tab accepts.
+ * Returns the user whose credentials are saved for our server although nobody is logged in, e.g. by the
+ * subscribe dialog, and their account. We publish and subscribe as that user, so the terms of service
+ * have to be accepted for that account. The account is undefined until it is known, and null if there is
+ * none: no credentials are saved, or the server does not accept them.
  */
-export const useTermsState = (account) => {
-  const [, setUpdates] = useState(0);
+const useSavedAccount = (users, updates) => {
+  const [fetched, setFetched] = useState({ user: null, account: null });
+  const user = session.exists() ? undefined : users?.find((u) => u.baseUrl === config.base_url);
+
+  useEffect(() => {
+    if (!user || !terms.enabled()) {
+      return () => {};
+    }
+    let outdated = false;
+    (async () => {
+      try {
+        const account = await accountApi.getForUser(user);
+        if (!outdated) {
+          setFetched({ user, account });
+        }
+      } catch (e) {
+        console.log(`[useSavedAccount] Error fetching account of saved user`, e);
+      }
+    })();
+    return () => {
+      outdated = true;
+    };
+  }, [user, updates]);
+
+  if (!user) {
+    return [null, users ? null : undefined]; // Not known until the users were loaded
+  }
+  return [user, fetched.user === user ? fetched.account : undefined];
+};
+
+/**
+ * Returns whether the user still has to accept the terms of service (see Terms.js), the user with saved
+ * credentials if that is who has to accept them (see useSavedAccount), and a function to check again,
+ * e.g. once they did. It updates when the deadline passes, and when another tab accepts.
+ */
+export const useTermsState = (account, users) => {
+  const [updates, setUpdates] = useState(0);
   const update = useCallback(() => setUpdates((prev) => prev + 1), []);
-  const state = terms.state(account);
+  const [savedUser, savedAccount] = useSavedAccount(users, updates);
+  const state = session.exists() ? terms.state(account) : terms.state(savedAccount, savedAccount !== null);
 
   useEffect(() => {
     if (state !== TERMS_STATE.DUE || !config.terms_accept_deadline) {
@@ -421,5 +459,5 @@ export const useTermsState = (account) => {
     return () => window.removeEventListener("storage", update);
   }, [update]);
 
-  return [state, update];
+  return { state, savedUser: savedAccount ? savedUser : null, update };
 };

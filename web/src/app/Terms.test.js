@@ -69,6 +69,16 @@ describe("Terms.state", () => {
     expect(terms.state({ role: "user", terms_accepted: updated })).toBe(TERMS_STATE.ACCEPTED);
   });
 
+  it("uses the account of saved credentials without a login, not the browser's acceptance", () => {
+    terms.acceptAnonymously();
+    expect(terms.state({ role: "user" }, true)).toBe(TERMS_STATE.DUE);
+    expect(terms.state({ role: "user", terms_accepted: updated }, true)).toBe(TERMS_STATE.ACCEPTED);
+    vi.setSystemTime(afterDeadline);
+    expect(terms.state({ role: "user" }, true)).toBe(TERMS_STATE.OVERDUE);
+    expect(terms.state({ role: "admin" }, true)).toBe(TERMS_STATE.ACCEPTED);
+    expect(terms.state(undefined, true)).toBe(TERMS_STATE.ACCEPTED); // Not fetched yet
+  });
+
   it("does not ask admins, or before the account was fetched", () => {
     logIn();
     vi.setSystemTime(afterDeadline);

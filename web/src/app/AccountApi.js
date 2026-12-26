@@ -19,6 +19,7 @@ import {
   accountTermsUrl,
   accountTokenUrl,
   accountUrl,
+  maybeWithAuth,
   maybeWithBearerAuth,
   tiersUrl,
   withBasicAuth,
@@ -103,6 +104,28 @@ class AccountApi {
     return account;
   }
 
+  /**
+   * Returns the account of a user whose credentials are saved in the browser, without a login (see
+   * UserManager), or null if the server does not accept them. Unlike get(), this does not notify the
+   * listener: the app only shows the account of the logged-in user.
+   */
+  async getForUser(user) {
+    const url = accountUrl(config.base_url);
+    console.log(`[AccountApi] Fetching account of saved user ${user.username} ${url}`);
+    try {
+      const response = await fetchOrThrow(url, {
+        headers: maybeWithAuth({}, user),
+      });
+      const account = await response.json(); // May throw SyntaxError
+      return account.role === Role.ANONYMOUS ? null : account; // Saved without a password
+    } catch (e) {
+      if (e instanceof UnauthorizedError) {
+        return null;
+      }
+      throw e;
+    }
+  }
+
   async delete(password) {
     const url = accountUrl(config.base_url);
     console.log(`[AccountApi] Deleting user account ${url}`);
@@ -128,12 +151,15 @@ class AccountApi {
     });
   }
 
-  async acceptTerms() {
+  /**
+   * Accepts the terms of service as the logged-in user, or as the given user with saved credentials
+   */
+  async acceptTerms(savedUser = null) {
     const url = accountTermsUrl(config.base_url);
     console.log(`[AccountApi] Accepting the terms of service ${url}`);
     await fetchOrThrow(url, {
       method: "POST",
-      headers: withBearerAuth({}, session.token()),
+      headers: savedUser ? maybeWithAuth({}, savedUser) : withBearerAuth({}, session.token()),
     });
   }
 
@@ -529,6 +555,7 @@ class AccountApi {
 export const Role = {
   ADMIN: "admin",
   USER: "user",
+  ANONYMOUS: "anonymous",
 };
 
 // Maps to server.visitorLimitBasis in server/visitor.go

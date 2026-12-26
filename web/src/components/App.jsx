@@ -126,7 +126,7 @@ const Layout = () => {
   // Preloaded here so the All view (and single topics, via filter) have data on mount -- no empty
   // frame when switching.
   const allNotifications = useLiveQuery(() => subscriptionManager.getAllNotifications());
-  const [termsState, onTermsAccepted] = useTermsState(account);
+  const { state: termsState, savedUser: termsSavedUser, update: updateTerms } = useTermsState(account, users);
   const webPushTopics = useWebPushTopics(termsState);
   const subscriptionsWithoutInternal = subscriptions?.filter((s) => !s.internal);
   const newNotificationsCount = subscriptionsWithoutInternal?.reduce((prev, cur) => prev + cur.new, 0) || 0;
@@ -169,7 +169,7 @@ const Layout = () => {
         {termsState !== TERMS_STATE.OVERDUE && (
           <Messaging selected={selected} dialogOpenMode={sendDialogOpenMode} onDialogOpenModeChange={setSendDialogOpenMode} />
         )}
-        <TermsDialog state={termsState} onAccepted={onTermsAccepted} />
+        <TermsDialog state={termsState} savedUser={termsSavedUser} onUpdate={updateTerms} />
       </Box>
     </PrefCacheProvider>
   );

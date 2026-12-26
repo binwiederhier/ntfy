@@ -455,6 +455,8 @@ func execServe(c *cli.Context) error {
 		return errors.New("if terms-accept-deadline is set, terms-last-updated must also be set")
 	} else if !termsAcceptDeadline.IsZero() && !termsAcceptDeadline.After(termsLastUpdated) {
 		return errors.New("terms-accept-deadline must be after terms-last-updated")
+	} else if !termsAcceptDeadline.IsZero() && (!enableLogin || webRoot == "disable") {
+		return errors.New("if terms-accept-deadline is set, enable-login must also be set, and web-root must not be disabled, or users could not accept the terms in the web app")
 	} else if privacyURL != "" && !isHTTPURL(privacyURL) {
 		return errors.New("if set, privacy-url must start with http:// or https://")
 	} else if legalNoticeURL != "" && !isHTTPURL(legalNoticeURL) {

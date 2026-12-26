@@ -820,7 +820,10 @@ func TestCLI_Serve_TermsDatesValidation(t *testing.T) {
 		"deadline without updated":  {"terms-url: https://ntfy.sh/docs/terms/\nterms-accept-deadline: 2026-02-01", "terms-last-updated must also be set"},
 		"deadline before updated":   {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-02-01\nterms-accept-deadline: 2026-01-01", "terms-accept-deadline must be after terms-last-updated"},
 		"deadline same as updated":  {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-02-01\nterms-accept-deadline: 2026-02-01T00:00:00Z", "terms-accept-deadline must be after terms-last-updated"},
-		"valid, unquoted in config": {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nterms-accept-deadline: 2026-02-01T18:00:00Z\nprivacy-url: invalid", "privacy-url must start with"}, // Fails at the check after the terms
+		"deadline without login":    {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nterms-accept-deadline: 2026-02-01", "enable-login must also be set"},
+		"deadline without web app":  {"auth-file: /tmp/user.db\nenable-login: true\nweb-root: disable\nterms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nterms-accept-deadline: 2026-02-01", "web-root must not be disabled"},
+		"valid without login":       {"terms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nprivacy-url: invalid", "privacy-url must start with"},                                                                                           // Only the deadline needs the login
+		"valid, unquoted in config": {"auth-file: /tmp/user.db\nenable-login: true\nterms-url: https://ntfy.sh/docs/terms/\nterms-last-updated: 2026-01-01\nterms-accept-deadline: 2026-02-01T18:00:00Z\nprivacy-url: invalid", "privacy-url must start with"}, // Fails at the check after the terms
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {

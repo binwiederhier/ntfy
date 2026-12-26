@@ -390,7 +390,8 @@
 #   then, including accounts that never did, to accept them. Admins are exempt.
 # - terms-accept-deadline: Until then, users can dismiss that question. Afterwards, users who have not accepted
 #   the terms cannot publish or subscribe anymore (HTTP 403) until they do. Anonymous users are only asked in
-#   the web app, and never blocked. If unset, users are asked, but never blocked.
+#   the web app, and never blocked. If unset, users are asked, but never blocked. Requires enable-login, and
+#   the web app (see web-root), since that is where users accept the terms.
 # - privacy-url, legal-notice-url: If set, the web app links to the privacy policy and the legal notice
 #   (imprint) at these URLs. Some countries (e.g. Germany) require them.
 #

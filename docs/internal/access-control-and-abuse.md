@@ -139,6 +139,7 @@ classDiagram
         AuthenticateToken(token) *User
         Authorize(user, topic, perm) error
         TermsDeadline(user) time.Time
+        TermsOverdue(user) bool
         AllowAccess(username, pattern, perm)
         ResetAccess(username, pattern)
         RequestAccessCacheReload()
@@ -190,7 +191,7 @@ Example for user `backupbot` (or anonymous) and the rows above:
 flowchart TD
     A["Authorize user, topic, perm"] --> B{"role admin?"}
     B -- yes --> OK["allow"]
-    B -- no --> T{"TermsDeadline(user) passed?"}
+    B -- no --> T{"TermsOverdue(user)?"}
     T -- yes --> TX["ErrTermsNotAccepted -> 403 / 40303"]
     T -- no --> C{"topic == user.SyncTopic?<br/>constant-time compare"}
     C -- yes --> OK
@@ -215,7 +216,9 @@ settings-sync topic (#733).
 `terms-last-updated`, never for admins and anonymous users. As the check is part of `Authorize`, it covers
 requests, web push and device sends alike. Open streams of these users end at the deadline
 (`subscribeContext` in `server/server.go`). `forbiddenError` (`server/server_middleware.go`) maps the
-error to `40303`.
+error to `40303`. Reservations and account subscriptions don't go through `Authorize`, so
+`ensureTermsAccepted` guards those endpoints; otherwise, users could open a reserved topic to everyone and
+use it anonymously.
 
 ### `auth-default-access`
 

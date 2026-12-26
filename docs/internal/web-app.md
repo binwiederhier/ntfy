@@ -78,7 +78,7 @@ web/
 | `SubscriptionManager.js` | Dexie access for subscriptions and notifications; picks the Web Push topics |
 | `UserManager.js` | Credentials for other servers; the session user comes from `Session` |
 | `Session.js` | Username + token in `localStorage`, mirrored into Dexie DB `session-replica` for the SW |
-| `Terms.js` | Whether the user must still accept the terms of service: from the account, or for anonymous users from `termsAccepted` in `localStorage` |
+| `Terms.js` | Whether the user must still accept the terms of service: from the account (logged in, or of credentials saved for our own server without a login), or for anonymous users from `termsAccepted` in `localStorage` |
 | `Notifier.js` | `registration.showNotification`, sounds, creates the push subscription |
 | `Poller.js` / `Pruner.js` / `VersionChecker.js` | Poll all subscriptions (2 s, then 5 min) / delete old notifications (25 s, then 30 min) / compare `config_hash` from `GET /v1/config` (5 min) |
 | `Prefs.js` | `prefs` table, defaults in `PREF_DEFAULTS` |

@@ -1833,15 +1833,19 @@ accepted them:
 
 * The web app shows a dialog that links to `terms-url`. Users can dismiss it, but it comes back with the next page load
   until they accept.
-* For logged-in users, the time of acceptance is stored with their account. For anonymous users, it is stored in their
-  browser only, so that they are not asked again.
+* For logged-in users, the time of acceptance is stored with their account. The same goes for users who did not log in, but
+  entered their username and password when they subscribed to a topic. For anonymous users, it is stored in their browser only,
+  so that they are not asked again.
 * Admins are not asked.
 
-To make accepting the terms mandatory, also set `terms-accept-deadline`. From then on, for logged-in users who have not accepted:
+To make accepting the terms mandatory, also set `terms-accept-deadline`. This requires `enable-login`, and the web app must not be
+disabled (`web-root: disable`), since that is where users accept the terms. From then on, for users with an account who have not accepted:
 
-* The web app dialog can no longer be dismissed. Users can still go to their account page, e.g. to delete their account.
+* The web app dialog can no longer be dismissed. Users can still go to their account page, e.g. to delete their account (or to the
+  settings, to remove their saved username and password, if they did not log in).
 * The server rejects publishing and subscribing with HTTP 403 (ntfy error code 40303), for all apps and API clients that log in
   as that user. Open connections are closed at the deadline, and web push and per-device Firebase messages are no longer sent.
+* The same goes for changing [reserved topics](subscribe/web.md#topic-reservations) and the subscriptions stored with the account. Existing reservations stay in place.
 * Access is back as soon as the user accepts the terms, in the web app or via `POST /v1/account/terms`.
 
 The deadline does not apply to anonymous users: they are asked, but can always dismiss the dialog. Messages sent to public topics via Firebase (FCM) topics cannot be held back per user either.
@@ -1851,6 +1855,7 @@ terms, set `terms-last-updated` to the time of the change, and `terms-accept-dea
 `terms-last-updated`, or the server does not start.
 
 ``` yaml
+enable-login: true
 terms-url: "https://ntfy.example.com/docs/terms/"
 terms-last-updated: "2027-01-01"
 terms-accept-deadline: "2027-02-01"

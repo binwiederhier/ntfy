@@ -10,7 +10,7 @@ import pruner from "../app/Pruner";
 import session from "../app/Session";
 import accountApi from "../app/AccountApi";
 import versionChecker from "../app/VersionChecker";
-import { UnauthorizedError } from "../app/errors";
+import { TermsNotAcceptedError, UnauthorizedError } from "../app/errors";
 import notifier from "../app/Notifier";
 import prefs from "../app/Prefs";
 import terms, { TERMS_STATE } from "../app/Terms";
@@ -151,6 +151,11 @@ export const useAutoSubscribe = (subscriptions, selected) => {
             console.log(`[Hooks] Auto-subscribing failed`, e);
             if (e instanceof UnauthorizedError) {
               await session.resetAndRedirect(routes.login);
+            } else if (e instanceof TermsNotAcceptedError) {
+              // Accepting the terms reloads the page (see TermsDialog), which subscribes again. If we kept the
+              // subscription, that would be skipped, and the next account sync would remove it.
+              await subscriptionManager.remove(subscription);
+              return;
             }
           }
         }

@@ -110,6 +110,33 @@ test.describe("terms dialog, logged in", () => {
   });
 });
 
+test.describe("terms dialog, topic link after the deadline", () => {
+  // The app logs users out on other 403s
+  test("keeps the user logged in, and subscribes once they accept", async ({ page, request, users }) => {
+    await setTerms(page, { deadline: now() - 60 });
+    const username = await users.create();
+    await loginToDialog(page, username);
+    const topic = unique("topic");
+    await page.route("**/v1/account/subscription", (route) =>
+      route.fulfill({ status: 403, json: { code: 40303, http: 403, error: "forbidden" } }),
+    );
+    const rejected = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/account/subscription");
+    await page.goto(`/${topic}`);
+    expect((await rejected).status()).toBe(403);
+    await expect(termsDialog(page)).toContainText("you cannot publish or receive messages");
+    await expect(page).toHaveURL(new RegExp(`/${topic}$`));
+
+    await page.unroute("**/v1/account/subscription");
+    const added = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/account/subscription");
+    await button(page, "I agree").click(); // Reloads the page
+    expect((await added).status()).toBe(200);
+    await expect(termsDialog(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: topic, exact: true })).toBeVisible();
+    const token = await apiToken(request, username, password);
+    expect((await account(request, token)).subscriptions.map((s) => s.topic)).toEqual([topic]);
+  });
+});
+
 // Topics are used as the saved user, so that account has to accept the terms, not the browser
 test.describe("terms dialog, saved credentials without a login", () => {
   const saveUser = async (page, username, pass) => {

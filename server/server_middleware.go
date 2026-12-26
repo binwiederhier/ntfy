@@ -132,6 +132,18 @@ func (s *Server) ensureAdmin(next handleFunc) handleFunc {
 	})
 }
 
+// ensureTermsAccepted rejects users who did not accept the terms of service by the deadline. It is for the
+// account endpoints that change a user's topics; for requests to a topic, userManager.Authorize checks this.
+// Without it, they could open a reserved topic to everyone, and then use it anonymously.
+func (s *Server) ensureTermsAccepted(next handleFunc) handleFunc {
+	return s.ensureUserManager(func(w http.ResponseWriter, r *http.Request, v *visitor) error {
+		if s.userManager.TermsOverdue(v.User()) {
+			return s.forbiddenError(user.ErrTermsNotAccepted)
+		}
+		return next(w, r, v)
+	})
+}
+
 func (s *Server) ensureCallsEnabled(next handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, v *visitor) error {
 		if s.config.TwilioAccount == "" || s.userManager == nil {

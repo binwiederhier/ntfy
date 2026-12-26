@@ -3872,11 +3872,13 @@ func TestManager_Authorize_TermsNotAccepted(t *testing.T) {
 		phil, ben, john := testUser("phil"), testUser("ben"), testUser("john")
 		requireAccess := func(u *User) {
 			require.True(t, a.TermsDeadline(u).IsZero() || a.TermsDeadline(u).After(now))
+			require.False(t, a.TermsOverdue(u))
 			require.Nil(t, a.Authorize(u, "mytopic", PermissionRead))
 			require.Nil(t, a.Authorize(u, "mytopic", PermissionWrite))
 		}
 		requireNoAccess := func(u *User) {
 			require.Equal(t, a.config.TermsAcceptDeadline, a.TermsDeadline(u))
+			require.True(t, a.TermsOverdue(u))
 			for _, topic := range []string{"mytopic", "secret", u.SyncTopic} {
 				require.Equal(t, ErrTermsNotAccepted, a.Authorize(u, topic, PermissionRead))
 				require.Equal(t, ErrTermsNotAccepted, a.Authorize(u, topic, PermissionWrite))

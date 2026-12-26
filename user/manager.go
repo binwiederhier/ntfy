@@ -672,7 +672,7 @@ func (a *Manager) Authorize(user *User, topic string, perm Permission) error {
 	if user != nil && user.Role == RoleAdmin {
 		return nil // Admin can do everything
 	}
-	if deadline := a.TermsDeadline(user); !deadline.IsZero() && !time.Now().Before(deadline) {
+	if a.TermsOverdue(user) {
 		return ErrTermsNotAccepted // Not even to their own sync topic
 	}
 	// A user always has full access to their own sync topic, which the apps use
@@ -704,6 +704,13 @@ func (a *Manager) TermsDeadline(user *User) time.Time {
 		return time.Time{}
 	}
 	return a.config.TermsAcceptDeadline
+}
+
+// TermsOverdue returns true if the user has lost access to all topics, because they did not accept the
+// current terms of service by the deadline (see TermsDeadline)
+func (a *Manager) TermsOverdue(user *User) bool {
+	deadline := a.TermsDeadline(user)
+	return !deadline.IsZero() && !time.Now().Before(deadline)
 }
 
 func (a *Manager) resolvePerms(base, perm Permission) error {

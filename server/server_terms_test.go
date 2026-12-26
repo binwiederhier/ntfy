@@ -60,6 +60,84 @@ func TestTerms_Overdue_NoAccessToTopics(t *testing.T) {
 	})
 }
 
+func TestTerms_Overdue_CannotChangeAccountTopics(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableReservations = true
+		configureTestTerms(conf, -time.Hour)
+		s := newTestServer(t, conf)
+		require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "pro", ReservationLimit: 5, MessageLimit: 100, MessageExpiryDuration: time.Hour}))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
+		admin := map[string]string{"Authorization": util.BasicAuth("admin", "admin")}
+		phil := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+
+		// Before the deadline, they reserved a private topic with a message, and subscribed to it
+		require.Nil(t, s.userManager.AddReservation("phil", "secret", user.PermissionDenyAll, 5))
+		require.Nil(t, s.userManager.ChangeSettings(testUserID(t, s, "phil"), &user.Prefs{
+			Subscriptions: []*user.Subscription{{BaseURL: conf.BaseURL, Topic: "secret"}},
+		}))
+		rr := request(t, s, "PUT", "/secret", "private message", admin)
+		require.Equal(t, 200, rr.Code)
+
+		requests := []struct {
+			method, path, body string
+			headers            map[string]string
+		}{
+			{"POST", "/v1/account/reservation", `{"topic":"secret", "everyone":"read-write"}`, nil}, // Open it to everyone, to use it anonymously
+			{"POST", "/v1/account/reservation", `{"topic":"other", "everyone":"deny-all"}`, nil},
+			{"PATCH", "/v1/account/subscription", `{"base_url":"` + conf.BaseURL + `", "topic":"secret", "display_name":"Renamed"}`, nil},
+			{"POST", "/v1/account/subscription", `{"base_url":"` + conf.BaseURL + `", "topic":"other"}`, nil},
+			{"DELETE", "/v1/account/subscription", "", map[string]string{"X-BaseURL": conf.BaseURL, "X-Topic": "secret"}},
+			{"DELETE", "/v1/account/reservation/secret", "", map[string]string{"X-Delete-Messages": "true"}}, // Last: all of them work once accepted
+		}
+		send := func(i int) *httptest.ResponseRecorder {
+			headers := map[string]string{"Authorization": phil["Authorization"]}
+			for k, v := range requests[i].headers {
+				headers[k] = v
+			}
+			return request(t, s, requests[i].method, requests[i].path, requests[i].body, headers)
+		}
+		for i, r := range requests {
+			rr := send(i)
+			require.Equal(t, 403, rr.Code, r)
+			httpErr := toHTTPError(t, rr.Body.String())
+			require.Equal(t, 40303, httpErr.Code, r)
+			require.Contains(t, httpErr.Message, testTermsURL)
+		}
+
+		// Nothing changed: the topic is still theirs, private, and has its message
+		rr = request(t, s, "GET", "/v1/account", "", phil)
+		require.Equal(t, 200, rr.Code)
+		var account apiAccountResponse
+		require.Nil(t, json.NewDecoder(rr.Body).Decode(&account))
+		require.Len(t, account.Reservations, 1)
+		require.Equal(t, "secret", account.Reservations[0].Topic)
+		require.Equal(t, "deny-all", account.Reservations[0].Everyone)
+		require.Len(t, account.Subscriptions, 1)
+		require.Equal(t, "secret", account.Subscriptions[0].Topic)
+		require.Nil(t, account.Subscriptions[0].DisplayName)
+		rr = request(t, s, "GET", "/secret/json?poll=1", "", nil)
+		require.Equal(t, 403, rr.Code)
+		rr = request(t, s, "GET", "/secret/json?poll=1", "", admin)
+		require.Len(t, toMessages(t, rr.Body.String()), 1)
+
+		// Admins are exempt
+		rr = request(t, s, "POST", "/v1/account/reservation", `{"topic":"admintopic", "everyone":"deny-all"}`, admin)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "POST", "/v1/account/subscription", `{"base_url":"`+conf.BaseURL+`", "topic":"admintopic"}`, admin)
+		require.Equal(t, 200, rr.Code)
+
+		// Accepting the terms gives access again
+		rr = request(t, s, "POST", "/v1/account/terms", "", phil)
+		require.Equal(t, 200, rr.Code)
+		for i, r := range requests {
+			require.Equal(t, 200, send(i).Code, r)
+		}
+	})
+}
+
 func TestTerms_NewVersion(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)
@@ -110,6 +188,8 @@ func TestTerms_NotEnforced(t *testing.T) {
 				rr := request(t, s, "PUT", "/mytopic", "hi", phil)
 				require.Equal(t, 200, rr.Code)
 				rr = request(t, s, "GET", "/mytopic/json?poll=1", "", phil)
+				require.Equal(t, 200, rr.Code)
+				rr = request(t, s, "POST", "/v1/account/subscription", `{"base_url":"http://127.0.0.1:12345", "topic":"mytopic"}`, phil)
 				require.Equal(t, 200, rr.Code)
 			})
 		})

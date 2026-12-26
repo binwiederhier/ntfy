@@ -850,15 +850,15 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountTermsPath {
 		return s.ensureUser(s.withAccountSync(s.handleAccountTermsAccept))(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountSubscriptionPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountSubscriptionAdd))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountSubscriptionAdd)))(w, r, v)
 	} else if r.Method == http.MethodPatch && r.URL.Path == apiAccountSubscriptionPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountSubscriptionChange))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountSubscriptionChange)))(w, r, v)
 	} else if r.Method == http.MethodDelete && r.URL.Path == apiAccountSubscriptionPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountSubscriptionDelete))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountSubscriptionDelete)))(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountReservationPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountReservationAdd))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountReservationAdd)))(w, r, v)
 	} else if r.Method == http.MethodDelete && apiAccountReservationSingleRegex.MatchString(r.URL.Path) {
-		return s.ensureUser(s.withAccountSync(s.handleAccountReservationDelete))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountReservationDelete)))(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountBillingSubscriptionPath {
 		return s.ensurePaymentsEnabled(s.ensureUser(s.handleAccountBillingSubscriptionCreate))(w, r, v) // Account sync via incoming Stripe webhook
 	} else if r.Method == http.MethodGet && apiAccountBillingSubscriptionCheckoutSuccessRegex.MatchString(r.URL.Path) {

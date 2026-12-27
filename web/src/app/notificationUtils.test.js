@@ -219,6 +219,19 @@ describe("stripMarkdown", () => {
     expect(stripMarkdown("no constructs here")).toBe("no constructs here");
   });
 
+  it.each(["cp *.log *.txt", "2 * 3 * 4 = 24", "2 ** 3 ** 4", "_id and user_id", "https://x.io/a__b__c"])(
+    "keeps literal characters in %j",
+    (input) => {
+      expect(stripMarkdown(input)).toBe(input);
+    },
+  );
+
+  it("does not lose a fenced block that sits between stray backticks", () => {
+    expect(stripMarkdown("use ` to quote:\n```\nrm -rf build\n```\nthen press ` again")).toBe(
+      "use ` to quote:\nrm -rf build\nthen press ` again",
+    );
+  });
+
   it("leaves literal private-use characters intact", () => {
     expect(stripMarkdown("\uE0000\uE001 here")).toBe("\uE0000\uE001 here");
     expect(stripMarkdown("before `code` \uE0000\uE001 after")).toBe("before code \uE0000\uE001 after");

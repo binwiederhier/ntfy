@@ -82,22 +82,23 @@ export const stripMarkdown = (text) => {
   const out = text
     // Fenced code blocks: keep the code, drop the fence and language line
     .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => protect(code.replace(/\n$/, "")))
-    // Inline code spans
-    .replace(/`(?!`)([^`]+)`/g, (_, code) => protect(code))
+    // Inline code spans; they must not swallow the placeholder of a fenced block
+    .replace(/`(?!`)([^`\uE000]+)`/g, (_, code) => protect(code))
     // Images: keep the alt text
     .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     // Links: keep the link text; autolinks keep the URL
     .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
     .replace(/<((?:https?|ftp):\/\/[^>\s]+)>/g, "$1")
-    // Bold/italic/strikethrough (word-boundary-aware so file_name survives)
-    .replace(/\*\*\*([^*]+)\*\*\*/g, "$1")
-    .replace(/___([^_]+)___/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/~~([^~]+)~~/g, "$1")
-    .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1$2")
-    .replace(/(^|[\s(])_([^_\n]+)_/g, "$1$2")
+    // Bold/italic/strikethrough: as in Markdown, a marker next to whitespace does not open or
+    // close emphasis, and underscores inside words (file_name, a__b__c) are literal
+    .replace(/\*\*\*(?!\s)([^*]*[^*\s])\*\*\*/g, "$1")
+    .replace(/(^|[^\p{L}\p{N}_])___(?!\s)([^_]*[^_\s])___(?![\p{L}\p{N}_])/gu, "$1$2")
+    .replace(/\*\*(?!\s)([^*]*[^*\s])\*\*/g, "$1")
+    .replace(/(^|[^\p{L}\p{N}_])__(?!\s)([^_]*[^_\s])__(?![\p{L}\p{N}_])/gu, "$1$2")
+    .replace(/~~(?!\s)([^~]*[^~\s])~~/g, "$1")
+    .replace(/(^|[\s(])\*(?![\s*])([^*\n]*[^*\s])\*/g, "$1$2")
+    .replace(/(^|[\s(])_(?![\s_])([^_\n]*[^_\s])_(?![\p{L}\p{N}_])/gu, "$1$2")
     // Block-level: headers, blockquotes, list markers, horizontal rules, HTML tags
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^>\s?/gm, "")

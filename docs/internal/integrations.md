@@ -267,10 +267,10 @@ does). The app starts on `topic`, reads `requested_delivery` from the response, 
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.
 
-**Received counts.** Each registration may carry `received` (`topic`, `device`, `stream`, `poll`): how many messages the
-app got over the last 24 hours, by the path each first arrived on. The row keeps the latest values (`received_*`
-columns), so summing them by `delivery` shows whether a flip to device delivery works: messages that first arrived by
-`poll` were missed by push. Android registers at least every 12 hours, so the counts are at most that old.
+**Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
+the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
+by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
+are at most that old.
 
 **Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,

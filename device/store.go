@@ -52,7 +52,7 @@ func (s *Store) Create(d *Device) (id string, requestedDelivery string, err erro
 	id = util.RandomStringPrefix(idPrefix, idLength)
 	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
 		now := time.Now().Unix()
-		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, d.Received.Topic, d.Received.Device, d.Received.Stream, d.Received.Poll, now, now); err != nil {
+		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, d.Received.Topic, d.Received.Device, now, now); err != nil {
 			if db.IsUniqueConstraintError(err) {
 				return ErrExists
 			}
@@ -76,7 +76,7 @@ func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
 			return err
 		}
 		now := time.Now().Unix()
-		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, d.Received.Topic, d.Received.Device, d.Received.Stream, d.Received.Poll, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
+		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, d.Received.Topic, d.Received.Device, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err

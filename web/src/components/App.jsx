@@ -2,7 +2,7 @@ import * as React from "react";
 import { Suspense, useContext, useEffect, useState, useMemo } from "react";
 import { Box, Toolbar, CssBaseline, Backdrop, CircularProgress, useMediaQuery, ThemeProvider, createTheme } from "@mui/material";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes, useParams, matchPath } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AllSubscriptions, SingleSubscription } from "./Notifications";
 import { darkTheme, lightTheme } from "./theme";
@@ -32,6 +32,9 @@ import { PrefCacheProvider } from "./PrefCache";
 import hideSplash from "../app/splash";
 
 initI18n();
+
+// Pages that logged-out users must reach even with require-login, e.g. via emailed links
+const publicRoutes = [routes.login, routes.signup, routes.passwordResetRequest, routes.passwordReset, routes.emailVerify];
 
 const App = () => {
   const { i18n } = useTranslation();
@@ -63,11 +66,15 @@ const App = () => {
     return () => clearTimeout(timer);
   }, []);
 
+  // The path as opened: the emailed-link pages rewrite the URL to hide the token before the
+  // effect below runs
+  const [initialPath] = useState(() => window.location.pathname);
   useEffect(() => {
-    if (!session.exists() && config.require_login && window.location.pathname !== routes.login) {
+    const isPublicPage = publicRoutes.some((path) => matchPath(path, initialPath));
+    if (!session.exists() && config.require_login && !isPublicPage) {
       window.location.href = routes.login;
     }
-  }, []);
+  }, [initialPath]);
 
   return (
     <Suspense fallback={<Loader />}>

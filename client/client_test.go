@@ -134,6 +134,35 @@ func TestClient_Publish_HeaderWithNewlines(t *testing.T) {
 	require.Equal(t, "über.txt", msg.Attachment.Name)
 }
 
+func TestClient_Publish_LongMessage(t *testing.T) {
+	s, port := test.StartServer(t)
+	defer test.StopServer(t, s, port)
+	c := client.New(newTestConfig(port))
+
+	tests := []struct {
+		name    string
+		message string
+	}{
+		{"3000 bytes", strings.Repeat("a", 3000)},
+		{"3900 bytes", strings.Repeat("a", 3900)},
+		{"4096 bytes", strings.Repeat("a", 4096)},
+		{"newlines, 2 bytes each in JSON", "a" + strings.Repeat("\n", 4094) + "a"},
+		{"angle brackets, 6 bytes each in JSON", strings.Repeat("<", 4096)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msg, err := c.Publish("mytopic", tt.message)
+			require.Nil(t, err)
+			require.Equal(t, tt.message, msg.Message)
+
+			messages, err := c.Poll("mytopic", client.WithSince("latest"))
+			require.Nil(t, err)
+			require.Equal(t, 1, len(messages))
+			require.Equal(t, tt.message, messages[0].Message)
+		})
+	}
+}
+
 func newTestConfig(port int) *client.Config {
 	c := client.NewConfig()
 	c.DefaultHost = fmt.Sprintf("http://127.0.0.1:%d", port)

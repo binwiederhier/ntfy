@@ -43,6 +43,10 @@ const (
 	// body and limits it to 2744 bytes; padding to the 4096 default makes Mozilla reject the
 	// request with HTTP 413 (see #2202). Other push services accept the full record size.
 	webPushMozillaRecordSize uint32 = 2744
+
+	// webPushMozillaMaxPayload is the longest message that fits into webPushMozillaRecordSize:
+	// webpush-go adds a 16 byte GCM tag, an 86 byte header and a 1 byte delimiter
+	webPushMozillaMaxPayload = int(webPushMozillaRecordSize) - 103
 )
 
 // webPushHTTPClient is shared across deliveries (connection reuse); it is a var so tests can
@@ -97,16 +101,18 @@ func webPushEndpointAllowed(endpoint string) bool {
 	return false
 }
 
-// webPushRecordSize returns the record size for an endpoint: Mozilla's bridged connections
-// (Firefox on Android) accept at most 2744 bytes, so pad to that instead of the 4096 default
-var webPushRecordSize = func(endpoint string) uint32 {
-	if webPushEndpointMozilla(endpoint) {
+// webPushRecordSize returns the record size for a message: Mozilla's bridged connections
+// (Firefox on Android) accept at most 2744 bytes, so pad to that instead of the 4096 default.
+// Messages too long for that use the default, which desktop Firefox accepts.
+func webPushRecordSize(endpoint string, payloadLen int) uint32 {
+	if payloadLen <= webPushMozillaMaxPayload && webPushEndpointMozilla(endpoint) {
 		return webPushMozillaRecordSize
 	}
 	return webpush.MaxRecordSize
 }
 
-func webPushEndpointMozilla(endpoint string) bool {
+// webPushEndpointMozilla is a var so tests can treat a local server as a Mozilla endpoint
+var webPushEndpointMozilla = func(endpoint string) bool {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return false
@@ -279,7 +285,7 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 		Subscriber:      s.config.WebPushEmailAddress,
 		VAPIDPublicKey:  s.config.WebPushPublicKey,
 		VAPIDPrivateKey: s.config.WebPushPrivateKey,
-		RecordSize:      webPushRecordSize(sub.Endpoint),
+		RecordSize:      webPushRecordSize(sub.Endpoint, len(message)),
 		Urgency:         webpush.UrgencyHigh, // iOS requires this to ensure delivery
 		TTL:             int(s.config.CacheDuration.Seconds()),
 		HTTPClient:      webPushHTTPClient,
@@ -298,7 +304,10 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 		return err
 	}
 	defer closeWebPushResponse(resp)
-	if (resp.StatusCode < 200 || resp.StatusCode > 299) && resp.StatusCode != 429 {
+	// 413 means the message was too large (Firefox on Android), not that the endpoint is dead
+	if resp.StatusCode == 413 {
+		log.Tag(tagWebPush).With(sub).With(contexters...).Field("response_code", resp.StatusCode).Debug("Unable to publish web push message, too large, keeping endpoint")
+	} else if (resp.StatusCode < 200 || resp.StatusCode > 299) && resp.StatusCode != 429 {
 		log.Tag(tagWebPush).With(sub).With(contexters...).Field("response_code", resp.StatusCode).Debug("Unable to publish web push message, unexpected response")
 		if err := s.webPush.RemoveSubscriptionsByEndpoint(sub.Endpoint); err != nil {
 			return err

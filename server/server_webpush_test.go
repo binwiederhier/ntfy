@@ -743,20 +743,42 @@ func TestServer_WebPush_Send_RecordSize(t *testing.T) {
 
 	// Mozilla endpoints (e.g. Firefox for Android) must use the smaller record size, or
 	// Mozilla rejects the padded body with HTTP 413 (see #2202)
-	originalRecordSize := webPushRecordSize
-	webPushRecordSize = func(endpoint string) uint32 { return webPushMozillaRecordSize }
-	defer func() { webPushRecordSize = originalRecordSize }()
+	originalMozilla := webPushEndpointMozilla
+	webPushEndpointMozilla = func(endpoint string) bool { return true }
+	defer func() { webPushEndpointMozilla = originalMozilla }()
 	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
-	require.LessOrEqual(t, bodyLen.Load(), int32(webPushMozillaRecordSize))
+	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
+
+	// The longest message that fits, and one byte more, which falls back to the default
+	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaMaxPayload)))
+	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
+	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaMaxPayload+1)))
+	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
+}
+
+func TestServer_WebPush_Send_TooLargeKeepsSubscription(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+
+	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+	}))
+	defer pushService.Close()
+
+	endpoint := pushService.URL + "/push-receive"
+	require.Nil(t, s.webPush.UpsertSubscription(endpoint, "kSC3T8aN1JCQxxPdrFLrZg", "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE", "u_123", netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
+
+	require.Nil(t, s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte("message")))
+	requireSubscriptionCount(t, s, "test-topic", 1)
 }
 
 func TestWebPushRecordSize(t *testing.T) {
-	require.Equal(t, uint32(2744), webPushRecordSize("https://updates.push.services.mozilla.com/wpush/v2/AAAB"))
-	require.Equal(t, uint32(2744), webPushRecordSize("https://foo.mozaws.net/push"))
-	require.Equal(t, uint32(2744), webPushRecordSize("https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB"))
-	require.Equal(t, uint32(webpush.MaxRecordSize), webPushRecordSize("https://fcm.googleapis.com/fcm/send/AAAB"))
-	require.Equal(t, uint32(webpush.MaxRecordSize), webPushRecordSize("https://web.push.apple.com/push/AAAB"))
-	require.Equal(t, uint32(webpush.MaxRecordSize), webPushRecordSize("not a url"))
+	require.Equal(t, uint32(2744), webPushRecordSize("https://updates.push.services.mozilla.com/wpush/v2/AAAB", 100))
+	require.Equal(t, uint32(2744), webPushRecordSize("https://foo.mozaws.net/push", 100))
+	require.Equal(t, uint32(2744), webPushRecordSize("https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB", 100))
+	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("https://updates.push.services.mozilla.com/wpush/v2/AAAB", 2642))
+	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("https://fcm.googleapis.com/fcm/send/AAAB", 100))
+	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("https://web.push.apple.com/push/AAAB", 100))
+	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("not a url", 100))
 }
 
 func TestServer_WebPush_Send_NetworkErrorKeepsSubscription(t *testing.T) {

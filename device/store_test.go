@@ -625,9 +625,9 @@ func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery st
 func TestStoreSavesReceivedCounts(t *testing.T) {
 	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
 		dev := newTestDevice("fid1", "news")
-		dev.Received = device.Received{Topic: 1, Device: 2, Stream: 3, Poll: 4}
+		dev.Received = device.Received{Topic: 1, Device: 2}
 		id := register(t, store, dev)
-		require.Equal(t, device.Received{Topic: 1, Device: 2, Stream: 3, Poll: 4}, receivedCounts(t, d, id))
+		require.Equal(t, device.Received{Topic: 1, Device: 2}, receivedCounts(t, d, id))
 
 		// A registration replaces the counts: they are the app's sums over the last 24 hours
 		dev.Received = device.Received{Device: 7}
@@ -639,7 +639,7 @@ func TestStoreSavesReceivedCounts(t *testing.T) {
 func receivedCounts(t *testing.T, d *db.DB, id string) device.Received {
 	t.Helper()
 	var r device.Received
-	row := d.QueryRow(`SELECT received_topic, received_device, received_stream, received_poll FROM device WHERE id = $1`, id)
-	require.Nil(t, row.Scan(&r.Topic, &r.Device, &r.Stream, &r.Poll))
+	row := d.QueryRow(`SELECT received_topic, received_device FROM device WHERE id = $1`, id)
+	require.Nil(t, row.Scan(&r.Topic, &r.Device))
 	return r
 }

@@ -1,6 +1,7 @@
 // This is a separate file since the other utils import `config.js`, which depends on `window`
 // and cannot be used in the service worker
 
+import fromMarkdown from "mdast-util-from-markdown";
 import emojisMapped from "./emojisMapped";
 import { ACTION_HTTP, ACTION_VIEW } from "./actions";
 
@@ -63,53 +64,63 @@ export const validMessageIcon = (url) => {
   }
 };
 
-// Strips Markdown syntax for OS notifications, which cannot render it. Only applied to
-// notifications (not in-app), and only when the message is marked text/markdown, so
-// plain-text bodies with literal *, _ or # pass through untouched. Code spans and
-// fenced blocks are protected verbatim via placeholders.
+const HTML_TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g;
+
+// Joins block-level nodes, keeping at most one blank line between them
+const blocksToText = (nodes) => {
+  let text = "";
+  let previous;
+  nodes.forEach((node) => {
+    const block = markdownNodeToText(node);
+    if (!block) return;
+    if (previous) {
+      text += "\n".repeat(Math.min(2, Math.max(1, node.position.start.line - previous.position.end.line)));
+    }
+    text += block;
+    previous = node;
+  });
+  return text;
+};
+
+const markdownNodeToText = (node) => {
+  switch (node.type) {
+    case "root":
+    case "blockquote":
+    case "listItem":
+      return blocksToText(node.children);
+    case "list":
+      // Numbers carry meaning, bullets do not
+      return node.children.map((item, i) => `${node.ordered ? `${(node.start ?? 1) + i}. ` : ""}${markdownNodeToText(item)}`).join("\n");
+    case "code":
+      // "``` some text" without a closing fence parses as an empty block with "some text" as its language
+      return node.value || [node.lang, node.meta].filter(Boolean).join(" ");
+    case "html":
+      return node.value.replace(HTML_TAG, "").trim();
+    case "image":
+      return node.alt || "";
+    case "break":
+      return "\n";
+    case "definition":
+    case "thematicBreak":
+      return "";
+    default:
+      return node.value ?? node.children?.map(markdownNodeToText).join("") ?? "";
+  }
+};
+
+// Turns Markdown into plain text for OS notifications, which cannot render it. Only applied to
+// notifications (not in-app), and only when the message is marked text/markdown. This uses the
+// same parser as the in-app view (see MarkdownContent.jsx), so literal characters that the app
+// shows are never removed.
 export const stripMarkdown = (text) => {
   if (!text) return "";
-  // Pick a marker that does not occur in the input, so literal private-use characters
-  // in a notification can never be mistaken for one of our placeholders.
-  let marker = "\uE000";
-  while (text.includes(marker)) marker += "\uE000";
-  const protectedChunks = [];
-  const protect = (chunk) => {
-    const token = `${marker}${protectedChunks.length}${marker}`;
-    protectedChunks.push(chunk);
-    return token;
-  };
-  const out = text
-    // Fenced code blocks: keep the code, drop the fence and language line
-    .replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => protect(code.replace(/\n$/, "")))
-    // Inline code spans; they must not swallow the placeholder of a fenced block
-    .replace(/`(?!`)([^`\uE000]+)`/g, (_, code) => protect(code))
-    // Images: keep the alt text
-    .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
-    // Links: keep the link text; autolinks keep the URL
-    .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
-    .replace(/<((?:https?|ftp):\/\/[^>\s]+)>/g, "$1")
-    // Bold/italic/strikethrough: as in Markdown, a marker next to whitespace does not open or
-    // close emphasis, and underscores inside words (file_name, a__b__c) are literal
-    .replace(/\*\*\*(?!\s)([^*]*[^*\s])\*\*\*/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])___(?!\s)([^_]*[^_\s])___(?![\p{L}\p{N}_])/gu, "$1$2")
-    .replace(/\*\*(?!\s)([^*]*[^*\s])\*\*/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])__(?!\s)([^_]*[^_\s])__(?![\p{L}\p{N}_])/gu, "$1$2")
-    .replace(/~~(?!\s)([^~]*[^~\s])~~/g, "$1")
-    .replace(/(^|[\s(])\*(?![\s*])([^*\n]*[^*\s])\*/g, "$1$2")
-    .replace(/(^|[\s(])_(?![\s_])([^_\n]*[^_\s])_(?![\p{L}\p{N}_])/gu, "$1$2")
-    // Block-level: headers, blockquotes, list markers, horizontal rules, HTML tags
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^>\s?/gm, "")
-    .replace(/^[\s]*([-*+]|\d+[.)])\s+/gm, "")
-    .replace(/^\s*([-*_]{3,}|\*{3,})\s*$/gm, "")
-    // Only strip things that actually look like tags, so literal text such as "x < 5 > y" survives
-    .replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?\/?>/g, "");
-  return out
-    .split(marker)
-    .map((part, i) => (i % 2 === 1 ? (protectedChunks[Number(part)] ?? "") : part))
-    .join("");
+  try {
+    // A message that is all syntax (e.g. "---") is better shown as is than as an empty notification
+    return markdownNodeToText(fromMarkdown(text)) || text;
+  } catch (e) {
+    console.warn("[notificationUtils] Unable to parse Markdown, showing the message as is", e);
+    return text;
+  }
 };
 
 const notificationBody = (m) => {

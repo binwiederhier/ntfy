@@ -2,6 +2,18 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { createRequire } from "node:module";
+
+// The browser build of parse-entities (used by the Markdown parser) decodes HTML entities via
+// "document", which does not exist in a service worker, so use its table-based variant there
+const workerSafeEntities = () => ({
+  name: "worker-safe-entities",
+  enforce: "pre",
+  resolveId: (source) =>
+    /^(parse-entities|\.)\/decode-entity(\.js)?$/.test(source)
+      ? createRequire(import.meta.url).resolve("parse-entities/decode-entity.js")
+      : null,
+});
 
 export default defineConfig(({ mode }) => ({
   build: {
@@ -26,6 +38,7 @@ export default defineConfig(({ mode }) => ({
         navigateFallback: "index.html",
       },
       injectManifest: {
+        buildPlugins: { vite: [workerSafeEntities()] },
         globPatterns: ["**/*.{js,css,html,ico,png,svg,json}"],
         globIgnores: ["config.js"],
         manifestTransforms: [

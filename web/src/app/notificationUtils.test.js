@@ -191,20 +191,47 @@ describe("stripMarkdown", () => {
     ["*italic* text", "italic text"],
     ["_italic_ text", "italic text"],
     ["***both*** text", "both text"],
-    ["~~gone~~ text", "gone text"],
     ["a `code` span", "a code span"],
     ["see [the docs](https://example.com/docs)", "see the docs"],
-    ["see [the docs][ref]", "see the docs"],
+    ["see [the docs][ref]\n\n[ref]: https://example.com", "see the docs"],
     ["visit <https://example.com> now", "visit https://example.com now"],
     ["![screenshot](https://example.com/s.png) after", "screenshot after"],
     ["# Heading\nbody", "Heading\nbody"],
     ["> quoted\nnext", "quoted\nnext"],
     ["- one\n- two", "one\ntwo"],
-    ["1. first\n2. second", "first\nsecond"],
+    ["1. first\n2. second", "1. first\n2. second"],
     ["before\n\n---\n\nafter", "before\n\nafter"],
     ["a <b>bold</b> word", "a bold word"],
     ["run `npm **test**` now", "run npm **test** now"],
   ])("strips %j", (input, expected) => {
+    expect(stripMarkdown(input)).toBe(expected);
+  });
+
+  // Text that the in-app view shows as written must survive
+  it.each([
+    "matrix[i][j] = 0",
+    "[ERROR][db] connection refused",
+    "if i<n && j>0 then stop",
+    "sort <data | uniq >out.txt",
+    "We first shipped this in\n1999. It still works",
+    "-_-",
+    "---",
+    "~~not strikethrough without GFM~~",
+    "Disk ~~~ 91% full on db1",
+    "see [the docs][ref]",
+  ])("does not change %j", (input) => {
+    expect(stripMarkdown(input)).toBe(input);
+  });
+
+  it.each([
+    ["Error: ```timeout``` on host1\nRetrying ```3``` times", "Error: timeout on host1\nRetrying 3 times"],
+    ["[WARN](retry 3 of 5) upload", "[WARN](retry 3 of 5) upload"],
+    ["    - old line\n    + new line", "- old line\n+ new line"],
+    ["``` disk full", "disk full"],
+    ["free space now\n~~~ end", "free space now\nend"],
+    ["a &amp; b &copy;", "a & b \u00a9"],
+    ["<div>\nkept\n</div>", "kept"],
+  ])("converts %j", (input, expected) => {
     expect(stripMarkdown(input)).toBe(expected);
   });
 

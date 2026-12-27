@@ -739,11 +739,10 @@ func TestServer_WebPush_Send_RecordSize(t *testing.T) {
 	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
 	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
 
-	// The longest message that fits, and one byte more, which falls back to the default
+	// The longest message that fits, and one byte more, which is not sent
 	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit)))
 	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
-	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit+1)))
-	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
+	require.ErrorIs(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit+1)), webpush.ErrMaxPadExceeded)
 }
 
 func TestServer_WebPush_Publish_LongMessageMozillaFitsSmallRecord(t *testing.T) {
@@ -784,59 +783,46 @@ func TestServer_WebPush_Send_TooLargeKeepsSubscription(t *testing.T) {
 	requireSubscriptionCount(t, s, "test-topic", 1)
 }
 
-func TestWebPushRecordSize(t *testing.T) {
+func TestWebPushEndpointMozilla(t *testing.T) {
 	tests := []struct {
-		name       string
-		endpoint   string
-		payloadLen int
-		expected   uint32
+		name     string
+		endpoint string
+		expected bool
 	}{
 		{
-			name:       "Mozilla",
-			endpoint:   "https://updates.push.services.mozilla.com/wpush/v2/AAAB",
-			payloadLen: 100,
-			expected:   webPushMozillaRecordSize,
+			name:     "Mozilla",
+			endpoint: "https://updates.push.services.mozilla.com/wpush/v2/AAAB",
+			expected: true,
 		},
 		{
-			name:       "Mozilla host suffix",
-			endpoint:   "https://foo.mozaws.net/push",
-			payloadLen: 100,
-			expected:   webPushMozillaRecordSize,
+			name:     "Mozilla host suffix",
+			endpoint: "https://foo.mozaws.net/push",
+			expected: true,
 		},
 		{
-			name:       "Mozilla uppercase",
-			endpoint:   "https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB",
-			payloadLen: 100,
-			expected:   webPushMozillaRecordSize,
+			name:     "Mozilla uppercase",
+			endpoint: "https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB",
+			expected: true,
 		},
 		{
-			name:       "Mozilla payload too long",
-			endpoint:   "https://updates.push.services.mozilla.com/wpush/v2/AAAB",
-			payloadLen: webPushMozillaPayloadSizeLimit + 1,
-			expected:   webpush.MaxRecordSize,
+			name:     "Google",
+			endpoint: "https://fcm.googleapis.com/fcm/send/AAAB",
+			expected: false,
 		},
 		{
-			name:       "Google",
-			endpoint:   "https://fcm.googleapis.com/fcm/send/AAAB",
-			payloadLen: 100,
-			expected:   webpush.MaxRecordSize,
+			name:     "Apple",
+			endpoint: "https://web.push.apple.com/push/AAAB",
+			expected: false,
 		},
 		{
-			name:       "Apple",
-			endpoint:   "https://web.push.apple.com/push/AAAB",
-			payloadLen: 100,
-			expected:   webpush.MaxRecordSize,
-		},
-		{
-			name:       "invalid URL",
-			endpoint:   "not a url",
-			payloadLen: 100,
-			expected:   webpush.MaxRecordSize,
+			name:     "invalid URL",
+			endpoint: "not a url",
+			expected: false,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.expected, webPushRecordSize(tt.endpoint, tt.payloadLen))
+			require.Equal(t, tt.expected, webPushEndpointMozilla(tt.endpoint))
 		})
 	}
 }

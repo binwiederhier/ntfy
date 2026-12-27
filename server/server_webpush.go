@@ -312,11 +312,16 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 			P256dh: sub.P256dh,
 		},
 	}
+	// Mozilla endpoints need the smaller record size, or Firefox for Android rejects the push
+	recordSize := webpush.MaxRecordSize
+	if webPushSendMozilla(sub.Endpoint) {
+		recordSize = webPushMozillaRecordSize
+	}
 	resp, err := webpush.SendNotification(message, payload, &webpush.Options{
 		Subscriber:      s.config.WebPushEmailAddress,
 		VAPIDPublicKey:  s.config.WebPushPublicKey,
 		VAPIDPrivateKey: s.config.WebPushPrivateKey,
-		RecordSize:      webPushRecordSize(sub.Endpoint, len(message)),
+		RecordSize:      recordSize,
 		Urgency:         webpush.UrgencyHigh, // iOS requires this to ensure delivery
 		TTL:             int(s.config.CacheDuration.Seconds()),
 		HTTPClient:      webPushHTTPClient,
@@ -350,16 +355,6 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 		return errHTTPInternalErrorWebPushUnableToPublish.With(sub).With(contexters...)
 	}
 	return nil
-}
-
-// webPushRecordSize returns the record size for a message: Mozilla endpoints get the smaller record
-// size, so Firefox for Android accepts it. Messages too long for that (the body is cut to fit, so this
-// is rare) use the default, which desktop Firefox accepts.
-func webPushRecordSize(endpoint string, payloadLen int) uint32 {
-	if payloadLen <= webPushMozillaPayloadSizeLimit && webPushSendMozilla(endpoint) {
-		return webPushMozillaRecordSize
-	}
-	return webpush.MaxRecordSize
 }
 
 // closeWebPushResponse drains (bounded) and closes the response body, so the connection is

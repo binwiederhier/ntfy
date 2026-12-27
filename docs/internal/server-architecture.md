@@ -388,6 +388,7 @@ Billing endpoints skip `withAccountSync`; the Stripe webhook drives the sync.
 | PUT/POST, DELETE | `/v1/users/access` | `handleAccessAllow`, `handleAccessReset` |
 | GET/POST/DELETE | `/v1/users/tokens` | `handleUsersTokens{Get,Add,Delete}` |
 | POST | `/v1/users/password/reset` | `handleUsersPasswordReset` |
+| POST | `/v1/users/email/primary` | `handleUsersEmailSetPrimary` |
 | GET (admins), POST, PUT, DELETE | `/v1/tiers` | `handleAdminTiers{Get,Add,Update,Delete}`; a non-admin GET falls through to `handleBillingTiersGet` |
 
 The admin socket (`experimental-listen-admin-unix`, `handleAdminSocket`) serves only

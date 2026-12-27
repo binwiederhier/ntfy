@@ -348,6 +348,25 @@ func TestServer_WebConfig_TermsURL(t *testing.T) {
 	})
 }
 
+func TestServer_WebConfig_LegalURLs(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		rr := request(t, s, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"privacy_url":""`)
+		require.Contains(t, rr.Body.String(), `"legal_notice_url":""`)
+
+		conf := newTestConfig(t, databaseURL)
+		conf.PrivacyURL = "https://ntfy.sh/docs/privacy/"
+		conf.LegalNoticeURL = "https://ntfy.sh/docs/imprint/"
+		s2 := newTestServer(t, conf)
+		rr = request(t, s2, "GET", "/v1/config", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), `"privacy_url":"https://ntfy.sh/docs/privacy/"`)
+		require.Contains(t, rr.Body.String(), `"legal_notice_url":"https://ntfy.sh/docs/imprint/"`)
+	})
+}
+
 // TestServer_MetricsEnabled ensures that the /metrics endpoint serves the registered ntfy metrics
 // once the metrics handler is set (as Serve does when enable-metrics is configured).
 func TestServer_MetricsEnabled(t *testing.T) {
@@ -1748,7 +1767,7 @@ func TestServer_AccountEmailVerify_UserWithoutTier(t *testing.T) {
 		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Starting email verification should NOT return 401
-		response := request(t, s, "PUT", "/v1/account/email", `{"email":"ben@example.com"}`, map[string]string{
+		response := request(t, s, "PUT", "/v1/account/email", `{"email":"ben@example.com","password":"ben"}`, map[string]string{
 			"Authorization": util.BasicAuth("ben", "ben"),
 		})
 		// The request may fail (SMTP not available), but it must NOT be a 401
@@ -2336,6 +2355,31 @@ func TestServer_PublishAsJSON_Invalid(t *testing.T) {
 		body := `{"topic":"mytopic",INVALID`
 		response := request(t, s, "PUT", "/", body, nil)
 		require.Equal(t, 400, response.Code)
+	})
+}
+
+// TestServer_PublishAsJSON_MessageOverSizeLimit_BecomesAttachment is a regression test for #2341:
+// transformBodyJSON replaced r.Body with the message but kept the JSON request's ContentLength,
+// so an oversized JSON message failed in the attachment path with "content length mismatch" (500)
+// instead of becoming an attachment like a plain PUT/POST of the same body.
+func TestServer_PublishAsJSON_MessageOverSizeLimit_BecomesAttachment(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfig(t, databaseURL))
+		content := strings.Repeat("a", 5000) // > 4096 (default message-size-limit)
+		body := fmt.Sprintf(`{"topic":"mytopic","message":%q}`, content)
+		response := request(t, s, "POST", "/", body, nil)
+		require.Equal(t, 200, response.Code)
+
+		msg := toMessage(t, response.Body.String())
+		require.NotNil(t, msg.Attachment)
+		require.Equal(t, "attachment.txt", msg.Attachment.Name)
+		require.Equal(t, int64(len(content)), msg.Attachment.Size)
+		require.FileExists(t, filepath.Join(s.config.AttachmentCacheDir, msg.ID))
+
+		path := strings.TrimPrefix(msg.Attachment.URL, "http://127.0.0.1:12345")
+		response = request(t, s, "GET", path, "", nil)
+		require.Equal(t, 200, response.Code)
+		require.Equal(t, content, response.Body.String())
 	})
 }
 

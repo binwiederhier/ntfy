@@ -807,6 +807,18 @@ func TestCLI_Serve_TermsURLValidation(t *testing.T) {
 	require.Contains(t, err.Error(), "terms-url must start with http:// or https://")
 }
 
+func TestCLI_Serve_LegalURLsValidation(t *testing.T) {
+	for _, name := range []string{"privacy-url", "legal-notice-url"} {
+		t.Run(name, func(t *testing.T) {
+			configFile := newEmptyFile(t) // Avoid issues with existing server.yml file on system
+			app, _, _, _ := newTestApp()
+			err := app.Run([]string{"ntfy", "serve", "--config=" + configFile, "--" + name + "=ntfy.sh/docs/"})
+			require.Error(t, err)
+			require.Contains(t, err.Error(), name+" must start with http:// or https://")
+		})
+	}
+}
+
 func TestServe_ClusterFlagsOldNames(t *testing.T) {
 	// The "experimental-" names are deprecated but must keep working for a few releases, see docs/deprecations.md
 	names := []string{

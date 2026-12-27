@@ -1,13 +1,19 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
 )
@@ -25,7 +31,7 @@ func TestServer_Devices_DuplicateTopics(t *testing.T) {
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"},{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 	})
@@ -46,7 +52,7 @@ func TestServer_Devices_RegisterAndUpdate(t *testing.T) {
 		require.NotContains(t, rr.Body.String(), "fcm_topics")
 		require.Contains(t, rr.Body.String(), `"requested_delivery":"topic"`)
 
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Empty(t, targets) // The app is on FCM topics (no delivery means topic)
 
@@ -71,7 +77,7 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 		require.Equal(t, 200, rr.Code)
 		resp := toDeviceResponse(t, rr.Body.String())
 		require.Equal(t, "device", resp.RequestedDelivery)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Empty(t, targets)
 
@@ -79,7 +85,7 @@ func TestServer_Devices_DefaultDeliveryDevice(t *testing.T) {
 		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+resp.ID+`","fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "device", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
-		targets, err = s.devices.TargetsForTopic("news")
+		targets, err = s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, resp.ID, targets[0].DeviceID)
@@ -95,7 +101,7 @@ func TestServer_Devices_ClientDeviceWithServerTopic(t *testing.T) {
 		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		require.Equal(t, "topic", toDeviceResponse(t, rr.Body.String()).RequestedDelivery)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 	})
@@ -203,7 +209,7 @@ func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 			"Authorization": util.BasicAuth("phil", "phil"),
 		})
 		require.Equal(t, 200, rr.Code)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Len(t, targets, 1)
 		require.Equal(t, u.ID, targets[0].UserID)
@@ -220,7 +226,7 @@ func TestServer_Devices_Delete(t *testing.T) {
 
 		rr = request(t, s, "DELETE", "/v1/devices/"+id, "", nil)
 		require.Equal(t, 200, rr.Code)
-		targets, err := s.devices.TargetsForTopic("news")
+		targets, err := s.devices.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
 		require.Empty(t, targets)
 
@@ -245,6 +251,21 @@ func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
 		s.devices = device.NewSQLiteStore(userDB)
 	}
 	return s
+}
+
+// ageDevice sets the device's last registration to age ago
+func ageDevice(t *testing.T, s *Server, conf *Config, id string, age time.Duration) {
+	query := fmt.Sprintf("UPDATE device SET updated_at = %d WHERE id = '%s'", time.Now().Add(-age).Unix(), id)
+	if s.db != nil {
+		_, err := s.db.Exec(query)
+		require.Nil(t, err)
+		return
+	}
+	userDB, err := user.OpenSQLite(conf.AuthFile)
+	require.Nil(t, err)
+	defer userDB.Close()
+	_, err = userDB.Exec(query)
+	require.Nil(t, err)
 }
 
 func toDeviceResponse(t *testing.T, s string) *apiDeviceResponse {
@@ -308,23 +329,84 @@ func TestServer_Devices_ChangeLimit(t *testing.T) {
 	})
 }
 
-func TestServer_Devices_RegistryFull(t *testing.T) {
+func TestServer_Devices_CountGauge(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// There is no cap on the registry; the manager exports its size, so an alert can catch it growing
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		for _, fid := range []string{"t1", "t2", "t3"} {
+			rr := request(t, s, "POST", "/v1/devices", `{"fid":"`+fid+`","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+			require.Equal(t, 200, rr.Code)
+		}
+		s.execManager()
+		require.Equal(t, float64(3), testutil.ToFloat64(metrics.Devices))
+	})
+}
+
+func TestServer_Devices_PruneExpiredTopicDelivery(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		s := newTestServerWithDevices(t, conf)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[{"topic":"news"}]}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
 
-		// The manager keeps the count
+		// Not refreshed for longer than the expiry: the manager deletes it
 		s.execManager()
-		require.Equal(t, int64(1), s.devicesCount.Load())
+		existing, err := s.devices.Lookup(id, "")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		ageDevice(t, s, conf, id, deviceTopicDeliveryExpiry+time.Hour)
+		s.execManager()
+		existing, err = s.devices.Lookup(id, "")
+		require.Nil(t, err)
+		require.Empty(t, existing)
+	})
+}
 
-		// A full registry refuses new devices, but not updates
-		s.devicesCount.Store(deviceRegistryLimit)
-		rr = request(t, s, "POST", "/v1/devices", `{"fid":"t2","platform":"ios","version":"1.9.0","topics":[]}`, nil)
-		require.Equal(t, 507, rr.Code)
-		require.Equal(t, 50702, toHTTPError(t, rr.Body.String()).Code)
-		rr = request(t, s, "POST", "/v1/devices", `{"id":"`+id+`","fid":"t1","platform":"ios","version":"1.9.1","topics":[]}`, nil)
+func TestServer_Devices_NewDeviceNetworkLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// Every /64 is its own visitor (the default prefix), but one /48 shares a larger limit
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		fromNetwork := func(prefix string, i int) func(r *http.Request) {
+			return func(r *http.Request) {
+				r.RemoteAddr = fmt.Sprintf("[%s:%x::1]:1234", prefix, i)
+			}
+		}
+		for i := 0; i < deviceCreationNetworkIPv6LimitBurst; i++ {
+			rr := request(t, s, "POST", "/v1/devices", `{"fid":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", i))
+			require.Equal(t, 200, rr.Code)
+		}
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", 999))
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42912, toHTTPError(t, rr.Body.String()).Code)
+
+		// Another /48 is not affected
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"ty","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:2", 1))
 		require.Equal(t, 200, rr.Code)
 	})
+}
+
+func TestServer_Devices_StoresReceivedCounts(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		s := newTestServerWithDevices(t, conf)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.26.0","topics":[{"topic":"news"}],"received":{"topic":1,"device":-2}}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+		require.Equal(t, device.Received{Topic: 1}, deviceReceived(t, s, conf, id)) // Negative counts are stored as 0
+	})
+}
+
+func deviceReceived(t *testing.T, s *Server, conf *Config, id string) device.Received {
+	query := fmt.Sprintf("SELECT received_topic, received_device FROM device WHERE id = '%s'", id)
+	userDB := s.db
+	if userDB == nil {
+		var err error
+		userDB, err = user.OpenSQLite(conf.AuthFile)
+		require.Nil(t, err)
+		defer userDB.Close()
+	}
+	var r device.Received
+	require.Nil(t, userDB.QueryRow(query).Scan(&r.Topic, &r.Device))
+	return r
 }

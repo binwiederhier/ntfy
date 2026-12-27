@@ -231,6 +231,8 @@ type Config struct {
 	StripePriceCacheDuration             time.Duration
 	BillingContact                       string
 	TermsURL                             string // If set, signups must accept the terms of service at this URL
+	PrivacyURL                           string // If set, the web app links to the privacy policy at this URL
+	LegalNoticeURL                       string // If set, the web app links to the legal notice (imprint) at this URL
 	EnableSignup                         bool   // Enable creation of accounts via API and UI
 	EnableLogin                          bool
 	RequireLogin                         bool
@@ -368,6 +370,8 @@ func NewConfig() *Config {
 		StripePriceCacheDuration:             DefaultStripePriceCacheDuration,
 		BillingContact:                       "",
 		TermsURL:                             "",
+		PrivacyURL:                           "",
+		LegalNoticeURL:                       "",
 		EnableSignup:                         false,
 		EnableLogin:                          false,
 		EnableReservations:                   false,

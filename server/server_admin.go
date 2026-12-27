@@ -33,6 +33,7 @@ var (
 		apiUsersAccessPath,
 		apiUsersTokensPath,
 		apiUsersPasswordResetPath,
+		apiUsersEmailPrimaryPath,
 		apiTiersPath,
 	}
 
@@ -435,6 +436,31 @@ func (s *Server) handleUsersPasswordReset(w http.ResponseWriter, r *http.Request
 		Link:  link,
 		Email: email,
 	})
+}
+
+// handleUsersEmailSetPrimary sets the user's primary email (POST /v1/users/email/primary). The
+// address may be new to the account; the admin has verified it by other means.
+func (s *Server) handleUsersEmailSetPrimary(w http.ResponseWriter, r *http.Request, v *visitor) error {
+	req, err := readJSONWithLimit[apiUsersEmailPrimaryRequest](r.Body, jsonBodyBytesLimit, false)
+	if err != nil {
+		return err
+	} else if !emailAddressRegex.MatchString(req.Email) {
+		return errHTTPBadRequestEmailAddressInvalid
+	}
+	u, err := s.userManager.User(req.Username)
+	if err != nil {
+		return mapUserErrorToHTTP(err)
+	} else if u.IsAdmin() && !isAdminSocketRequest(r) {
+		return errHTTPForbiddenAdminSocketOnly
+	}
+	adminLog(v, r).Info("Setting primary email of user %s", req.Username)
+	err = s.userManager.SetPrimaryEmailAllowUnverified(u.ID, req.Email)
+	if errors.Is(err, user.ErrEmailPrimaryElsewhere) {
+		return errHTTPConflictEmailPrimaryElsewhere
+	} else if err != nil {
+		return err
+	}
+	return s.writeJSON(w, newSuccessResponse())
 }
 
 func (s *Server) handleAdminTiersGet(w http.ResponseWriter, r *http.Request, v *visitor) error {

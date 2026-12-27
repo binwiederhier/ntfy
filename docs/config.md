@@ -1657,6 +1657,19 @@ experimental-firebase-limit: "visitor-burst=5,visitor-refill=1m,topic-burst=10,t
     This option is experimental and will go away in the future, once ntfy delivers to each device (by Firebase installation ID) instead of FCM
     topics (see [#2249](https://github.com/binwiederhier/ntfy/issues/2249)).
 
+Apps can also register their device with the server, so that it sends messages to each device's Firebase installation ID
+instead of an FCM topic (see [#2251](https://github.com/binwiederhier/ntfy/issues/2251)). Since the server checks each
+device's read access, the device gets the full content of protected topics. `experimental-firebase-default-delivery`
+decides which one the server asks newly registered apps to use: `topic` (default) keeps FCM topics, `device` switches
+them to per-device delivery. A device only uses one of the two at a time, so it gets each message once:
+
+```
+experimental-firebase-default-delivery: device
+```
+
+!!! warning
+    This option is experimental and temporary. It will go away once all apps use per-device delivery.
+
 ## iOS instant notifications
 Unlike Android, iOS heavily restricts background processing, which sadly makes it impossible to implement instant 
 push notifications without a central server. 
@@ -1810,6 +1823,17 @@ existed before `terms-url` was set are not asked either. When `terms-url` is uns
 
 ``` yaml
 terms-url: "https://ntfy.example.com/docs/terms/"
+```
+
+## Privacy policy and legal notice
+In some countries (e.g. Germany), a website must always show links to its privacy policy and legal notice (imprint),
+even for a self-hosted server. To link to them in the web app, set `privacy-url` and `legal-notice-url`. The links
+are shown at the bottom of the navigation, and on the login and signup pages, next to the terms of service link if
+[`terms-url`](#terms-of-service) is set. Links that are not set are not shown.
+
+``` yaml
+privacy-url: "https://ntfy.example.com/docs/privacy/"
+legal-notice-url: "https://ntfy.example.com/docs/imprint/"
 ```
 
 ## Payments
@@ -2343,7 +2367,7 @@ subscribers on all of them. It requires **PostgreSQL** as the database backend (
 the tables the nodes coordinate through. If you use [attachments](#attachments), the nodes also need shared attachment
 storage, since a node's local cache directory cannot serve files uploaded via another node.
 
-Clustering is enabled by setting `cluster-listen`. (Up to v2.38.0, the cluster options were prefixed with
+Clustering is enabled by setting `cluster-listen`. (Before v2.39.0, the cluster options were prefixed with
 `experimental-`, e.g. `experimental-cluster-listen`. The old names still work for now, see
 [deprecations](deprecations.md).) Nodes find each other through the shared database and
 forward published messages to each other over a private HTTP listener. Every node also reads new messages from the
@@ -2612,6 +2636,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `cert-file`                                | `NTFY_CERT_FILE`                                | *filename*                                          | -                 | HTTPS/TLS certificate file, only used if `listen-https` is set.                                                                                                                                                                         |
 | `firebase-key-file`                        | `NTFY_FIREBASE_KEY_FILE`                        | *filename*                                          | -                 | If set, also publish messages to a Firebase Cloud Messaging (FCM) topic for your app. This is optional and only required to save battery when using the Android app. See [Firebase (FCM)](#firebase-fcm).                               |
 | `experimental-firebase-limit`              | `NTFY_EXPERIMENTAL_FIREBASE_LIMIT`              | *string*, e.g. `defaults`                           | -                 | If set, limit the messages sent to Firebase per visitor and topic, against FCM's topic fanout limit. Experimental, will go away in the future. See [Firebase (FCM)](#firebase-fcm).                                                     |
+| `experimental-firebase-default-delivery`   | `NTFY_EXPERIMENTAL_FIREBASE_DEFAULT_DELIVERY`   | `topic` or `device`                                 | `topic`           | What the server asks newly registered apps to use: FCM topics, or sending to each device's Firebase installation ID. Experimental and temporary. See [Firebase (FCM)](#firebase-fcm).                          |
 | `database-url`                             | `NTFY_DATABASE_URL`                             | *string (connection URL)*                           | -                 | PostgreSQL connection string (e.g. `postgres://user:pass@host:5432/ntfy`). If set, uses PostgreSQL for all database-backed stores (message cache, user manager, web push) instead of SQLite. See [database options](#database-options). |
 | `cluster-node-id`             | `NTFY_CLUSTER_NODE_ID`             | *string*                                            | -                 | Stable per-node identifier (e.g. the hostname).                                                                                                                                                 |
 | `cluster-listen`              | `NTFY_CLUSTER_LISTEN`              | `[host]:port`                                       | -                 | Private listen address for node-to-node traffic; setting it enables clustering (requires `database-url`).                                                                                        |
@@ -2683,6 +2708,8 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `stripe-webhook-key`                       | `NTFY_STRIPE_WEBHOOK_KEY`                       | *string*                                            | -                 | Payments: Key required to validate the authenticity of incoming webhooks from Stripe                                                                                                                                                    |
 | `billing-contact`                          | `NTFY_BILLING_CONTACT`                          | *email address* or *website*                        | -                 | Payments: Email or website displayed in Upgrade dialog as a billing contact                                                                                                                                                             |
 | `terms-url`                                | `NTFY_TERMS_URL`                                | *URL*                                               | -                 | If set, users must accept the terms of service at this URL to sign up                                                                                                                                                                   |
+| `privacy-url`                              | `NTFY_PRIVACY_URL`                              | *URL*                                               | -                 | If set, the web app links to the privacy policy at this URL                                                                                                                                                                             |
+| `legal-notice-url`                         | `NTFY_LEGAL_NOTICE_URL`                         | *URL*                                               | -                 | If set, the web app links to the legal notice (imprint) at this URL                                                                                                                                                                     |
 | `web-push-public-key`                      | `NTFY_WEB_PUSH_PUBLIC_KEY`                      | *string*                                            | -                 | Web Push: Public Key. Run `ntfy webpush keys` to generate                                                                                                                                                                               |
 | `web-push-private-key`                     | `NTFY_WEB_PUSH_PRIVATE_KEY`                     | *string*                                            | -                 | Web Push: Private Key. Run `ntfy webpush keys` to generate                                                                                                                                                                              |
 | `web-push-file`                            | `NTFY_WEB_PUSH_FILE`                            | *string*                                            | -                 | Web Push: Database file that stores subscriptions                                                                                                                                                                                       |
@@ -2736,6 +2763,7 @@ OPTIONS:
    --key-file value, --key_file value, -K value                                                                           private key file, if listen-https is set [$NTFY_KEY_FILE]
    --cert-file value, --cert_file value, -E value                                                                         certificate file, if listen-https is set [$NTFY_CERT_FILE]
    --firebase-key-file value, --firebase_key_file value, -F value                                                         Firebase credentials file; if set additionally publish to FCM topic [$NTFY_FIREBASE_KEY_FILE]
+   --experimental-firebase-default-delivery value, --experimental_firebase_default_delivery value                         how newly registered apps should get Firebase messages: topic (FCM topics) or device (sent to each device's Firebase installation ID) (experimental, temporary while apps switch; will be removed in a future release) (default: "topic") [$NTFY_EXPERIMENTAL_FIREBASE_DEFAULT_DELIVERY]
    --experimental-firebase-limit value, --experimental_firebase_limit value                                               limit Firebase messages per visitor and topic, e.g. 'defaults' or 'visitor-burst=5,visitor-refill=1m,topic-burst=10,topic-refill=6m' (experimental, for FCM's topic fanout limit; will be removed in a future release) [$NTFY_EXPERIMENTAL_FIREBASE_LIMIT]
    --cache-file value, --cache_file value, -C value                                                                       cache file used for message caching [$NTFY_CACHE_FILE]
    --cache-duration since, --cache_duration since, -b since                                                               buffer messages for this time to allow since requests (default: "12h") [$NTFY_CACHE_DURATION]
@@ -2793,6 +2821,8 @@ OPTIONS:
    --stripe-secret-key value, --stripe_secret_key value                                                                   key used for the Stripe API communication, this enables payments [$NTFY_STRIPE_SECRET_KEY]
    --stripe-webhook-key value, --stripe_webhook_key value                                                                 key required to validate the authenticity of incoming webhooks from Stripe [$NTFY_STRIPE_WEBHOOK_KEY]
    --terms-url value, --terms_url value                                                                                   URL of the terms of service that users must accept to sign up [$NTFY_TERMS_URL]
+   --privacy-url value, --privacy_url value                                                                               URL of the privacy policy, linked in the web app [$NTFY_PRIVACY_URL]
+   --legal-notice-url value, --legal_notice_url value                                                                     URL of the legal notice (imprint), linked in the web app [$NTFY_LEGAL_NOTICE_URL]
    --billing-contact value, --billing_contact value                                                                       e-mail or website to display in upgrade dialog (only if payments are enabled) [$NTFY_BILLING_CONTACT]
    --enable-metrics, --enable_metrics                                                                                     if set, Prometheus metrics are exposed via the /metrics endpoint (default: false) [$NTFY_ENABLE_METRICS]
    --metrics-listen-http value, --metrics_listen_http value                                                               ip:port used to expose the metrics endpoint (implicitly enables metrics) [$NTFY_METRICS_LISTEN_HTTP]

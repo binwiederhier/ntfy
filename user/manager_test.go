@@ -23,7 +23,7 @@ import (
 
 const (
 	minBcryptTimingMillis = int64(40) // Ideally should be >100ms, but this should also run on a Raspberry Pi without massive resources
-	latestSchemaVersion   = 13        // The user schema's version after all migrations; bump with every migration
+	latestSchemaVersion   = 14        // The user schema's version after all migrations; bump with every migration
 )
 
 // newManagerFunc creates a Manager with the given config. Calling it multiple
@@ -3691,7 +3691,7 @@ func TestManager_AccountReadsUsePrimary(t *testing.T) {
 func TestMigrationFrom9To10SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom9To10(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 9 WHERE id = 1`, `UPDATE user SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
+	testMigrationFrom9To10(t, a, sqliteDropReceivedColumnsQuery+`ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 9 WHERE id = 1`, `UPDATE user SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated9To10(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT stats_messages, stats_emails, stats_calls FROM user`)
 	checkMigratedSqliteSchema(t, filename)
@@ -3707,7 +3707,7 @@ func TestMigrationFrom9To10Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom9To10(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 9 WHERE store = 'user'`, `UPDATE "user" SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
+	testMigrationFrom9To10(t, open(), postgresDropReceivedColumnsQuery+`ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 9 WHERE store = 'user'`, `UPDATE "user" SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
 	checkMigrated9To10(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT stats_messages, stats_emails, stats_calls FROM "user"`)
 }
 
@@ -3743,7 +3743,7 @@ func checkMigrated9To10(t *testing.T, a *Manager, selectVersionQuery, selectStat
 func TestMigrationFrom10To11SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom10To11(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 10 WHERE id = 1`)
+	testMigrationFrom10To11(t, a, sqliteDropReceivedColumnsQuery+`ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 10 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated10To11(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
 	checkMigratedSqliteSchema(t, filename)
@@ -3759,7 +3759,7 @@ func TestMigrationFrom10To11Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom10To11(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 10 WHERE store = 'user'`)
+	testMigrationFrom10To11(t, open(), postgresDropReceivedColumnsQuery+`ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 10 WHERE store = 'user'`)
 	checkMigrated10To11(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
 }
 
@@ -3791,7 +3791,7 @@ func TestMigrationFrom11To12SQLite(t *testing.T) {
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	testMigrationFrom11To12(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 11 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	checkMigrated11To12(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigrated11To12(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_device_delivery_device'`)
 	checkMigratedSqliteSchema(t, filename)
 }
 
@@ -3806,7 +3806,7 @@ func TestMigrationFrom11To12Postgres(t *testing.T) {
 		return a
 	}
 	testMigrationFrom11To12(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 11 WHERE store = 'user'`)
-	checkMigrated11To12(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+	checkMigrated11To12(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_device_delivery_device'`)
 }
 
 // testMigrationFrom11To12 turns the manager's database back into a version 11 one, and closes it
@@ -3821,8 +3821,8 @@ func testMigrationFrom11To12(t *testing.T, a *Manager, setVersionQuery string) {
 	require.Nil(t, a.Close())
 }
 
-// checkMigrated11To12 checks that the migration created the device tables
-func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
+// checkMigrated11To12 checks that the migration created the device tables and the partial index on device delivery
+func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery, countIndexQuery string) {
 	t.Helper()
 	var version int
 	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
@@ -3834,6 +3834,9 @@ func checkMigrated11To12(t *testing.T, a *Manager, selectVersionQuery string) {
 	var fid string
 	require.Nil(t, a.db.QueryRow(`SELECT d.fid FROM device_topic t JOIN device d ON d.id = t.device_id WHERE t.topic = 'alerts'`).Scan(&fid))
 	require.Equal(t, "fid1", fid)
+	var indexes int
+	require.Nil(t, a.db.QueryRow(countIndexQuery).Scan(&indexes))
+	require.Equal(t, 1, indexes)
 }
 
 func TestManager_AddUserTermsAccepted(t *testing.T) {
@@ -3854,7 +3857,7 @@ func TestManager_AddUserTermsAccepted(t *testing.T) {
 func TestMigrationFrom12To13SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom12To13(t, a, `ALTER TABLE user DROP COLUMN terms_accepted`, `UPDATE schemaVersion SET version = 12 WHERE id = 1`)
+	testMigrationFrom12To13(t, a, sqliteDropReceivedColumnsQuery+`ALTER TABLE user DROP COLUMN terms_accepted`, `UPDATE schemaVersion SET version = 12 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated12To13(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
 	checkMigratedSqliteSchema(t, filename)
@@ -3870,7 +3873,7 @@ func TestMigrationFrom12To13Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom12To13(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted`, `UPDATE schema_version SET version = 12 WHERE store = 'user'`)
+	testMigrationFrom12To13(t, open(), postgresDropReceivedColumnsQuery+`ALTER TABLE "user" DROP COLUMN terms_accepted`, `UPDATE schema_version SET version = 12 WHERE store = 'user'`)
 	checkMigrated12To13(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
 }
 
@@ -3898,6 +3901,56 @@ func checkMigrated12To13(t *testing.T, a *Manager, selectVersionQuery string) {
 	ben, err := a.User("ben")
 	require.Nil(t, err)
 	require.WithinDuration(t, time.Now(), ben.TermsAccepted, 5*time.Second)
+}
+
+// The received columns came with version 14; databases turned back into an older version drop them
+const (
+	sqliteDropReceivedColumnsQuery   = `ALTER TABLE device DROP COLUMN received_topic; ALTER TABLE device DROP COLUMN received_device; `
+	postgresDropReceivedColumnsQuery = `ALTER TABLE device DROP COLUMN received_topic, DROP COLUMN received_device; `
+)
+
+func TestMigrationFrom13To14SQLite(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "user.db")
+	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	testMigrationFrom13To14(t, a, sqliteDropReceivedColumnsQuery+`UPDATE schemaVersion SET version = 13 WHERE id = 1`)
+	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	checkMigrated13To14(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom13To14Postgres(t *testing.T) {
+	schemaDSN := dbtest.CreateTestPostgresSchema(t)
+	open := func() *Manager {
+		host, err := pg.Open(schemaDSN)
+		require.Nil(t, err)
+		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
+		require.Nil(t, err)
+		t.Cleanup(func() { a.Close() })
+		return a
+	}
+	testMigrationFrom13To14(t, open(), postgresDropReceivedColumnsQuery+`UPDATE schema_version SET version = 13 WHERE store = 'user'`)
+	checkMigrated13To14(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+}
+
+// testMigrationFrom13To14 turns the manager's database back into a version 13 one with a device, and closes it
+func testMigrationFrom13To14(t *testing.T, a *Manager, rewindQuery string) {
+	t.Helper()
+	_, err := a.db.Exec(`INSERT INTO device (id, fid, platform, version, last_ip, requested_delivery, delivery, created_at, updated_at) VALUES ('d_1', 'fid1', 'android', '1.26.0', '1.2.3.0', 'topic', 'topic', 1, 1)`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(rewindQuery)
+	require.Nil(t, err)
+	require.Nil(t, a.Close())
+}
+
+// checkMigrated13To14 checks that the migration kept the existing device, with zero counts
+func checkMigrated13To14(t *testing.T, a *Manager, selectVersionQuery string) {
+	t.Helper()
+	var version int
+	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
+	require.Equal(t, latestSchemaVersion, version)
+	var topic, device int
+	require.Nil(t, a.db.QueryRow(`SELECT received_topic, received_device FROM device WHERE id = 'd_1'`).Scan(&topic, &device))
+	require.Equal(t, []int{0, 0}, []int{topic, device})
 }
 
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it

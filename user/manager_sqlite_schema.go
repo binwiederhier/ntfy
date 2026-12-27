@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/util"
 )
 
@@ -430,6 +431,9 @@ const (
 			FOREIGN KEY (device_id) REFERENCES device (id) ON DELETE CASCADE
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
+		CREATE INDEX IF NOT EXISTS idx_device_topic_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryTopic + `';
+		CREATE INDEX IF NOT EXISTS idx_device_device_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables
@@ -443,8 +447,16 @@ const (
 	`
 )
 
+// 13 -> 14: What the app received by FCM over the last 24 hours, by path (see device.Received)
+const (
+	sqliteMigrate13To14UpdateQueries = `
+		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
+	`
+)
+
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery + sqliteMigrate13To14UpdateQueries)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -461,6 +473,7 @@ var (
 		{From: 10, To: 11}: schema.Query(sqliteMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(sqliteMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(sqliteMigrate13To14UpdateQueries),
 	}
 )
 

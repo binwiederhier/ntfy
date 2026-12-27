@@ -232,6 +232,11 @@ type apiUsersPasswordResetRequest struct {
 	SendEmail bool   `json:"send_email"`
 }
 
+type apiUsersEmailPrimaryRequest struct {
+	Username string `json:"username"`
+	Email    string `json:"email"` // Need not be verified; the admin vouches that it is the user's
+}
+
 type apiUsersPasswordResetResponse struct {
 	Link  string `json:"link"`
 	Email string `json:"email,omitempty"` // Address the link was sent to, if send_email was set
@@ -262,9 +267,10 @@ type apiAdminTierDeleteRequest struct {
 }
 
 type apiAccountCreateRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Email    string `json:"email"` // Optional; if set (and SMTP configured), a verification link is sent
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	Email       string `json:"email"`        // Optional; if set (and SMTP configured), a verification link is sent
+	AcceptTerms bool   `json:"accept_terms"` // Required if terms-url is set
 }
 
 type apiAccountPasswordChangeRequest struct {
@@ -315,9 +321,11 @@ type apiAccountPhoneNumberAddRequest struct {
 }
 
 // apiAccountEmailRequest carries an email address for the add/delete/set-primary/resend
-// endpoints (all of which identify an email by address in the JSON body).
+// endpoints (all of which identify an email by address in the JSON body). Password is the
+// caller's current password, required by add, delete and set-primary (GHSA-p5hf-29w6-882v).
 type apiAccountEmailRequest struct {
-	Email string `json:"email"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 // apiAccountEmailVerifyRequest carries the raw magic-link token submitted (unauthenticated)
@@ -432,6 +440,9 @@ type apiConfigResponse struct {
 	EnableReservations  bool     `json:"enable_reservations"`
 	EnableWebPush       bool     `json:"enable_web_push"`
 	BillingContact      string   `json:"billing_contact"`
+	TermsURL            string   `json:"terms_url"`
+	PrivacyURL          string   `json:"privacy_url"`
+	LegalNoticeURL      string   `json:"legal_notice_url"`
 	WebPushPublicKey    string   `json:"web_push_public_key"`
 	DisallowedTopics    []string `json:"disallowed_topics"`
 	ConfigHash          string   `json:"config_hash"`
@@ -497,6 +508,37 @@ type apiStripeSubscriptionUpdatedEvent struct {
 type apiStripeSubscriptionDeletedEvent struct {
 	ID       string `json:"id"`
 	Customer string `json:"customer"`
+}
+
+type apiDeviceRequest struct {
+	ID       string             `json:"id,omitempty"`
+	FID      string             `json:"fid"`
+	Platform string             `json:"platform"`
+	Version  string             `json:"version"`
+	Delivery string             `json:"delivery,omitempty"` // What the app does: "topic" (default) or "device"
+	Topics   []*apiDeviceTopic  `json:"topics"`
+	Received *apiDeviceReceived `json:"received,omitempty"` // Sums over the last 24 hours, see device.Received
+}
+
+type apiDeviceReceived struct {
+	Topic  int `json:"topic"`
+	Device int `json:"device"`
+}
+
+type apiDeviceTopic struct {
+	Topic string `json:"topic"`
+}
+
+type apiDeviceResponse struct {
+	Success           bool                      `json:"success"`
+	ID                string                    `json:"id"`
+	RequestedDelivery string                    `json:"requested_delivery"` // What the server wants: "topic" or "device"
+	Rejected          []*apiDeviceRejectedTopic `json:"rejected"`
+}
+
+type apiDeviceRejectedTopic struct {
+	Topic string `json:"topic"`
+	Code  int    `json:"code"`
 }
 
 type apiWebPushUpdateSubscriptionRequest struct {

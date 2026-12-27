@@ -456,7 +456,7 @@ sequenceDiagram
 
 ### Cluster bucket exchange
 
-Token buckets are per node but shared over the cluster mesh (`experimental-cluster-listen`;
+Token buckets are per node but shared over the cluster mesh (`cluster-listen`;
 `TrackDeltas` is set only then).
 
 ```mermaid

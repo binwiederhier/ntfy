@@ -101,12 +101,17 @@ export const subscribe = async (page, topic, { reserve = false } = {}) => {
   await Promise.all([live, polled]);
 };
 
-// Signs up a new user through /signup; the app logs them in and lands on /app.
+// Signs up a new user through /signup, accepting the terms if the server asks for them; the
+// app logs them in and lands on /app.
 export const signup = async (page, username) => {
   await page.goto("/signup");
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("textbox", { name: "Password", exact: true }).fill(password);
   await page.getByRole("textbox", { name: "Confirm password" }).fill(password);
+  const terms = page.getByRole("checkbox", { name: "I agree to the Terms of Service" });
+  if (await terms.count()) {
+    await terms.check();
+  }
   await page.getByRole("button", { name: "Sign up" }).click();
   await expect(page.getByRole("button", { name: "Subscribe to topic" })).toBeVisible();
 };

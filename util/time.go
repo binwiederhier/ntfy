@@ -49,7 +49,7 @@ func ParseFutureTime(s string, now time.Time) (time.Time, error) {
 	return time.Time{}, errInvalidDuration
 }
 
-// parseRFC3339Time is a parser for time formated following RFC 3339
+// parseRFC3339Time is a parser for time formatted following RFC 3339
 func parseRFC3339Time(s string, now time.Time) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {

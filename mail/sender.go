@@ -109,11 +109,17 @@ Subject: {subject}
 Content-Type: text/plain; charset="utf-8"
 
 {body}`
-	message = strings.ReplaceAll(message, "{from}", s.config.From)
-	message = strings.ReplaceAll(message, "{to}", to)
-	message = strings.ReplaceAll(message, "{date}", date)
-	message = strings.ReplaceAll(message, "{subject}", encodedSubject)
-	message = strings.ReplaceAll(message, "{body}", body)
+	if err := checkHeaderValues(s.config.From, to, encodedSubject); err != nil {
+		return err
+	}
+	// Single pass, so placeholders inside substituted values are not expanded
+	message = strings.NewReplacer(
+		"{from}", s.config.From,
+		"{to}", to,
+		"{date}", date,
+		"{subject}", encodedSubject,
+		"{body}", body,
+	).Replace(message)
 	log.Tag(tagMail).Field("email_to", to).Debug("Sending email")
 	return s.sendRaw(to, []byte(message))
 }

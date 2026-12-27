@@ -524,8 +524,6 @@ type apiDeviceRequest struct {
 type apiDeviceReceived struct {
 	Topic  int `json:"topic"`
 	Device int `json:"device"`
-	Stream int `json:"stream"`
-	Poll   int `json:"poll"`
 }
 
 type apiDeviceTopic struct {

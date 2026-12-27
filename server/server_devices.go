@@ -127,8 +127,6 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		d.Received = device.Received{
 			Topic:  max(req.Received.Topic, 0),
 			Device: max(req.Received.Device, 0),
-			Stream: max(req.Received.Stream, 0),
-			Poll:   max(req.Received.Poll, 0),
 		}
 	}
 	if d.Delivery == "" {

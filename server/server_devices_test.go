@@ -390,15 +390,15 @@ func TestServer_Devices_StoresReceivedCounts(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfig(t, databaseURL)
 		s := newTestServerWithDevices(t, conf)
-		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.26.0","topics":[{"topic":"news"}],"received":{"topic":1,"device":2,"stream":3,"poll":-4}}`, nil)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.26.0","topics":[{"topic":"news"}],"received":{"topic":1,"device":-2}}`, nil)
 		require.Equal(t, 200, rr.Code)
 		id := toDeviceResponse(t, rr.Body.String()).ID
-		require.Equal(t, device.Received{Topic: 1, Device: 2, Stream: 3}, deviceReceived(t, s, conf, id)) // Negative counts are stored as 0
+		require.Equal(t, device.Received{Topic: 1}, deviceReceived(t, s, conf, id)) // Negative counts are stored as 0
 	})
 }
 
 func deviceReceived(t *testing.T, s *Server, conf *Config, id string) device.Received {
-	query := fmt.Sprintf("SELECT received_topic, received_device, received_stream, received_poll FROM device WHERE id = '%s'", id)
+	query := fmt.Sprintf("SELECT received_topic, received_device FROM device WHERE id = '%s'", id)
 	userDB := s.db
 	if userDB == nil {
 		var err error
@@ -407,6 +407,6 @@ func deviceReceived(t *testing.T, s *Server, conf *Config, id string) device.Rec
 		defer userDB.Close()
 	}
 	var r device.Received
-	require.Nil(t, userDB.QueryRow(query).Scan(&r.Topic, &r.Device, &r.Stream, &r.Poll))
+	require.Nil(t, userDB.QueryRow(query).Scan(&r.Topic, &r.Device))
 	return r
 }

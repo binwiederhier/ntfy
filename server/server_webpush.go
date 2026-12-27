@@ -37,6 +37,12 @@ const (
 	// webPushResponseDrainLimit caps how much of a push service response body is read before
 	// closing it; draining small bodies lets the transport reuse the connection
 	webPushResponseDrainLimit = 4096
+
+	// webPushPayloadSizeLimit caps the JSON payload, so it fits into a single Web Push record. webpush-go pads
+	// each record to 4096 bytes, minus the 16-byte AEAD tag, the 1-byte padding delimiter and the 86-byte header
+	// (16-byte salt, 4-byte record size, 1-byte key length, 65-byte P-256 public key), which leaves 3993 bytes
+	// for the payload. Larger payloads fail with webpush.ErrMaxPadExceeded. The limit is set lower to leave slack.
+	webPushPayloadSizeLimit = 3900
 )
 
 // webPushHTTPClient is shared across deliveries (connection reuse); it is a var so tests can
@@ -144,7 +150,7 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 		return
 	}
 	log.Tag(tagWebPush).With(v, m).Debug("Publishing web push message to %d subscribers", len(subscriptions))
-	payload, err := json.Marshal(newWebPushPayload(fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic), m.ForJSON()))
+	payload, err := marshalWebPushMessagePayload(fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic), m.ForJSON())
 	if err != nil {
 		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
 		return
@@ -158,6 +164,22 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 		if err := s.sendWebPushNotification(subscription, payload, v, m); err != nil {
 			log.Tag(tagWebPush).Err(err).With(v, m, subscription).Warn("Unable to publish web push message")
 		}
+	}
+}
+
+// marshalWebPushMessagePayload marshals the web push payload for the message. If the payload exceeds
+// webPushPayloadSizeLimit, the body of a copy of the message is cut until it fits. The original message
+// is never modified.
+func marshalWebPushMessagePayload(subscriptionID string, m *model.Message) ([]byte, error) {
+	clone := *m
+	for {
+		payload, err := json.Marshal(newWebPushPayload(subscriptionID, &clone))
+		if err != nil || len(payload) <= webPushPayloadSizeLimit || clone.Message == "" {
+			return payload, err
+		}
+		// Escaped characters take more room in the JSON than in the body, so this may take another round
+		over := len(payload) - webPushPayloadSizeLimit
+		clone.Message = strings.ToValidUTF8(clone.Message[:max(0, len(clone.Message)-over)], "")
 	}
 }
 
@@ -264,6 +286,10 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 		// Timeouts and network errors are temporary (the push service may be slow or down), so
 		// keep the subscription; removing it would silently cut off every user of that service
 		log.Tag(tagWebPush).With(sub).With(contexters...).Err(err).Debug("Unable to publish web push message, keeping endpoint")
+		return err
+	} else if errors.Is(err, webpush.ErrMaxPadExceeded) {
+		// The payload does not fit into a record, which is a local encoding error, not a gone endpoint
+		log.Tag(tagWebPush).With(sub).With(contexters...).Err(err).Debug("Unable to publish web push message, payload too large, keeping endpoint")
 		return err
 	} else if err != nil {
 		log.Tag(tagWebPush).With(sub).With(contexters...).Err(err).Debug("Unable to publish web push message, removing endpoint")

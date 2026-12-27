@@ -3905,8 +3905,8 @@ func checkMigrated12To13(t *testing.T, a *Manager, selectVersionQuery string) {
 
 // The received columns came with version 14; databases turned back into an older version drop them
 const (
-	sqliteDropReceivedColumnsQuery   = `ALTER TABLE device DROP COLUMN received_topic; ALTER TABLE device DROP COLUMN received_device; ALTER TABLE device DROP COLUMN received_stream; ALTER TABLE device DROP COLUMN received_poll; `
-	postgresDropReceivedColumnsQuery = `ALTER TABLE device DROP COLUMN received_topic, DROP COLUMN received_device, DROP COLUMN received_stream, DROP COLUMN received_poll; `
+	sqliteDropReceivedColumnsQuery   = `ALTER TABLE device DROP COLUMN received_topic; ALTER TABLE device DROP COLUMN received_device; `
+	postgresDropReceivedColumnsQuery = `ALTER TABLE device DROP COLUMN received_topic, DROP COLUMN received_device; `
 )
 
 func TestMigrationFrom13To14SQLite(t *testing.T) {
@@ -3948,9 +3948,9 @@ func checkMigrated13To14(t *testing.T, a *Manager, selectVersionQuery string) {
 	var version int
 	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
 	require.Equal(t, latestSchemaVersion, version)
-	var topic, device, stream, poll int
-	require.Nil(t, a.db.QueryRow(`SELECT received_topic, received_device, received_stream, received_poll FROM device WHERE id = 'd_1'`).Scan(&topic, &device, &stream, &poll))
-	require.Equal(t, []int{0, 0, 0, 0}, []int{topic, device, stream, poll})
+	var topic, device int
+	require.Nil(t, a.db.QueryRow(`SELECT received_topic, received_device FROM device WHERE id = 'd_1'`).Scan(&topic, &device))
+	require.Equal(t, []int{0, 0}, []int{topic, device})
 }
 
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it

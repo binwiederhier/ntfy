@@ -447,13 +447,11 @@ const (
 	`
 )
 
-// 13 -> 14: What the app received over the last 24 hours, by path (see device.Received)
+// 13 -> 14: What the app received by FCM over the last 24 hours, by path (see device.Received)
 const (
 	sqliteMigrate13To14UpdateQueries = `
 		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
 		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
-		ALTER TABLE device ADD COLUMN received_stream INT NOT NULL DEFAULT 0;
-		ALTER TABLE device ADD COLUMN received_poll INT NOT NULL DEFAULT 0;
 	`
 )
 

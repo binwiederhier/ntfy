@@ -230,7 +230,7 @@ sequenceDiagram
 | Firebase | Note the `user.Auther` nil-interface dance (issue #641) |
 | Limit service | `limit.New` with a usage store on the user database (`createUsageStore`), or memory only |
 | Visitor env, topic service | `newVisitorEnv`; `tp.New` with `createTopicStore` |
-| Cluster | `cluster.New`; nop unless `experimental-cluster-listen` is set |
+| Cluster | `cluster.New`; nop unless `cluster-listen` is set |
 | Tail | Only with a message cache; starts `runTail` |
 | Start | `s.limiter.Start`, `s.topicService.Start` load their state |
 
@@ -388,6 +388,7 @@ Billing endpoints skip `withAccountSync`; the Stripe webhook drives the sync.
 | PUT/POST, DELETE | `/v1/users/access` | `handleAccessAllow`, `handleAccessReset` |
 | GET/POST/DELETE | `/v1/users/tokens` | `handleUsersTokens{Get,Add,Delete}` |
 | POST | `/v1/users/password/reset` | `handleUsersPasswordReset` |
+| POST | `/v1/users/email/primary` | `handleUsersEmailSetPrimary` |
 | GET (admins), POST, PUT, DELETE | `/v1/tiers` | `handleAdminTiers{Get,Add,Update,Delete}`; a non-admin GET falls through to `handleBillingTiersGet` |
 
 The admin socket (`experimental-listen-admin-unix`, `handleAdminSocket`) serves only

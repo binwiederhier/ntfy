@@ -4947,10 +4947,10 @@ error. Updating, clearing and deleting notifications is blocked as well.
 
 | From                                                                         | Publish to ntfy.sh | Subscribe to ntfy.sh |
 |------------------------------------------------------------------------------|--------------------|----------------------|
-| Web pages on other sites, incl. `localhost` and local HTML files             | ❌                  | ✅                    |
-| Self-hosted ntfy web app (for topics on ntfy.sh)                             | ❌                  | ✅                    |
-| ntfy.sh web app, Android/iOS app, ntfy CLI                                   | ✅                  | ✅                    |
-| `curl`, scripts, servers, server-side JavaScript (e.g. Node.js), UnifiedPush | ✅                  | ✅                    |
+| Web pages on other sites, incl. `localhost` and local HTML files             | No                 | Yes                  |
+| Self-hosted ntfy web app (for topics on ntfy.sh)                             | No                 | Yes                  |
+| ntfy.sh web app, Android/iOS app, ntfy CLI                                   | Yes                | Yes                  |
+| `curl`, scripts, servers, server-side JavaScript (e.g. Node.js), UnifiedPush | Yes                | Yes                  |
 
 If your website needs to publish to ntfy.sh, you can:
 

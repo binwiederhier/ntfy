@@ -64,5 +64,8 @@
   },
   "prettier": {
     "printWidth": 140
+  },
+  "overrides": {
+    "glob": "^14.0.6"
   }
 }

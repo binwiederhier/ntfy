@@ -4,7 +4,7 @@
 
 Several `ntfy serve` processes share one PostgreSQL database, sit behind any load balancer, and deliver every
 message to every subscriber no matter which node it connected to. This is the design view; the operator reference
-(options, example config, `ntfy cluster status`) is "Clustering (experimental)" in `docs/config.md`.
+(options, example config, `ntfy cluster status`) is "Clustering" in `docs/config.md`.
 
 | Area | Code |
 |---|---|
@@ -50,7 +50,7 @@ flowchart TB
 
 PostgreSQL is never on the publish path: fan-out reads the in-memory peer snapshot from the last heartbeat.
 
-Clustering is off unless `experimental-cluster-listen` is set. Then `cluster.New` returns the nop cluster
+Clustering is off unless `cluster-listen` is set. Then `cluster.New` returns the nop cluster
 (`cluster/cluster_nop.go`): 404s the peer API, always leader, healthy and ready, never drains, no peers. Call sites
 never ask whether clustering is on.
 
@@ -212,15 +212,15 @@ Checked in `cmd/serve.go` and `cluster.New`:
 | Requirement | Why |
 |---|---|
 | Same `database-url` (PostgreSQL) on every node | Control plane and shared state; SQLite cannot be shared |
-| `experimental-cluster-secret`, identical on all nodes | Authenticates the peer API |
-| `experimental-cluster-node-id`, stable across restarts | Keys the registry row, leader order and per-peer stats |
-| `experimental-cluster-advertise-url` if the listener binds a wildcard | Defaults to `http://<experimental-cluster-listen>` |
+| `cluster-secret`, identical on all nodes | Authenticates the peer API |
+| `cluster-node-id`, stable across restarts | Keys the registry row, leader order and per-peer stats |
+| `cluster-advertise-url` if the listener binds a wildcard | Defaults to `http://<cluster-listen>` |
 | Shared attachment storage (e.g. S3) | A local cache dir cannot serve a file uploaded via another node |
 | Clocks in sync (NTP) | `limit` and `topic` stamp rows with the node clock; the registry uses the database clock |
 
 ## Node roles
 
-`experimental-cluster-role` is `active` (default) or `passive`, written to `node_registry.role` on every heartbeat.
+`cluster-role` is `active` (default) or `passive`, written to `node_registry.role` on every heartbeat.
 
 | | Active | Passive |
 |---|---|---|
@@ -440,7 +440,7 @@ flowchart LR
   does not keep the topic alive. Cheaper than keeping a distributed subscription map consistent.
 - **One choke point.** Every publish path (HTTP, actions, delayed sender, account sync) goes through
   `Server.dispatch`. Side effects (Firebase, email, calls, web push, upstream) run on the origin only.
-- **Per-peer bounded queues.** A slow peer backs up only its own queue. `experimental-cluster-batch-linger` 0 sends
+- **Per-peer bounded queues.** A slow peer backs up only its own queue. `cluster-batch-linger` 0 sends
   each message at once.
 - **No retries.** Failures are counted and dropped; recovery is the tail's job.
 
@@ -761,14 +761,14 @@ Flags in `cmd/serve.go`, defaults in `server/config.go`, documented in `server/s
 | Option | Default | Notes |
 |---|---|---|
 | `database-url` | | required, PostgreSQL, same on all nodes |
-| `experimental-cluster-listen` | | private `ip:port` of the peer API; setting it enables clustering |
-| `experimental-cluster-node-id` | | required, stable per node |
-| `experimental-cluster-advertise-url` | `http://<experimental-cluster-listen>` | required for a wildcard listen |
-| `experimental-cluster-secret` | | required, identical on all nodes |
-| `experimental-cluster-role` | `active` | or `passive` |
-| `experimental-cluster-batch-linger` | 500ms | fan-out batch wait per peer; 0 sends at once |
-| `experimental-cluster-drain-delay` | 15s | SIGTERM phase 1, withdrawing |
-| `experimental-cluster-drain-duration` | 1m | SIGTERM phase 2, read-only; 0 closes all at once |
+| `cluster-listen` | | private `ip:port` of the peer API; setting it enables clustering |
+| `cluster-node-id` | | required, stable per node |
+| `cluster-advertise-url` | `http://<cluster-listen>` | required for a wildcard listen |
+| `cluster-secret` | | required, identical on all nodes |
+| `cluster-role` | `active` | or `passive` |
+| `cluster-batch-linger` | 500ms | fan-out batch wait per peer; 0 sends at once |
+| `cluster-drain-delay` | 15s | SIGTERM phase 1, withdrawing |
+| `cluster-drain-duration` | 1m | SIGTERM phase 2, read-only; 0 closes all at once |
 | `behind-proxy` | false | set true behind a load balancer |
 
 Each node has its own pool (`pool_max_conns`), so nodes x pool size must fit the database's connection limit. Log
@@ -800,7 +800,6 @@ A one-way broken link shows as `result="error"` on one side; `ntfy cluster statu
 
 ## Known limits
 
-- **Experimental.** Option names, behavior and tables may change.
 - **`cache: no` messages** are best effort across nodes.
 - **Delayed messages are at least once.**
 - **Burst overshoot**: about one extra burst per node before the first bucket round; a few daily units at a quota's

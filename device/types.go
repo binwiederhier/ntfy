@@ -35,6 +35,16 @@ type Device struct {
 	RequestedDelivery string // Only used when the row is created; a registration never overwrites it
 	Delivery          string
 	Topics            []string
+	Received          Received
+}
+
+// Received counts the app's messages over the last 24 hours by the path each first arrived on, so a flip from FCM
+// topics to device delivery shows whether messages still arrive by push (poll means push missed them)
+type Received struct {
+	Topic  int // FCM topic message
+	Device int // FCM message to the device's FID
+	Stream int // Instant delivery (WebSocket or JSON stream)
+	Poll   int // Poll, i.e. missed by push
 }
 
 // Target is a device registered for a topic, as read by the Firebase service. The user fields are those that read

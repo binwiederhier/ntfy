@@ -186,6 +186,14 @@ func (v *visitor) FirebaseTemporarilyDeny() {
 	v.env.limiter.Allow(v.key, rule, 1)
 }
 
+// DeviceSendsAllowed takes n device sends from the visitor's budget if it has them, all or nothing
+func (v *visitor) DeviceSendsAllowed(n int) bool {
+	if v.limits.MessageLimit <= 0 {
+		return false // A budget of zero admits nothing; the limit service reads it as "no cap"
+	}
+	return v.env.limiter.Allow(v.key, v.deviceSendRule(), int64(n)).OK
+}
+
 func (v *visitor) MessageAllowed() limit.Decision {
 	if v.limits.MessageLimit <= 0 {
 		return limit.Decision{} // A daily limit of zero admits nothing; the limit service reads it as "no cap"
@@ -398,6 +406,19 @@ func (v *visitor) authRule() limit.Rule {
 		Burst:  int64(v.env.config.VisitorAuthFailureLimitBurst),
 		Refill: v.env.config.VisitorAuthFailureLimitReplenish,
 	}
+}
+
+// deviceSendRule is a bucket of the daily message limit x deviceSendLimitFactor, refilling over a day, so the
+// budget follows the visitor's tier
+func (v *visitor) deviceSendRule() limit.Rule {
+	rule := limit.Rule{
+		Kind:  limit.KindDeviceSends,
+		Burst: v.limits.MessageLimit * deviceSendLimitFactor,
+	}
+	if rule.Burst > 0 {
+		rule.Refill = oneDay / time.Duration(rule.Burst)
+	}
+	return rule
 }
 
 // firebaseRule is a single token that takes the penalty duration to come back: taking it pauses sends

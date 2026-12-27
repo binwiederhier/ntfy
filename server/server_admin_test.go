@@ -40,8 +40,8 @@ func TestVersion_Admin(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin and regular user
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Admin can access /v1/version
 		rr := request(t, s, "GET", "/v1/version", "", map[string]string{
@@ -88,7 +88,7 @@ func TestUser_AddRemove(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin, tier
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{
 			Code: "tier1",
 		}))
@@ -146,7 +146,7 @@ func TestUser_AddWithPasswordHash(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		// Create user via API
 		rr := request(t, s, "POST", "/v1/users", `{"username": "ben", "hash":"$2a$04$2aPIIqPXQU16OfkSUZH1XOzpu1gsPRKkrfVdFLgWQ.tqb.vtTCuVe"}`, map[string]string{
@@ -177,7 +177,7 @@ func TestUser_ChangeUserPassword(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		// Create user via API
 		rr := request(t, s, "POST", "/v1/users", `{"username": "ben", "password": "ben"}`, map[string]string{
@@ -217,7 +217,7 @@ func TestUser_ChangeUserTier(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin, tier
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{
 			Code: "tier1",
 		}))
@@ -259,7 +259,7 @@ func TestUser_ChangeUserPasswordAndTier(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin, tier
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{
 			Code: "tier1",
 		}))
@@ -313,7 +313,7 @@ func TestUser_ChangeUserPasswordWithHash(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		// Create user with tier via API
 		rr := request(t, s, "POST", "/v1/users", `{"username": "ben", "password":"not-ben"}`, map[string]string{
@@ -347,8 +347,8 @@ func TestUser_DontChangeAdminPassword(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 
 		// Try to change password via API
 		rr := request(t, s, "PUT", "/v1/users", `{"username": "admin", "password": "admin-new"}`, map[string]string{
@@ -365,8 +365,8 @@ func TestUser_AddRemove_Failures(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Cannot create user with invalid username
 		rr := request(t, s, "POST", "/v1/users", `{"username": "not valid", "password":"ben"}`, map[string]string{
@@ -410,7 +410,7 @@ func TestUser_ChangeRemoveProvisionedUser(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Create admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		// Cannot delete provisioned user
 		rr := request(t, s, "DELETE", "/v1/users", `{"username": "philuser"}`, map[string]string{
@@ -441,8 +441,8 @@ func TestAccess_AllowReset(t *testing.T) {
 		defer s.closeDatabases()
 
 		// User and admin
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Subscribing not allowed
 		rr := request(t, s, "GET", "/gold/json?poll=1", "", map[string]string{
@@ -484,7 +484,7 @@ func TestAccess_AllowReset_NonAdminAttempt(t *testing.T) {
 		defer s.closeDatabases()
 
 		// User
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Grant access fails, because non-admin
 		rr := request(t, s, "POST", "/v1/users/access", `{"username": "ben", "topic":"gold", "permission":"ro"}`, map[string]string{
@@ -502,8 +502,8 @@ func TestAccess_AllowReset_KillConnection(t *testing.T) {
 		defer s.closeDatabases()
 
 		// User and admin, grant access to "gol*" topics
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "gol*", user.PermissionRead)) // Wildcard!
 
 		start, timeTaken := time.Now(), atomic.Int64{}
@@ -540,8 +540,8 @@ func TestAccess_WritesTellPeers(t *testing.T) {
 		defer s.closeDatabases()
 		b := &fakeCluster{}
 		s.cluster = b
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "gol*", user.PermissionRead))
 		ben, err := s.userManager.User("ben")
 		require.Nil(t, err)
@@ -571,7 +571,7 @@ func TestAccess_PeerAccessChangedReloadsAndCancels(t *testing.T) {
 		return newTestServer(t, conf)
 	}
 	a := newNode()
-	require.Nil(t, a.userManager.AddUser("alice", "password", user.RoleUser, false))
+	require.Nil(t, a.userManager.AddUser("alice", "password", user.RoleUser, false, false))
 	require.Nil(t, a.userManager.AllowAccess("alice", "private", user.PermissionRead))
 	b := newNode()
 	headers := map[string]string{"Authorization": util.BasicAuth("alice", "password")}
@@ -590,7 +590,7 @@ func TestAccess_PeerAccessChangedReloadsAndCancels(t *testing.T) {
 func TestAccess_PeerUsersDeletedCancels(t *testing.T) {
 	// A peer deleted a user: this node cancels the user's streams
 	s := newTestServer(t, newTestConfigWithAuthFile(t, ""))
-	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleAdmin, false))
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleAdmin, false, false))
 	ben, err := s.userManager.User("ben")
 	require.Nil(t, err)
 	stream := subscribeStream(t, s, "mytopic", map[string]string{"Authorization": util.BasicAuth("ben", "ben")})
@@ -616,7 +616,7 @@ func TestAccess_ExternalRevocationCaughtByAccessReload(t *testing.T) {
 	}
 	a := newNode()
 	for _, name := range []string{"alice", "carol"} {
-		require.Nil(t, a.userManager.AddUser(name, "password", user.RoleUser, false))
+		require.Nil(t, a.userManager.AddUser(name, "password", user.RoleUser, false, false))
 		require.Nil(t, a.userManager.AllowAccess(name, "private", user.PermissionRead))
 	}
 	b := newNode()
@@ -649,7 +649,7 @@ func TestAccess_RecheckUsesEachSubscriptionsOwnUser(t *testing.T) {
 	conf.AuthAccessCacheEnabled = true
 	conf.AuthAccessCacheReloadInterval = time.Hour
 	s := newTestServer(t, conf)
-	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.AllowAccess("ben", "private", user.PermissionRead))
 	ben, err := s.userManager.User("ben")
 	require.Nil(t, err)
@@ -684,7 +684,7 @@ func TestAccess_RevokeBetweenAuthorizeAndSubscribe(t *testing.T) {
 	conf.AuthAccessCacheEnabled = true
 	conf.AuthAccessCacheReloadInterval = time.Hour
 	s := newTestServer(t, conf)
-	require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("alice", "alice", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.AllowAccess("alice", "private", user.PermissionRead))
 	testHookBeforeSubscribe = func() {
 		require.Nil(t, s.userManager.ResetAccess("alice", "private"))
@@ -711,8 +711,8 @@ func TestUser_GetOne(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "bens-topic", user.PermissionRead))
 		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 
@@ -745,9 +745,9 @@ func TestUser_GetWithDetails(t *testing.T) {
 		defer s.closeDatabases()
 
 		// Admin, a user with a tier and a manual grant
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "pro", Name: "Pro"}))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("ben", "pro"))
 		require.Nil(t, s.userManager.AllowAccess("ben", "bens-topic", user.PermissionRead))
 
@@ -783,7 +783,7 @@ func TestUser_AddWithRole(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		// Role over HTTP is refused, even for admins
 		rr := request(t, s, "POST", "/v1/users", `{"username": "ben", "password":"ben", "role":"admin"}`, map[string]string{
@@ -812,7 +812,7 @@ func TestUser_AddWithInvalidHash(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		rr := request(t, s, "POST", "/v1/users", `{"username": "ben", "hash":"not-a-bcrypt-hash"}`, map[string]string{
 			"Authorization": util.BasicAuth("phil", "phil"),
@@ -838,9 +838,9 @@ func TestUser_ChangeTierReset(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "pro", Name: "Pro"}))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("ben", "pro"))
 
 		rr := request(t, s, "PUT", "/v1/users", `{"username": "ben", "tier":"-"}`, map[string]string{
@@ -857,10 +857,10 @@ func TestUser_ChangeTierTooManyReservations(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "big", Name: "Big", ReservationLimit: 5}))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "small", Name: "Small", ReservationLimit: 1}))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.ChangeTier("ben", "big"))
 		require.Nil(t, s.userManager.AddReservation("ben", "topic1", user.PermissionDenyAll, 5))
 		require.Nil(t, s.userManager.AddReservation("ben", "topic2", user.PermissionDenyAll, 5))
@@ -877,8 +877,8 @@ func TestUser_ChangeRole(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 
 		// Refused over HTTP
 		rr := request(t, s, "PUT", "/v1/users", `{"username": "ben", "role":"admin"}`, map[string]string{
@@ -913,7 +913,7 @@ func TestUser_ChangeAdminPasswordOverSocket(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 
 		rr := requestAdminSocket(t, s, "PUT", "/v1/users", `{"username": "admin", "password": "admin-new"}`)
 		require.Equal(t, 200, rr.Code)
@@ -926,8 +926,8 @@ func TestUser_DeleteAdmin(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 
 		// Refused over HTTP
 		rr := request(t, s, "DELETE", "/v1/users", `{"username": "admin"}`, map[string]string{
@@ -948,7 +948,7 @@ func TestUser_DeleteRemovesWebPushSubscriptions(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, configureAuth(t, newTestConfigWithWebPush(t, databaseURL)))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		u, err := s.userManager.User("ben")
 		require.Nil(t, err)
 		require.Nil(t, s.webPush.UpsertSubscription(testWebPushEndpoint, "kSC3T8aN1JCQxxPdrFLrZg", "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE", u.ID, netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
@@ -964,7 +964,7 @@ func TestAccess_AllowAdminUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		rr := requestAdminSocket(t, s, "PUT", "/v1/users/access", `{"username": "phil", "topic":"gold", "permission":"ro"}`)
 		require.Equal(t, 400, rr.Code)
@@ -976,12 +976,12 @@ func TestAccess_ResetAll(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("emma", "emma", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("emma", "emma", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "gold", user.PermissionRead))
 		require.Nil(t, s.userManager.AllowAccess("emma", "silver", user.PermissionRead))
 		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "public", user.PermissionRead))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
 
 		// Over HTTP, resetting the whole ACL is refused, even for admins
 		rr := request(t, s, "DELETE", "/v1/users/access", `{}`, map[string]string{
@@ -1006,8 +1006,8 @@ func TestAccess_ResetUserAllTopics(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("emma", "emma", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("emma", "emma", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "gold", user.PermissionRead))
 		require.Nil(t, s.userManager.AllowAccess("ben", "silver", user.PermissionRead))
 		require.Nil(t, s.userManager.AllowAccess("emma", "silver", user.PermissionRead))
@@ -1031,9 +1031,9 @@ func TestTokens_AddListRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("emma", "emma", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("emma", "emma", user.RoleUser, false, false))
 		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 
 		// No tokens yet: empty array, not null
@@ -1102,8 +1102,8 @@ func TestTokens_Failures(t *testing.T) {
 		}
 		s := newTestServer(t, conf)
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 
 		// Expiry in the past
@@ -1134,8 +1134,8 @@ func TestTokens_AdminTokensOnlyOverSocket(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		_, err := s.userManager.CreateToken(mustUserID(t, s, "phil"), "admin token", time.Unix(0, 0), netip.IPv4Unspecified(), false)
 		require.Nil(t, err)
 		_, err = s.userManager.CreateToken(mustUserID(t, s, "ben"), "user token", time.Unix(0, 0), netip.IPv4Unspecified(), false)
@@ -1215,8 +1215,8 @@ func TestPasswordReset_Failures(t *testing.T) {
 		}
 		s := newTestServer(t, conf)
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 
 		// No mailer configured
@@ -1237,12 +1237,124 @@ func TestPasswordReset_Failures(t *testing.T) {
 	})
 }
 
+func TestUsers_SetPrimaryEmail(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("sam", "sam", user.RoleUser, false, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		sam, err := s.userManager.User("sam")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "ben@example.com"))
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "ben@work.example.com"))
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "shared@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(ben.ID, "ben@example.com"))
+		require.Nil(t, s.userManager.AddEmail(sam.ID, "shared@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(sam.ID, "shared@example.com"))
+		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+
+		// Another verified address becomes the primary, over HTTP and the admin socket
+		rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"ben@work.example.com"}`, auth)
+		require.Equal(t, 200, rr.Code)
+		email, err := s.userManager.PrimaryEmail(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, "ben@work.example.com", email)
+		rr = requestAdminSocket(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"ben@example.com"}`)
+		require.Equal(t, 200, rr.Code)
+
+		// Refused: primary elsewhere, not an address, unknown user
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"shared@example.com"}`, auth)
+		require.Equal(t, 40908, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"nope"}`, auth)
+		require.Equal(t, toHTTPError(t, errHTTPBadRequestEmailAddressInvalid.JSON()).Code, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"nobody","email":"ben@example.com"}`, auth)
+		require.Equal(t, 40031, toHTTPError(t, rr.Body.String()).Code)
+
+		// None of these left the user without a primary email
+		email, err = s.userManager.PrimaryEmail(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, "ben@example.com", email)
+	})
+}
+
+func TestUsers_SetPrimaryEmail_Unverified(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("sam", "sam", user.RoleUser, false, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		sam, err := s.userManager.User("sam")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.AddEmail(ben.ID, "old@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(ben.ID, "old@example.com"))
+		require.Nil(t, s.userManager.AddEmail(sam.ID, "sam@example.com"))
+		require.Nil(t, s.userManager.SetPrimaryEmail(sam.ID, "sam@example.com"))
+		_, err = s.userManager.AddMagicLink(user.MagicLinkKindEmailVerify, ben.ID, "new@example.com", time.Hour)
+		require.Nil(t, err)
+		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+
+		// A new address becomes the primary, the old one stays, and nothing is left to verify; twice is fine
+		for range 2 {
+			rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"new@example.com"}`, auth)
+			require.Equal(t, 200, rr.Code)
+		}
+		emails, err := s.userManager.Emails(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, user.Emails{
+			{
+				Address: "new@example.com",
+				Primary: true,
+			},
+			{
+				Address: "old@example.com",
+			},
+		}, emails)
+		pending, err := s.userManager.PendingEmails(ben.ID)
+		require.Nil(t, err)
+		require.Empty(t, pending)
+
+		// Another account's primary is refused, and not left behind as an address of this one
+		rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"sam@example.com"}`, auth)
+		require.Equal(t, 40908, toHTTPError(t, rr.Body.String()).Code)
+		emails, err = s.userManager.Emails(ben.ID)
+		require.Nil(t, err)
+		require.Len(t, emails, 2)
+	})
+}
+
+func TestUsers_SetPrimaryEmail_Forbidden(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+
+		// Not an admin
+		rr := request(t, s, "POST", "/v1/users/email/primary", `{"username":"ben","email":"ben@example.com"}`, map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
+		})
+		require.Equal(t, 401, rr.Code)
+
+		// An admin's address decides who can reset their password, so it takes the socket
+		rr = request(t, s, "POST", "/v1/users/email/primary", `{"username":"phil","email":"phil@example.com"}`, map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 40302, toHTTPError(t, rr.Body.String()).Code)
+	})
+}
+
 func TestTiers_AddListUpdateRemove(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 
 		// Add
@@ -1290,8 +1402,8 @@ func TestTiers_Failures(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfigWithAuthFile(t, databaseURL))
 		defer s.closeDatabases()
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AddTier(&user.Tier{Code: "pro", Name: "Pro"}))
 		auth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
 
@@ -1352,7 +1464,7 @@ func TestAdminSocket_ListenAndRemove(t *testing.T) {
 func TestAdminSocket_UsersWithoutCredentials(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, socket := newTestServerWithAdminSocket(t, newTestConfigWithAuthFile(t, databaseURL))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		client := adminSocketClient(socket)
 
 		// List users, no Authorization header

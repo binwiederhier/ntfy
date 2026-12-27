@@ -26,6 +26,7 @@ import { useOutletContext } from "react-router-dom";
 import { copyToClipboard, formatBytes, formatDateTime, maybeActionErrors, openUrl, shortUrl, topicUrl, unmatchedTags } from "../app/utils";
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
+import { importWithReload } from "../app/lazyImport";
 import { LightboxBackdrop, Paragraph, VerticallyCenteredContainer } from "./styles";
 import subscriptionManager from "../app/SubscriptionManager";
 import notifier from "../app/Notifier";
@@ -162,7 +163,7 @@ const autolink = (s) => {
 
 // Loaded lazily so the heavy react-remark/unified markdown stack is only fetched when a
 // text/markdown notification is actually rendered (see MarkdownContent.jsx).
-const MarkdownContent = lazy(() => import("./MarkdownContent"));
+const MarkdownContent = lazy(() => importWithReload(() => import("./MarkdownContent")));
 
 const NotificationBody = ({ notification }) => {
   const displayAsMarkdown = notification.content_type === "text/markdown";

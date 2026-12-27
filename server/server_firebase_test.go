@@ -227,6 +227,21 @@ func TestToFirebaseMessage_Message_Normal_Allowed(t *testing.T) {
 	}, fbm.Data)
 }
 
+func TestToFirebaseMessage_Message_NearLimitTruncatesBothCopies(t *testing.T) {
+	// A message just under the 4096 byte message limit: the iOS copy in the APNs custom data must be cut
+	// too, or FCM rejects the whole message as too large ("The maximum is 4K"), also for Android
+	m := model.NewDefaultMessage("mytopic", strings.Repeat("x", 4000))
+	fbm, err := toFirebaseMessage(m, nil)
+	require.Nil(t, err)
+	require.Equal(t, "1", fbm.Data["truncated"])
+	require.Equal(t, "1", fbm.APNS.Payload.CustomData["truncated"])
+	require.Less(t, len(fbm.Data["message"]), 4000)
+	require.Equal(t, fbm.Data["message"], fbm.APNS.Payload.CustomData["message"])
+	s, err := json.Marshal(fbm)
+	require.Nil(t, err)
+	require.LessOrEqual(t, len(s), 4000)
+}
+
 func TestToFirebaseMessage_Message_Normal_Not_Allowed(t *testing.T) {
 	m := model.NewDefaultMessage("mytopic", "this is a message")
 	m.Priority = 5

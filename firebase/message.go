@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 
 	"firebase.google.com/go/v4/messaging"
@@ -128,20 +129,56 @@ func APNSCollapseID(m *model.Message) string {
 // TruncateMessage performs best-effort truncation of FCM messages.
 // The docs say the limit is 4000 characters, but during testing it wasn't quite clear
 // what fields matter; so we're just capping the serialized JSON to 4000 bytes.
+//
+// A topic message carries the message twice, in the data and in the APNs custom data (for iOS), so both
+// copies are cut and marked as truncated. Cutting only the data left the iOS copy at full length, and
+// FCM rejected messages close to 4 KB as too large, for all platforms.
 func TruncateMessage(m *messaging.Message) *messaging.Message {
-	s, err := json.Marshal(m)
-	if err != nil {
+	message, ok := m.Data[fcmDataMessage]
+	if !ok {
 		return m
 	}
-	if len(s) > messageLimit {
-		over := len(s) - messageLimit + len(fcmTruncatedJSON)
-		message, ok := m.Data[fcmDataMessage]
-		if ok && len(message) > over {
-			m.Data[fcmDataTruncated] = fcmDataTruncatedValue
-			m.Data[fcmDataMessage] = message[:len(message)-over]
+	apnsData := apnsMessageCopy(m)
+	copies := 1
+	if apnsData != nil {
+		copies = 2
+	}
+	for {
+		s, err := json.Marshal(m)
+		if err != nil || len(s) <= messageLimit || message == "" {
+			return m
+		}
+		over := len(s) - messageLimit
+		if m.Data[fcmDataTruncated] == "" {
+			over += len(fcmTruncatedJSON) * copies
+		}
+		// Escaped characters take more room in the JSON than in the message, so cut by the message's own
+		// ratio of JSON bytes to bytes; a character split by the cut may take another round
+		escaped, err := json.Marshal(message)
+		if err != nil {
+			return m
+		}
+		ratio := float64(len(escaped)-2) / float64(len(message))
+		cut := int(math.Ceil(float64(over) / float64(copies) / ratio))
+		message = message[:max(0, len(message)-cut)]
+		m.Data[fcmDataTruncated] = fcmDataTruncatedValue
+		m.Data[fcmDataMessage] = message
+		if apnsData != nil {
+			apnsData[fcmDataTruncated] = fcmDataTruncatedValue
+			apnsData[fcmDataMessage] = message
 		}
 	}
-	return m
+}
+
+// apnsMessageCopy returns the APNs custom data of a message if it holds a copy of the message, or nil
+func apnsMessageCopy(m *messaging.Message) map[string]any {
+	if m.APNS == nil || m.APNS.Payload == nil || m.APNS.Payload.CustomData == nil {
+		return nil
+	}
+	if _, ok := m.APNS.Payload.CustomData[fcmDataMessage].(string); !ok {
+		return nil
+	}
+	return m.APNS.Payload.CustomData
 }
 
 // APNSBackgroundConfig creates an APNS config for a silent background message (only relevant for iOS). Apple only

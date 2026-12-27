@@ -38,21 +38,26 @@ const (
 	// closing it; draining small bodies lets the transport reuse the connection
 	webPushResponseDrainLimit = 4096
 
-	// webPushMozillaRecordSize is the record size used for Mozilla push endpoints. Mozilla's
-	// autopush may bridge delivery through FCM (Firefox for Android), which base64-encodes the
-	// body and limits it to 2744 bytes; padding to the 4096 default makes Mozilla reject the
-	// request with HTTP 413 (see #2202). Other push services accept the full record size.
-	webPushMozillaRecordSize uint32 = 2744
-
-	// webPushMozillaMaxPayload is the longest message that fits into webPushMozillaRecordSize:
-	// webpush-go adds a 16 byte GCM tag, an 86 byte header and a 1 byte delimiter
-	webPushMozillaMaxPayload = int(webPushMozillaRecordSize) - 103
+	// webPushRecordOverhead is what webpush-go adds to the payload in a record: the 16-byte AEAD tag, the 1-byte
+	// padding delimiter and the 86-byte header (16-byte salt, 4-byte record size, 1-byte key length, 65-byte
+	// P-256 public key)
+	webPushRecordOverhead = 103
 
 	// webPushPayloadSizeLimit caps the JSON payload, so it fits into a single Web Push record. webpush-go pads
-	// each record to 4096 bytes, minus the 16-byte AEAD tag, the 1-byte padding delimiter and the 86-byte header
-	// (16-byte salt, 4-byte record size, 1-byte key length, 65-byte P-256 public key), which leaves 3993 bytes
-	// for the payload. Larger payloads fail with webpush.ErrMaxPadExceeded. The limit is set lower to leave slack.
+	// each record to 4096 bytes, which leaves 3993 bytes for the payload after webPushRecordOverhead. Larger
+	// payloads fail with webpush.ErrMaxPadExceeded. The limit is set lower to leave slack.
 	webPushPayloadSizeLimit = 3900
+
+	// webPushMozillaRecordSize is the record size for Mozilla endpoints. Firefox for Android is reached through
+	// FCM, which limits the body to 2744 bytes; Mozilla rejects the 4096 default with HTTP 413 (see #2202).
+	webPushMozillaRecordSize uint32 = 2744
+
+	// webPushMozillaPayloadSizeLimit is the longest payload that fits into webPushMozillaRecordSize
+	webPushMozillaPayloadSizeLimit = int(webPushMozillaRecordSize) - webPushRecordOverhead
+
+	// Hosts of Mozilla's push service
+	webPushMozillaEndpointHost       = "updates.push.services.mozilla.com"
+	webPushMozillaEndpointHostSuffix = ".mozaws.net"
 )
 
 // webPushHTTPClient is shared across deliveries (connection reuse); it is a var so tests can
@@ -64,9 +69,15 @@ var webPushHTTPClient = &http.Client{
 	},
 }
 
-// webPushSendAllowed checks endpoints again at send time, so subscriptions stored before the allow-list
-// was tightened get no requests; a var so tests can deliver to local push services
-var webPushSendAllowed = webPushEndpointAllowed
+var (
+	// webPushSendAllowed checks endpoints again at send time, so subscriptions stored before the allow-list
+	// was tightened get no requests; a var so tests can deliver to local push services
+	webPushSendAllowed = webPushEndpointAllowed
+
+	// webPushSendMozilla tells if an endpoint belongs to Mozilla's push service; a var so tests can
+	// treat a local push service as one
+	webPushSendMozilla = webPushEndpointMozilla
+)
 
 // Host-level allow-list of web push services ntfy will deliver to. Hosts are compared against
 // the parsed URL's hostname (the host Go actually dials), never against the raw string, so '?',
@@ -77,11 +88,11 @@ var (
 	webPushAllowedEndpointHosts = []string{
 		"fcm.googleapis.com",
 		"jmt17.google.com",
-		"updates.push.services.mozilla.com",
+		webPushMozillaEndpointHost,
 		"web.push.apple.com",
 	}
 	webPushAllowedEndpointHostSuffixes = []string{
-		".mozaws.net",
+		webPushMozillaEndpointHostSuffix,
 		".notify.windows.com",
 	}
 
@@ -105,27 +116,6 @@ func webPushEndpointAllowed(endpoint string) bool {
 		}
 	}
 	return false
-}
-
-// webPushRecordSize returns the record size for a message: Mozilla's bridged connections
-// (Firefox on Android) accept at most 2744 bytes, so pad to that instead of the 4096 default.
-// Messages too long for that (the body is cut to fit, so this is rare) use the default, which
-// desktop Firefox accepts.
-func webPushRecordSize(endpoint string, payloadLen int) uint32 {
-	if payloadLen <= webPushMozillaMaxPayload && webPushEndpointMozilla(endpoint) {
-		return webPushMozillaRecordSize
-	}
-	return webpush.MaxRecordSize
-}
-
-// webPushEndpointMozilla is a var so tests can treat a local server as a Mozilla endpoint
-var webPushEndpointMozilla = func(endpoint string) bool {
-	u, err := url.Parse(endpoint)
-	if err != nil {
-		return false
-	}
-	hostname := strings.ToLower(u.Hostname())
-	return hostname == "updates.push.services.mozilla.com" || strings.HasSuffix(hostname, ".mozaws.net")
 }
 
 func (s *Server) handleWebPushUpdate(w http.ResponseWriter, r *http.Request, v *visitor) error {
@@ -181,20 +171,10 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 		return
 	}
 	log.Tag(tagWebPush).With(v, m).Debug("Publishing web push message to %d subscribers", len(subscriptions))
-	subscriptionID := fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic)
-	payload, err := marshalWebPushMessagePayload(subscriptionID, m.ForJSON(), webPushPayloadSizeLimit)
+	payload, payloadMozilla, err := marshalWebPushMessagePayloads(fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic), m.ForJSON())
 	if err != nil {
 		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
 		return
-	}
-	// Mozilla endpoints get a shorter payload if needed, so that it fits into the smaller record size
-	payloadMozilla := payload
-	if len(payload) > webPushMozillaMaxPayload {
-		payloadMozilla, err = marshalWebPushMessagePayload(subscriptionID, m.ForJSON(), webPushMozillaMaxPayload)
-		if err != nil {
-			log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
-			return
-		}
 	}
 	authorized := s.webPushAuthorizations(v, m, subscriptions)
 	for _, subscription := range subscriptions {
@@ -203,13 +183,27 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 			continue
 		}
 		subscriptionPayload := payload
-		if webPushEndpointMozilla(subscription.Endpoint) {
+		if webPushSendMozilla(subscription.Endpoint) {
 			subscriptionPayload = payloadMozilla
 		}
 		if err := s.sendWebPushNotification(subscription, subscriptionPayload, v, m); err != nil {
 			log.Tag(tagWebPush).Err(err).With(v, m, subscription).Warn("Unable to publish web push message")
 		}
 	}
+}
+
+// marshalWebPushMessagePayloads marshals the web push payload for the message twice: for all endpoints, and
+// for Mozilla endpoints, which get a shorter payload if needed, so that it fits into the smaller record size
+func marshalWebPushMessagePayloads(subscriptionID string, m *model.Message) (payload []byte, payloadMozilla []byte, err error) {
+	payload, err = marshalWebPushMessagePayload(subscriptionID, m, webPushPayloadSizeLimit)
+	if err != nil || len(payload) <= webPushMozillaPayloadSizeLimit {
+		return payload, payload, err
+	}
+	payloadMozilla, err = marshalWebPushMessagePayload(subscriptionID, m, webPushMozillaPayloadSizeLimit)
+	if err != nil {
+		return nil, nil, err
+	}
+	return payload, payloadMozilla, nil
 }
 
 // marshalWebPushMessagePayload marshals the web push payload for the message. If the payload exceeds
@@ -346,9 +340,9 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 	}
 	defer closeWebPushResponse(resp)
 	// 413 means the message was too large (Firefox on Android), not that the endpoint is dead
-	if resp.StatusCode == 413 {
+	if resp.StatusCode == http.StatusRequestEntityTooLarge {
 		log.Tag(tagWebPush).With(sub).With(contexters...).Field("response_code", resp.StatusCode).Debug("Unable to publish web push message, too large, keeping endpoint")
-	} else if (resp.StatusCode < 200 || resp.StatusCode > 299) && resp.StatusCode != 429 {
+	} else if (resp.StatusCode < 200 || resp.StatusCode > 299) && resp.StatusCode != http.StatusTooManyRequests {
 		log.Tag(tagWebPush).With(sub).With(contexters...).Field("response_code", resp.StatusCode).Debug("Unable to publish web push message, unexpected response")
 		if err := s.webPush.RemoveSubscriptionsByEndpoint(sub.Endpoint); err != nil {
 			return err
@@ -358,9 +352,29 @@ func (s *Server) sendWebPushNotification(sub *wpush.Subscription, message []byte
 	return nil
 }
 
+// webPushRecordSize returns the record size for a message: Mozilla endpoints get the smaller record
+// size, so Firefox for Android accepts it. Messages too long for that (the body is cut to fit, so this
+// is rare) use the default, which desktop Firefox accepts.
+func webPushRecordSize(endpoint string, payloadLen int) uint32 {
+	if payloadLen <= webPushMozillaPayloadSizeLimit && webPushSendMozilla(endpoint) {
+		return webPushMozillaRecordSize
+	}
+	return webpush.MaxRecordSize
+}
+
 // closeWebPushResponse drains (bounded) and closes the response body, so the connection is
 // released and can be reused instead of leaking
 func closeWebPushResponse(resp *http.Response) {
 	_, _ = io.CopyN(io.Discard, resp.Body, webPushResponseDrainLimit)
 	_ = resp.Body.Close()
+}
+
+// webPushEndpointMozilla returns true if the endpoint belongs to Mozilla's push service (Firefox)
+func webPushEndpointMozilla(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	hostname := strings.ToLower(u.Hostname())
+	return hostname == webPushMozillaEndpointHost || strings.HasSuffix(hostname, webPushMozillaEndpointHostSuffix)
 }

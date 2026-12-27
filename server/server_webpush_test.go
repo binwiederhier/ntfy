@@ -726,17 +726,8 @@ func TestServer_WebPush_Send_Timeout(t *testing.T) {
 
 func TestServer_WebPush_Send_RecordSize(t *testing.T) {
 	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
-
-	var bodyLen atomic.Int32
-	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		require.Nil(t, err)
-		bodyLen.Store(int32(len(body)))
-		w.WriteHeader(http.StatusCreated)
-	}))
-	defer pushService.Close()
-
-	sub := newTestWebPushSubscription(pushService.URL + "/push-receive")
+	endpoint, bodyLen := newTestWebPushBodyLenReceiver(t)
+	sub := newTestWebPushSubscription(endpoint)
 
 	// By default the body is padded to the webpush-go maximum record size
 	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
@@ -744,37 +735,25 @@ func TestServer_WebPush_Send_RecordSize(t *testing.T) {
 
 	// Mozilla endpoints (e.g. Firefox for Android) must use the smaller record size, or
 	// Mozilla rejects the padded body with HTTP 413 (see #2202)
-	originalMozilla := webPushEndpointMozilla
-	webPushEndpointMozilla = func(endpoint string) bool { return true }
-	defer func() { webPushEndpointMozilla = originalMozilla }()
+	setTestWebPushSendMozilla(t, true)
 	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
 	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
 
 	// The longest message that fits, and one byte more, which falls back to the default
-	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaMaxPayload)))
+	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit)))
 	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
-	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaMaxPayload+1)))
+	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit+1)))
 	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
 }
 
 func TestServer_WebPush_Publish_LongMessageMozillaFitsSmallRecord(t *testing.T) {
 	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
-
-	var bodyLen atomic.Int32
-	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		require.Nil(t, err)
-		bodyLen.Store(int32(len(body)))
-		w.WriteHeader(http.StatusCreated)
-	}))
-	defer pushService.Close()
-	addSubscription(t, s, pushService.URL+"/push-receive", "test-topic")
+	endpoint, bodyLen := newTestWebPushBodyLenReceiver(t)
+	addSubscription(t, s, endpoint, "test-topic")
 
 	// A message that fits the default record, but not the Mozilla one, is cut further for Mozilla
 	// endpoints, so Firefox for Android does not reject it with HTTP 413 (see #2202)
-	originalMozilla := webPushEndpointMozilla
-	webPushEndpointMozilla = func(endpoint string) bool { return true }
-	defer func() { webPushEndpointMozilla = originalMozilla }()
+	setTestWebPushSendMozilla(t, true)
 	request(t, s, "POST", "/test-topic", strings.Repeat("x", 3500), nil)
 	waitFor(t, func() bool {
 		return bodyLen.Load() > 0
@@ -782,7 +761,7 @@ func TestServer_WebPush_Publish_LongMessageMozillaFitsSmallRecord(t *testing.T) 
 	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
 
 	// Other endpoints still get the longer payload
-	webPushEndpointMozilla = func(endpoint string) bool { return false }
+	setTestWebPushSendMozilla(t, false)
 	bodyLen.Store(0)
 	request(t, s, "POST", "/test-topic", strings.Repeat("x", 3500), nil)
 	waitFor(t, func() bool {
@@ -800,20 +779,66 @@ func TestServer_WebPush_Send_TooLargeKeepsSubscription(t *testing.T) {
 	defer pushService.Close()
 
 	endpoint := pushService.URL + "/push-receive"
-	require.Nil(t, s.webPush.UpsertSubscription(endpoint, "kSC3T8aN1JCQxxPdrFLrZg", "BMKKbxdUU_xLS7G1Wh5AN8PvWOjCzkCuKZYb8apcqYrDxjOF_2piggBnoJLQYx9IeSD70fNuwawI3e9Y8m3S3PE", "u_123", netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
-
+	addSubscription(t, s, endpoint, "test-topic")
 	require.Nil(t, s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte("message")))
 	requireSubscriptionCount(t, s, "test-topic", 1)
 }
 
 func TestWebPushRecordSize(t *testing.T) {
-	require.Equal(t, uint32(2744), webPushRecordSize("https://updates.push.services.mozilla.com/wpush/v2/AAAB", 100))
-	require.Equal(t, uint32(2744), webPushRecordSize("https://foo.mozaws.net/push", 100))
-	require.Equal(t, uint32(2744), webPushRecordSize("https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB", 100))
-	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("https://updates.push.services.mozilla.com/wpush/v2/AAAB", 2642))
-	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("https://fcm.googleapis.com/fcm/send/AAAB", 100))
-	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("https://web.push.apple.com/push/AAAB", 100))
-	require.Equal(t, webpush.MaxRecordSize, webPushRecordSize("not a url", 100))
+	tests := []struct {
+		name       string
+		endpoint   string
+		payloadLen int
+		expected   uint32
+	}{
+		{
+			name:       "Mozilla",
+			endpoint:   "https://updates.push.services.mozilla.com/wpush/v2/AAAB",
+			payloadLen: 100,
+			expected:   webPushMozillaRecordSize,
+		},
+		{
+			name:       "Mozilla host suffix",
+			endpoint:   "https://foo.mozaws.net/push",
+			payloadLen: 100,
+			expected:   webPushMozillaRecordSize,
+		},
+		{
+			name:       "Mozilla uppercase",
+			endpoint:   "https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB",
+			payloadLen: 100,
+			expected:   webPushMozillaRecordSize,
+		},
+		{
+			name:       "Mozilla payload too long",
+			endpoint:   "https://updates.push.services.mozilla.com/wpush/v2/AAAB",
+			payloadLen: webPushMozillaPayloadSizeLimit + 1,
+			expected:   webpush.MaxRecordSize,
+		},
+		{
+			name:       "Google",
+			endpoint:   "https://fcm.googleapis.com/fcm/send/AAAB",
+			payloadLen: 100,
+			expected:   webpush.MaxRecordSize,
+		},
+		{
+			name:       "Apple",
+			endpoint:   "https://web.push.apple.com/push/AAAB",
+			payloadLen: 100,
+			expected:   webpush.MaxRecordSize,
+		},
+		{
+			name:       "invalid URL",
+			endpoint:   "not a url",
+			payloadLen: 100,
+			expected:   webpush.MaxRecordSize,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.expected, webPushRecordSize(tt.endpoint, tt.payloadLen))
+		})
+	}
 }
 
 func TestServer_WebPush_Send_NetworkErrorKeepsSubscription(t *testing.T) {
@@ -895,6 +920,30 @@ func newTestWebPushSubscription(endpoint string) *wpush.Subscription {
 		Auth:     testWebPushAuth,
 		P256dh:   testWebPushP256dh,
 	}
+}
+
+// newTestWebPushBodyLenReceiver starts a push service that records the body length of the last push
+func newTestWebPushBodyLenReceiver(t *testing.T) (endpoint string, bodyLen *atomic.Int32) {
+	bodyLen = &atomic.Int32{}
+	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.Nil(t, err)
+		bodyLen.Store(int32(len(body)))
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(pushService.Close)
+	return pushService.URL + "/push-receive", bodyLen
+}
+
+// setTestWebPushSendMozilla treats every endpoint as a Mozilla one (or none), until the test ends
+func setTestWebPushSendMozilla(t *testing.T, mozilla bool) {
+	original := webPushSendMozilla
+	webPushSendMozilla = func(endpoint string) bool {
+		return mozilla
+	}
+	t.Cleanup(func() {
+		webPushSendMozilla = original
+	})
 }
 
 func payloadForTopics(t *testing.T, topics []string, endpoint string) string {

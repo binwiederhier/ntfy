@@ -109,7 +109,8 @@ func webPushEndpointAllowed(endpoint string) bool {
 
 // webPushRecordSize returns the record size for a message: Mozilla's bridged connections
 // (Firefox on Android) accept at most 2744 bytes, so pad to that instead of the 4096 default.
-// Messages too long for that use the default, which desktop Firefox accepts.
+// Messages too long for that (the body is cut to fit, so this is rare) use the default, which
+// desktop Firefox accepts.
 func webPushRecordSize(endpoint string, payloadLen int) uint32 {
 	if payloadLen <= webPushMozillaMaxPayload && webPushEndpointMozilla(endpoint) {
 		return webPushMozillaRecordSize
@@ -180,10 +181,20 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 		return
 	}
 	log.Tag(tagWebPush).With(v, m).Debug("Publishing web push message to %d subscribers", len(subscriptions))
-	payload, err := marshalWebPushMessagePayload(fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic), m.ForJSON())
+	subscriptionID := fmt.Sprintf("%s/%s", s.config.BaseURL, m.Topic)
+	payload, err := marshalWebPushMessagePayload(subscriptionID, m.ForJSON(), webPushPayloadSizeLimit)
 	if err != nil {
 		log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
 		return
+	}
+	// Mozilla endpoints get a shorter payload if needed, so that it fits into the smaller record size
+	payloadMozilla := payload
+	if len(payload) > webPushMozillaMaxPayload {
+		payloadMozilla, err = marshalWebPushMessagePayload(subscriptionID, m.ForJSON(), webPushMozillaMaxPayload)
+		if err != nil {
+			log.Tag(tagWebPush).Err(err).With(v, m).Warn("Unable to marshal expiring payload")
+			return
+		}
 	}
 	authorized := s.webPushAuthorizations(v, m, subscriptions)
 	for _, subscription := range subscriptions {
@@ -191,24 +202,28 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 			log.Tag(tagWebPush).With(v, m, subscription).Debug("Not authorized to read topic, skipping web push subscription")
 			continue
 		}
-		if err := s.sendWebPushNotification(subscription, payload, v, m); err != nil {
+		subscriptionPayload := payload
+		if webPushEndpointMozilla(subscription.Endpoint) {
+			subscriptionPayload = payloadMozilla
+		}
+		if err := s.sendWebPushNotification(subscription, subscriptionPayload, v, m); err != nil {
 			log.Tag(tagWebPush).Err(err).With(v, m, subscription).Warn("Unable to publish web push message")
 		}
 	}
 }
 
 // marshalWebPushMessagePayload marshals the web push payload for the message. If the payload exceeds
-// webPushPayloadSizeLimit, the body of a copy of the message is cut until it fits. The original message
+// the given limit, the body of a copy of the message is cut until it fits. The original message
 // is never modified.
-func marshalWebPushMessagePayload(subscriptionID string, m *model.Message) ([]byte, error) {
+func marshalWebPushMessagePayload(subscriptionID string, m *model.Message, limit int) ([]byte, error) {
 	clone := *m
 	for {
 		payload, err := json.Marshal(newWebPushPayload(subscriptionID, &clone))
-		if err != nil || len(payload) <= webPushPayloadSizeLimit || clone.Message == "" {
+		if err != nil || len(payload) <= limit || clone.Message == "" {
 			return payload, err
 		}
 		// Escaped characters take more room in the JSON than in the body, so this may take another round
-		over := len(payload) - webPushPayloadSizeLimit
+		over := len(payload) - limit
 		clone.Message = strings.ToValidUTF8(clone.Message[:max(0, len(clone.Message)-over)], "")
 	}
 }

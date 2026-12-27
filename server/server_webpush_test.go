@@ -757,6 +757,40 @@ func TestServer_WebPush_Send_RecordSize(t *testing.T) {
 	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
 }
 
+func TestServer_WebPush_Publish_LongMessageMozillaFitsSmallRecord(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+
+	var bodyLen atomic.Int32
+	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.Nil(t, err)
+		bodyLen.Store(int32(len(body)))
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer pushService.Close()
+	addSubscription(t, s, pushService.URL+"/push-receive", "test-topic")
+
+	// A message that fits the default record, but not the Mozilla one, is cut further for Mozilla
+	// endpoints, so Firefox for Android does not reject it with HTTP 413 (see #2202)
+	originalMozilla := webPushEndpointMozilla
+	webPushEndpointMozilla = func(endpoint string) bool { return true }
+	defer func() { webPushEndpointMozilla = originalMozilla }()
+	request(t, s, "POST", "/test-topic", strings.Repeat("x", 3500), nil)
+	waitFor(t, func() bool {
+		return bodyLen.Load() > 0
+	})
+	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
+
+	// Other endpoints still get the longer payload
+	webPushEndpointMozilla = func(endpoint string) bool { return false }
+	bodyLen.Store(0)
+	request(t, s, "POST", "/test-topic", strings.Repeat("x", 3500), nil)
+	waitFor(t, func() bool {
+		return bodyLen.Load() > 0
+	})
+	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
+}
+
 func TestServer_WebPush_Send_TooLargeKeepsSubscription(t *testing.T) {
 	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
 
@@ -832,7 +866,7 @@ func TestMarshalWebPushMessagePayload_Truncates(t *testing.T) {
 	m.Title = strings.Repeat("ö", 100)
 	original, originalTitle := m.Message, m.Title
 
-	payload, err := marshalWebPushMessagePayload("https://ntfy.example.com/test-topic", m)
+	payload, err := marshalWebPushMessagePayload("https://ntfy.example.com/test-topic", m, webPushPayloadSizeLimit)
 	require.Nil(t, err)
 	require.LessOrEqual(t, len(payload), webPushPayloadSizeLimit)
 	require.True(t, json.Valid(payload))

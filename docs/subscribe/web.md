@@ -10,6 +10,9 @@ will appear in the web app, and pop up as a notification.**
 ## Publish messages
 To learn how to send messages, check out the [publishing page](../publish.md).
 
+If you use the web app of a self-hosted ntfy server, you can subscribe to topics on ntfy.sh, but you cannot publish to them, 
+since ntfy.sh [blocks publishing from other websites](../publish.md#publishing-from-a-website).
+
 <div id="web-screenshots" class="screenshots">
     <a href="../../static/img/web-detail.png"><img src="../../static/img/web-detail.png"/></a> 
     <a href="../../static/img/web-notification.png"><img src="../../static/img/web-notification.png"/></a>

@@ -557,7 +557,7 @@ const UserDialog = (props) => {
             label={t("prefs_users_dialog_base_url_label")}
             aria-label={t("prefs_users_dialog_base_url_label")}
             value={baseUrl}
-            onChange={(ev) => setBaseUrl(ev.target.value)}
+            onChange={(ev) => setBaseUrl(validUrl(ev.target.value) ? ev.target.value.replace(/\/$/, "") : ev.target.value)}
             type="url"
             fullWidth
             variant="standard"

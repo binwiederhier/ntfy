@@ -184,6 +184,17 @@ func TestParseSize_TerabyteOverflow(t *testing.T) {
 	}
 }
 
+func TestParseSize_OverflowPerUnit(t *testing.T) {
+	// Only the T unit rejected a value that does not fit in an int64; G, M and K
+	// wrapped around to a negative size and were accepted as a limit.
+	for _, input := range []string{"8589934592G", "8796093022208M", "9007199254740992K"} {
+		t.Run(input, func(t *testing.T) {
+			_, err := ParseSize(input)
+			require.Error(t, err)
+		})
+	}
+}
+
 func TestParseSize_FailureInvalid(t *testing.T) {
 	_, err := ParseSize("not a size")
 	require.Error(t, err)
@@ -348,4 +359,37 @@ func TestMaxTime(t *testing.T) {
 	require.Equal(t, b, MaxTime(a, b))
 	require.Equal(t, b, MaxTime(b, a, time.Time{}))
 	require.True(t, MaxTime().IsZero())
+}
+
+func TestFormatSize_Petabyte(t *testing.T) {
+	const onePiB = int64(1024) * 1024 * 1024 * 1024 * 1024
+	require.Equal(t, "1P", FormatSize(onePiB))
+	s, err := ParseSize(FormatSize(onePiB))
+	require.Nil(t, err)
+	require.Equal(t, onePiB, s)
+}
+
+func TestFormatSizeHuman_Petabyte(t *testing.T) {
+	const onePiB = int64(1024) * 1024 * 1024 * 1024 * 1024
+	require.Equal(t, "1.0 PB", FormatSizeHuman(onePiB))
+}
+
+func TestParseSize_PetabyteAndExabyte(t *testing.T) {
+	p, err := ParseSize("1P")
+	require.Nil(t, err)
+	require.Equal(t, int64(1024)*1024*1024*1024*1024, p)
+	e, err := ParseSize("1E")
+	require.Nil(t, err)
+	require.Equal(t, int64(1024)*1024*1024*1024*1024*1024, e)
+	_, err = ParseSize("8E")
+	require.Error(t, err)
+}
+
+func TestFormatSize_Exabyte(t *testing.T) {
+	const oneEiB = int64(1024) * 1024 * 1024 * 1024 * 1024 * 1024
+	require.Equal(t, "1E", FormatSize(oneEiB))
+	s, err := ParseSize(FormatSize(oneEiB))
+	require.Nil(t, err)
+	require.Equal(t, oneEiB, s)
+	require.Equal(t, "1.0 EB", FormatSizeHuman(oneEiB))
 }

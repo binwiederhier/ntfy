@@ -29,7 +29,7 @@ const (
 )
 
 var (
-	sizeStrRegex       = regexp.MustCompile(`(?i)^(\d+)([tgmkb])?$`)
+	sizeStrRegex       = regexp.MustCompile(`(?i)^(\d+)([tgmkbpe])?$`)
 	errInvalidPriority = errors.New("invalid priority")
 	noQuotesRegex      = regexp.MustCompile(`^[-_./:@a-zA-Z0-9]+$`)
 )
@@ -267,16 +267,35 @@ func ParseSize(s string) (int64, error) {
 		return -1, fmt.Errorf("cannot convert number %s", matches[1])
 	}
 	switch strings.ToUpper(matches[2]) {
+	case "E":
+		if int64(value) > math.MaxInt64/(1024*1024*1024*1024*1024*1024) {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
+		return int64(value) * 1024 * 1024 * 1024 * 1024 * 1024 * 1024, nil
+	case "P":
+		if int64(value) > math.MaxInt64/(1024*1024*1024*1024*1024) {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
+		return int64(value) * 1024 * 1024 * 1024 * 1024 * 1024, nil
 	case "T":
 		if int64(value) > math.MaxInt64/(1024*1024*1024*1024) {
 			return -1, fmt.Errorf("size %s is too large", s)
 		}
 		return int64(value) * 1024 * 1024 * 1024 * 1024, nil
 	case "G":
+		if int64(value) > math.MaxInt64/(1024*1024*1024) {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
 		return int64(value) * 1024 * 1024 * 1024, nil
 	case "M":
+		if int64(value) > math.MaxInt64/(1024*1024) {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
 		return int64(value) * 1024 * 1024, nil
 	case "K":
+		if int64(value) > math.MaxInt64/1024 {
+			return -1, fmt.Errorf("size %s is too large", s)
+		}
 		return int64(value) * 1024, nil
 	default:
 		return int64(value), nil
@@ -295,7 +314,7 @@ func FormatSize(b int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%d%c", int(math.Floor(float64(b)/float64(div))), "KMGT"[exp])
+	return fmt.Sprintf("%d%c", int(math.Floor(float64(b)/float64(div))), "KMGTPE"[exp])
 }
 
 // FormatSizeHuman formats bytes into a human-readable notation, e.g. 2.1 MB
@@ -309,7 +328,7 @@ func FormatSizeHuman(b int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGT"[exp])
+	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
 // ReadPassword will read a password from STDIN. If the terminal supports it, it will not print the

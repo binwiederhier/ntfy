@@ -459,5 +459,17 @@
     "account_basics_tier_provisioned": "已啟用",
     "account_usage_emails_none": "此帳號無法傳送電子郵件通知",
     "prefs_users_dialog_base_url_invalid": "URL 格式無效。必須以 http:// 或 https:// 開頭",
-    "prefs_users_dialog_base_url_exists": "此服務 URL 的使用者已存在"
+    "prefs_users_dialog_base_url_exists": "此服務 URL 的使用者已存在",
+    "login_form_username_label": "使用者名稱或電子郵件",
+    "account_usage_limits_reset_at": "每日使用上限每 24 小時重置一次，下次在 {{time}}",
+    "account_usage_limits_reset_rolling": "每日使用上限每 24 小時重置一次",
+    "account_usage_approximate": "使用數據每隔幾秒鐘更新一次，可能會有些許延遲。",
+    "prefs_appearance_date_format_title": "日期格式",
+    "prefs_appearance_date_format_iso8601": "ISO 8601",
+    "prefs_appearance_date_format_dmy": "日/月/年",
+    "prefs_appearance_date_format_dmy_dot": "日.月.年",
+    "prefs_appearance_date_format_mdy": "月/日/年",
+    "prefs_appearance_time_format_title": "時間格式",
+    "prefs_appearance_time_format_12h": "12 小時制",
+    "prefs_appearance_time_format_24h": "24 小時制"
 }

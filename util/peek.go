@@ -20,22 +20,30 @@ type PeekedReadCloser struct {
 }
 
 // Peek reads the underlying ReadCloser into memory up until the limit and returns a PeekedReadCloser.
-// It does not return an error if limit is reached. Instead, LimitReached will be set to true.
+// It does not return an error if the stream is larger than the limit. Instead, LimitReached will be
+// set to true.
 func Peek(underlying io.ReadCloser, limit int) (*PeekedReadCloser, error) {
 	if underlying == nil {
 		underlying = io.NopCloser(strings.NewReader(""))
 	}
-	peeked := make([]byte, limit)
+	// Read one byte past the limit to tell an exact-limit stream from a larger one
+	peeked := make([]byte, limit+1)
 	read, err := io.ReadFull(underlying, peeked)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && err != io.EOF {
 		return nil, err
 	}
+	limitReached := read > limit
+	peekedBytes := read
+	if limitReached {
+		peekedBytes = limit
+	}
 	return &PeekedReadCloser{
-		PeekedBytes:  peeked[:read],
-		LimitReached: read == limit,
+		PeekedBytes:  peeked[:peekedBytes],
+		LimitReached: limitReached,
 		underlying:   underlying,
-		peeked:       bytes.NewReader(peeked[:read]),
-		closed:       false,
+		// Keep the lookahead byte in the buffered reader, so the full stream can still be read
+		peeked: bytes.NewReader(peeked[:read]),
+		closed: false,
 	}, nil
 }
 

@@ -228,6 +228,7 @@ describe("stripMarkdown", () => {
     ["[WARN](retry 3 of 5) upload", "[WARN](retry 3 of 5) upload"],
     ["    - old line\n    + new line", "- old line\n+ new line"],
     ["``` disk full", "disk full"],
+    ["see ![screenshot][1] now\n\n[1]: https://example.com/a.png", "see screenshot now"],
     ["free space now\n~~~ end", "free space now\nend"],
     ["a &amp; b &copy;", "a & b \u00a9"],
     ["<div>\nkept\n</div>", "kept"],

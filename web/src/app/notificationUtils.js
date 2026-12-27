@@ -97,6 +97,7 @@ const markdownNodeToText = (node) => {
     case "html":
       return node.value.replace(HTML_TAG, "").trim();
     case "image":
+    case "imageReference":
       return node.alt || "";
     case "break":
       return "\n";

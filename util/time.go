@@ -12,6 +12,7 @@ import (
 var (
 	errInvalidDuration = errors.New("unable to parse duration")
 	errTimeInPast      = errors.New("time is in the past")
+	tomorrowWordRegex  = regexp.MustCompile(`(?i)\b(tomorrow|tmr)\b`)
 	durationStrRegex   = regexp.MustCompile(`(?i)^(\d+)\s*(d|days?|h|hours?|m|mins?|minutes?|s|secs?|seconds?)$`)
 )
 
@@ -127,7 +128,7 @@ func parseUnixTime(s string, now time.Time) (time.Time, error) {
 }
 
 func parseNaturalTime(s string, now time.Time) (time.Time, error) {
-	r, err := when.EN.Parse(s, now) // returns "nil, nil" if no matches!
+	r, err := parseCalendarNaturalTime(s, now) // returns "nil, nil" if no matches!
 	if err != nil || r == nil {
 		return time.Time{}, errInvalidDuration
 	} else if r.Time.After(now) {
@@ -135,11 +136,25 @@ func parseNaturalTime(s string, now time.Time) (time.Time, error) {
 	}
 	// Hack: If the time is parsable, but not in the future,
 	// simply append "tomorrow, " to it.
-	r, err = when.EN.Parse("tomorrow, "+s, now) // returns "nil, nil" if no matches!
+	r, err = parseCalendarNaturalTime("tomorrow, "+s, now) // returns "nil, nil" if no matches!
 	if err != nil || r == nil {
 		return time.Time{}, errInvalidDuration
 	} else if r.Time.After(now) {
 		return r.Time, nil
 	}
 	return time.Time{}, errInvalidDuration
+}
+
+// parseCalendarNaturalTime corrects when's 24-hour interpretation of tomorrow
+// before it applies any explicit clock time from the phrase.
+func parseCalendarNaturalTime(s string, now time.Time) (*when.Result, error) {
+	result, err := when.EN.Parse(s, now)
+	if err != nil || result == nil || !tomorrowWordRegex.MatchString(result.Text) {
+		return result, err
+	}
+	adjustment := now.AddDate(0, 0, 1).Sub(now) - 24*time.Hour
+	if adjustment == 0 {
+		return result, nil
+	}
+	return when.EN.Parse(s, now.Add(adjustment))
 }

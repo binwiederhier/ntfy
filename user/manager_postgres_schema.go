@@ -204,8 +204,18 @@ const (
 	`
 )
 
+// 13 -> 14: What the app received over the last 24 hours, by path (see device.Received)
+const (
+	postgresMigrate13To14UpdateQueries = `
+		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_stream INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_poll INT NOT NULL DEFAULT 0;
+	`
+)
+
 var (
-	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery)
+	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery + postgresMigrate13To14UpdateQueries)
 
 	// postgresMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -217,5 +227,6 @@ var (
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(postgresMigrate13To14UpdateQueries),
 	}
 )

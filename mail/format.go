@@ -3,6 +3,7 @@ package mail
 import (
 	_ "embed" // required by go:embed
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"strings"
@@ -13,6 +14,8 @@ import (
 )
 
 var (
+	errInvalidHeaderValue = errors.New("mail header value must not contain CR or LF")
+
 	//go:embed "mailer_emoji_map.json"
 	emojisJSON string
 
@@ -75,16 +78,21 @@ Content-Type: text/plain; charset="utf-8"
 
 --
 This message was sent by {ip} at {time} via {topicURL}`
-	body = strings.ReplaceAll(body, "{from}", from)
-	body = strings.ReplaceAll(body, "{to}", to)
-	body = strings.ReplaceAll(body, "{date}", date)
-	body = strings.ReplaceAll(body, "{subject}", subject)
-	body = strings.ReplaceAll(body, "{message}", message)
-	body = strings.ReplaceAll(body, "{topicURL}", topicURL)
-	body = strings.ReplaceAll(body, "{shortTopicURL}", util.ShortTopicURL(topicURL))
-	body = strings.ReplaceAll(body, "{time}", time.Unix(m.Time, 0).UTC().Format(time.RFC1123))
-	body = strings.ReplaceAll(body, "{ip}", senderIP)
-	return body, nil
+	if err := checkHeaderValues(from, to, subject); err != nil {
+		return "", err
+	}
+	// Single pass, so placeholders inside substituted (user-controlled) values are not expanded
+	return strings.NewReplacer(
+		"{from}", from,
+		"{to}", to,
+		"{date}", date,
+		"{subject}", subject,
+		"{message}", message,
+		"{topicURL}", topicURL,
+		"{shortTopicURL}", util.ShortTopicURL(topicURL),
+		"{time}", time.Unix(m.Time, 0).UTC().Format(time.RFC1123),
+		"{ip}", senderIP,
+	).Replace(body), nil
 }
 
 // formatAttachment links the attachment rather than attaching it, since emails never expire
@@ -114,4 +122,14 @@ func toEmojis(tags []string) (emojisOut []string, tagsOut []string) {
 		}
 	}
 	return
+}
+
+// checkHeaderValues rejects CR/LF in header values, which would allow injecting extra headers
+func checkHeaderValues(values ...string) error {
+	for _, v := range values {
+		if strings.ContainsAny(v, "\r\n") {
+			return errInvalidHeaderValue
+		}
+	}
+	return nil
 }

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/netip"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -183,26 +182,35 @@ func (a *Manager) AuthenticateToken(token string) (*User, error) {
 }
 
 // AddUser adds a user with the given username, password and role
-func (a *Manager) AddUser(username, password string, role Role, hashed bool) error {
+func (a *Manager) AddUser(username, password string, role Role, hashed, termsAccepted bool) error {
 	hash, err := a.maybeHashPassword(password, hashed)
 	if err != nil {
 		return err
 	}
+	var accepted time.Time
+	if termsAccepted {
+		accepted = time.Now()
+	}
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
-		return a.addUserTx(tx, username, hash, role, false)
+		return a.addUserTx(tx, username, hash, role, false, accepted)
 	})
 }
 
-// addUserTx adds a user with the given username, password hash and role to the database
-func (a *Manager) addUserTx(tx *sql.Tx, username, hash string, role Role, provisioned bool) error {
+// addUserTx adds a user with the given username, password hash and role to the database. A zero
+// termsAccepted stores no acceptance.
+func (a *Manager) addUserTx(tx *sql.Tx, username, hash string, role Role, provisioned bool, termsAccepted time.Time) error {
 	if !AllowedUsername(username) || !AllowedRole(role) {
 		return ErrInvalidArgument
 	}
 	userID := util.RandomStringPrefix(userIDPrefix, userIDLength)
 	syncTopic := util.RandomStringPrefix(syncTopicPrefix, syncTopicLength)
 	now := time.Now().Unix()
-	if _, err := tx.Exec(a.queries.insertUser, userID, username, hash, string(role), syncTopic, provisioned, now); err != nil {
-		if isUniqueConstraintError(err) {
+	var accepted sql.NullInt64
+	if !termsAccepted.IsZero() {
+		accepted = sql.NullInt64{Int64: termsAccepted.Unix(), Valid: true}
+	}
+	if _, err := tx.Exec(a.queries.insertUser, userID, username, hash, string(role), syncTopic, provisioned, accepted, now); err != nil {
+		if db.IsUniqueConstraintError(err) {
 			return ErrUserExists
 		}
 		return err
@@ -503,6 +511,31 @@ func (a *Manager) UserByStripeCustomer(customerID string) (*User, error) {
 	return a.readUser(rows)
 }
 
+// UsersByIDs returns the users with the given IDs in a single query, keyed by user ID. Unknown IDs
+// are left out. Like UserByID, it reads from the primary, so a just-deleted or demoted user is seen.
+func (a *Manager) UsersByIDs(ids []string) (map[string]*User, error) {
+	usersByID := make(map[string]*User)
+	if len(ids) == 0 {
+		return usersByID, nil
+	}
+	idsJSON, err := json.Marshal(ids) // One fixed query for any number of IDs, see the query
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.db.Query(a.queries.selectUsersByIDs, string(idsJSON))
+	if err != nil {
+		return nil, err
+	}
+	users, err := a.readUsers(rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		usersByID[u.ID] = u
+	}
+	return usersByID, nil
+}
+
 // Users returns a list of users. It loads all users in a single query
 // rather than one query per user to avoid N+1 performance issues.
 func (a *Manager) Users() ([]*User, error) {
@@ -552,6 +585,9 @@ func (a *Manager) readUsers(rows *sql.Rows) ([]*User, error) {
 		}
 		users = append(users, user)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return users, nil
 }
 
@@ -559,8 +595,8 @@ func (a *Manager) scanUser(rows *sql.Rows) (*User, error) {
 	var id, username, hash, role, prefs, syncTopic string
 	var provisioned bool
 	var stripeCustomerID, stripeSubscriptionID, stripeSubscriptionStatus, stripeSubscriptionInterval, stripeMonthlyPriceID, stripeYearlyPriceID, tierID, tierCode, tierName sql.NullString
-	var messagesLimit, messagesExpiryDuration, emailsLimit, callsLimit, reservationsLimit, attachmentFileSizeLimit, attachmentTotalSizeLimit, attachmentExpiryDuration, attachmentBandwidthLimit, stripeSubscriptionPaidUntil, stripeSubscriptionCancelAt, deleted sql.NullInt64
-	if err := rows.Scan(&id, &username, &hash, &role, &prefs, &syncTopic, &provisioned, &stripeCustomerID, &stripeSubscriptionID, &stripeSubscriptionStatus, &stripeSubscriptionInterval, &stripeSubscriptionPaidUntil, &stripeSubscriptionCancelAt, &deleted, &tierID, &tierCode, &tierName, &messagesLimit, &messagesExpiryDuration, &emailsLimit, &callsLimit, &reservationsLimit, &attachmentFileSizeLimit, &attachmentTotalSizeLimit, &attachmentExpiryDuration, &attachmentBandwidthLimit, &stripeMonthlyPriceID, &stripeYearlyPriceID); err != nil {
+	var messagesLimit, messagesExpiryDuration, emailsLimit, callsLimit, reservationsLimit, attachmentFileSizeLimit, attachmentTotalSizeLimit, attachmentExpiryDuration, attachmentBandwidthLimit, stripeSubscriptionPaidUntil, stripeSubscriptionCancelAt, deleted, termsAccepted sql.NullInt64
+	if err := rows.Scan(&id, &username, &hash, &role, &prefs, &syncTopic, &provisioned, &termsAccepted, &stripeCustomerID, &stripeSubscriptionID, &stripeSubscriptionStatus, &stripeSubscriptionInterval, &stripeSubscriptionPaidUntil, &stripeSubscriptionCancelAt, &deleted, &tierID, &tierCode, &tierName, &messagesLimit, &messagesExpiryDuration, &emailsLimit, &callsLimit, &reservationsLimit, &attachmentFileSizeLimit, &attachmentTotalSizeLimit, &attachmentExpiryDuration, &attachmentBandwidthLimit, &stripeMonthlyPriceID, &stripeYearlyPriceID); err != nil {
 		return nil, err
 	} else if err := rows.Err(); err != nil {
 		return nil, err
@@ -582,6 +618,9 @@ func (a *Manager) scanUser(rows *sql.Rows) (*User, error) {
 			StripeSubscriptionCancelAt:  time.Unix(stripeSubscriptionCancelAt.Int64, 0),                     // May be zero
 		},
 		Deleted: deleted.Valid,
+	}
+	if termsAccepted.Valid {
+		user.TermsAccepted = time.Unix(termsAccepted.Int64, 0)
 	}
 	if err := json.Unmarshal([]byte(prefs), user.Prefs); err != nil {
 		return nil, err
@@ -1005,9 +1044,10 @@ func (a *Manager) RemoveExcessReservations(username string, limit int64) ([]stri
 	return removedTopics, nil
 }
 
-// otherAccessCount returns the number of access entries for the given topic that are not owned by the user
+// otherAccessCount returns the number of access entries for the given topic that are not owned by the user.
+// The exact match compares against the stored (escaped) form; the LIKE value must be the raw topic.
 func (a *Manager) otherAccessCount(username, topic string) (int, error) {
-	rows, err := a.db.Query(a.queries.selectOtherAccessCount, escapeUnderscore(topic), escapeUnderscore(topic), username)
+	rows, err := a.db.Query(a.queries.selectOtherAccessCount, escapeUnderscore(topic), topic, username)
 	if err != nil {
 		return 0, err
 	}
@@ -1404,7 +1444,7 @@ func (a *Manager) PhoneNumbers(userID string) ([]string, error) {
 // AddPhoneNumber adds a phone number to the user with the given user ID
 func (a *Manager) AddPhoneNumber(userID, phoneNumber string) error {
 	if _, err := a.db.Exec(a.queries.insertPhoneNumber, userID, phoneNumber); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrPhoneNumberExists
 		}
 		return err
@@ -1457,7 +1497,7 @@ func (a *Manager) Emails(userID string) (Emails, error) {
 // AddEmail adds a verified email address to the user with the given user ID
 func (a *Manager) AddEmail(userID, email string) error {
 	if _, err := a.db.Exec(a.queries.insertEmail, userID, email); err != nil {
-		if isUniqueConstraintError(err) {
+		if db.IsUniqueConstraintError(err) {
 			return ErrEmailExists
 		}
 		return err
@@ -1530,25 +1570,43 @@ func (a *Manager) PendingEmails(userID string) ([]string, error) {
 // primary email on another account (enforced by the global partial unique index).
 func (a *Manager) SetPrimaryEmail(userID, email string) error {
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(a.queries.updateEmailClearPrimary, userID); err != nil {
-			return err
-		}
-		res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, email)
-		if err != nil {
-			if isUniqueConstraintError(err) {
-				return ErrEmailPrimaryElsewhere
-			}
-			return err
-		}
-		affected, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if affected == 0 {
-			return ErrEmailNotFound // Address not verified on this account
-		}
-		return nil
+		return a.setPrimaryEmailTx(tx, userID, email)
 	})
+}
+
+// SetPrimaryEmailAllowUnverified is SetPrimaryEmail for an address the user may not have verified.
+// It is added as verified without a verification link, so the caller must know that it is the user's.
+func (a *Manager) SetPrimaryEmailAllowUnverified(userID, email string) error {
+	return db.ExecTx(a.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(a.queries.deleteMagicLinkEmailVerify, string(MagicLinkKindEmailVerify), userID, email); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(a.queries.insertEmailIgnore, userID, email); err != nil {
+			return err
+		}
+		return a.setPrimaryEmailTx(tx, userID, email)
+	})
+}
+
+func (a *Manager) setPrimaryEmailTx(tx *sql.Tx, userID, email string) error {
+	if _, err := tx.Exec(a.queries.updateEmailClearPrimary, userID); err != nil {
+		return err
+	}
+	res, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, email)
+	if err != nil {
+		if db.IsUniqueConstraintError(err) {
+			return ErrEmailPrimaryElsewhere
+		}
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrEmailNotFound // Address not verified on this account
+	}
+	return nil
 }
 
 // AddMagicLink generates a fresh magic-link token of the given kind, stores it (hashed, replacing
@@ -1824,7 +1882,7 @@ func (a *Manager) maybeProvisionUsers(tx *sql.Tx, provisionUsernames []string, e
 			return u.Name == user.Name
 		})
 		if !exists {
-			if err := a.addUserTx(tx, user.Name, user.Hash, user.Role, true); err != nil && !errors.Is(err, ErrUserExists) {
+			if err := a.addUserTx(tx, user.Name, user.Hash, user.Role, true, time.Time{}); err != nil && !errors.Is(err, ErrUserExists) {
 				return fmt.Errorf("failed to add provisioned user %s: %v", user.Name, err)
 			}
 		} else {
@@ -1924,10 +1982,4 @@ func (a *Manager) Close() error {
 		}
 	}
 	return a.db.Close()
-}
-
-// isUniqueConstraintError checks if the error is a unique constraint violation for both SQLite and PostgreSQL
-func isUniqueConstraintError(err error) bool {
-	errStr := err.Error()
-	return strings.Contains(errStr, "UNIQUE constraint failed") || strings.Contains(errStr, "23505")
 }

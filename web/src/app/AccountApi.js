@@ -73,12 +73,13 @@ class AccountApi {
     });
   }
 
-  async create(username, password, email) {
+  async create(username, password, email, acceptTerms) {
     const url = accountUrl(config.base_url);
     const body = JSON.stringify({
       username,
       password,
       email: email || "",
+      accept_terms: !!acceptTerms,
     });
     console.log(`[AccountApi] Creating user account ${url}`);
     await fetchOrThrow(url, {
@@ -352,8 +353,9 @@ class AccountApi {
   }
 
   // startEmailVerification begins adding an email: the server stores a pending verification and
-  // emails a magic link. The address is not verified until the link is clicked.
-  async startEmailVerification(email) {
+  // emails a magic link. The address is not verified until the link is clicked. Requires the
+  // current password (GHSA-p5hf-29w6-882v).
+  async startEmailVerification(email, password) {
     const url = accountEmailUrl(config.base_url);
     console.log(`[AccountApi] Starting email verification ${url}`);
     await fetchOrThrow(url, {
@@ -361,6 +363,7 @@ class AccountApi {
       headers: withBearerAuth({}, session.token()),
       body: JSON.stringify({
         email,
+        password,
       }),
     });
   }
@@ -391,8 +394,9 @@ class AccountApi {
     });
   }
 
-  // setPrimaryEmail marks an already-verified address as the primary (recovery) email.
-  async setPrimaryEmail(email) {
+  // setPrimaryEmail marks an already-verified address as the primary (recovery) email. Requires
+  // the current password.
+  async setPrimaryEmail(email, password) {
     const url = accountEmailPrimaryUrl(config.base_url);
     console.log(`[AccountApi] Setting primary email ${url}`);
     await fetchOrThrow(url, {
@@ -400,6 +404,7 @@ class AccountApi {
       headers: withBearerAuth({}, session.token()),
       body: JSON.stringify({
         email,
+        password,
       }),
     });
   }
@@ -430,7 +435,8 @@ class AccountApi {
     });
   }
 
-  async deleteEmail(email) {
+  // deleteEmail removes a verified or pending address. Requires the current password.
+  async deleteEmail(email, password) {
     const url = accountEmailUrl(config.base_url);
     console.log(`[AccountApi] Deleting email ${url}`);
     await fetchOrThrow(url, {
@@ -438,6 +444,7 @@ class AccountApi {
       headers: withBearerAuth({}, session.token()),
       body: JSON.stringify({
         email,
+        password,
       }),
     });
   }

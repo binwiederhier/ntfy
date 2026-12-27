@@ -113,14 +113,14 @@ describe("Api web push", () => {
     );
   });
 
-  it("deleteWebPush DELETEs just the endpoint", async () => {
+  it("deleteWebPush DELETEs the endpoint and its auth key, which proves ownership", async () => {
     fetchMock.mockResolvedValue({ status: 200 });
     await api.deleteWebPush(pushSubscription);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://ntfy.sh/v1/webpush",
       expect.objectContaining({
         method: "DELETE",
-        body: JSON.stringify({ endpoint: "https://push.example/abc" }),
+        body: JSON.stringify({ endpoint: "https://push.example/abc", auth: "AUTH" }),
       }),
     );
   });

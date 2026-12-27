@@ -27,6 +27,7 @@ const (
 	KindFirebase                  // Firebase sends, paused for a while after Firebase reports the quota exceeded
 	KindDevices                   // New device registrations for per-device Firebase delivery
 	KindDeviceChanges             // Registrations of an existing device, keyed by device ID
+	KindDeviceSends               // Per-device Firebase sends a publisher's messages fan out to
 	numKinds                      // Sentinel, keep last
 )
 
@@ -36,7 +37,7 @@ const (
 
 // kindNames are the stable names of the kinds, used in the usage table and on the wire; they
 // must never change once released
-var kindNames = [numKinds]string{"requests", "messages", "emails", "calls", "bandwidth", "topics", "account", "auth", "firebase", "devices", "device_changes"}
+var kindNames = [numKinds]string{"requests", "messages", "emails", "calls", "bandwidth", "topics", "account", "auth", "firebase", "devices", "device_changes", "device_sends"}
 
 // Rule says how much of a kind a key may use: a token bucket of Burst tokens refilling one token
 // per Refill, a Daily cap, or both. A zero Rule allows everything.

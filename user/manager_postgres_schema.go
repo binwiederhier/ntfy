@@ -2,6 +2,7 @@ package user
 
 import (
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 )
 
 // Initial PostgreSQL schema
@@ -35,6 +36,7 @@ const (
 			prefs JSONB NOT NULL DEFAULT '{}',
 			sync_topic TEXT NOT NULL,
 			provisioned BOOLEAN NOT NULL,
+			terms_accepted BIGINT,
 			stats_messages BIGINT NOT NULL DEFAULT 0,
 			stats_emails BIGINT NOT NULL DEFAULT 0,
 			stats_calls BIGINT NOT NULL DEFAULT 0,
@@ -186,14 +188,34 @@ const (
 			PRIMARY KEY (device_id, topic)
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
+		CREATE INDEX IF NOT EXISTS idx_device_topic_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryTopic + `';
+		CREATE INDEX IF NOT EXISTS idx_device_device_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables
 	postgresMigrate11To12UpdateQueries = postgresCreateDeviceTablesQuery
 )
 
+// 12 -> 13: When the user accepted the terms of service at signup. Existing users have none.
+const (
+	postgresMigrate12To13UpdateQueries = `
+		ALTER TABLE "user" ADD COLUMN terms_accepted BIGINT;
+	`
+)
+
+// 13 -> 14: What the app received over the last 24 hours, by path (see device.Received)
+const (
+	postgresMigrate13To14UpdateQueries = `
+		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_stream INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_poll INT NOT NULL DEFAULT 0;
+	`
+)
+
 var (
-	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery)
+	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery + postgresMigrate13To14UpdateQueries)
 
 	// postgresMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -204,5 +226,7 @@ var (
 		{From: 9, To: 10}:  schema.Query(postgresMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
+		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(postgresMigrate13To14UpdateQueries),
 	}
 )

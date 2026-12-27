@@ -257,7 +257,7 @@ func execUserAdd(c *cli.Context) error {
 		}
 		password = p
 	}
-	if err := manager.AddUser(username, password, role, hashed); err != nil {
+	if err := manager.AddUser(username, password, role, hashed, false); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.App.Writer, "user %s added with role %s\n", username, role)

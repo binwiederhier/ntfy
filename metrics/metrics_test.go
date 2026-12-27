@@ -38,6 +38,7 @@ var expectedMetricNames = []string{
 	"ntfy_db_pool_wait_seconds_total",
 	"ntfy_db_pool_waits_total",
 	"ntfy_db_up",
+	"ntfy_devices_total",
 	"ntfy_emails_received_failure",
 	"ntfy_emails_received_success",
 	"ntfy_emails_sent_failure",

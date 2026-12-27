@@ -2,6 +2,7 @@ package user
 
 import (
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 )
 
 // Initial PostgreSQL schema
@@ -187,6 +188,9 @@ const (
 			PRIMARY KEY (device_id, topic)
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
+		CREATE INDEX IF NOT EXISTS idx_device_topic_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryTopic + `';
+		CREATE INDEX IF NOT EXISTS idx_device_device_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables
@@ -200,8 +204,16 @@ const (
 	`
 )
 
+// 13 -> 14: What the app received by FCM over the last 24 hours, by path (see device.Received)
+const (
+	postgresMigrate13To14UpdateQueries = `
+		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
+	`
+)
+
 var (
-	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery)
+	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery + postgresMigrate13To14UpdateQueries)
 
 	// postgresMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -213,5 +225,6 @@ var (
 		{From: 10, To: 11}: schema.Query(postgresMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(postgresMigrate13To14UpdateQueries),
 	}
 )

@@ -64,12 +64,27 @@ describe("AccountApi.login", () => {
 });
 
 describe("AccountApi.create", () => {
-  it("POSTs username/password and defaults email to an empty string", async () => {
+  it("POSTs username/password and defaults email to an empty string and the terms to not accepted", async () => {
     fetchMock.mockResolvedValue(ok());
     await accountApi.create("phil", "pw");
     expect(fetchMock).toHaveBeenCalledWith(
       "https://ntfy.sh/v1/account",
-      expect.objectContaining({ method: "POST", body: JSON.stringify({ username: "phil", password: "pw", email: "" }) }),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ username: "phil", password: "pw", email: "", accept_terms: false }),
+      }),
+    );
+  });
+
+  it("POSTs that the terms were accepted", async () => {
+    fetchMock.mockResolvedValue(ok());
+    await accountApi.create("phil", "pw", "phil@example.com", true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://ntfy.sh/v1/account",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ username: "phil", password: "pw", email: "phil@example.com", accept_terms: true }),
+      }),
     );
   });
 });

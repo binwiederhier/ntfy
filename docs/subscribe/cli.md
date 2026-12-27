@@ -269,6 +269,12 @@ If most (or all) of your subscriptions use the same credentials, you can set def
 You can also specify a `default-command` that will run when a message is received. If a subscription does not include credentials to use or does not have a command, the defaults
 will be used, otherwise, the subscription settings will override the defaults.
 
+!!! info
+    Adding `--poll` makes each subscription a single request instead of a stream, and it is otherwise treated the same:
+    its `if:` filters are applied, and its `command` (or `default-command`) runs for every message returned. Earlier
+    versions ignored both when polling and always printed the raw JSON instead, so a `client.yml` with a
+    `default-command` will now run that command on `ntfy subscribe --poll --from-config`.
+
 !!! warning
     Because the `default-user`, `default-password`, and `default-token` will be sent for each topic that does not have its own username/password (even if the topic does not
     require authentication), be sure that the servers/topics you subscribe to use HTTPS to prevent leaking the username and password.

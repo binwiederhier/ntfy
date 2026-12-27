@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SherClockHolmes/webpush-go"
 	"heckel.io/ntfy/v2/log"
@@ -169,69 +168,19 @@ func (s *Server) publishToWebPushEndpoints(v *visitor, m *model.Message) {
 }
 
 // marshalWebPushMessagePayload marshals the web push payload for the message. If the payload exceeds
-// webPushPayloadSizeLimit, the body (and then the title) of a copy of the message is cut down to the longest
-// prefix whose re-marshaled payload still fits. The original message is never modified.
+// webPushPayloadSizeLimit, the body of a copy of the message is cut until it fits. The original message
+// is never modified.
 func marshalWebPushMessagePayload(subscriptionID string, m *model.Message) ([]byte, error) {
 	clone := *m
-	payload, err := json.Marshal(newWebPushPayload(subscriptionID, &clone))
-	if err != nil || len(payload) <= webPushPayloadSizeLimit {
-		return payload, err
-	}
-	// JSON escaping can make the payload grow much faster than the raw text, so subtracting the escaped
-	// excess from the raw length would over-truncate. Instead, search for the longest rune-safe prefix
-	// that still fits: first in the body, then (only if no body at all fits) in the title
-	if clone.Message != "" {
-		clone.Message = longestFittingWebPushPrefix(subscriptionID, &clone, &clone.Message)
-	}
-	payload, err = json.Marshal(newWebPushPayload(subscriptionID, &clone))
-	if err != nil || len(payload) <= webPushPayloadSizeLimit {
-		return payload, err
-	}
-	if clone.Title != "" {
-		clone.Title = longestFittingWebPushPrefix(subscriptionID, &clone, &clone.Title)
-	}
-	payload, err = json.Marshal(newWebPushPayload(subscriptionID, &clone))
-	if err != nil || len(payload) <= webPushPayloadSizeLimit {
-		return payload, err
-	}
-	// Even an empty body and title do not fit; deliver the payload as-is
-	return payload, nil
-}
-
-// longestFittingWebPushPrefix returns the longest rune-safe prefix of *field such that re-marshaling the
-// payload for clone with *field set to that prefix still fits into webPushPayloadSizeLimit. It binary-searches
-// over rune boundaries and re-marshals to measure, since JSON escaping makes the encoded size grow
-// unpredictably with the raw length.
-func longestFittingWebPushPrefix(subscriptionID string, clone *model.Message, field *string) string {
-	original := *field
-	fits := func(n int) bool {
-		*field = truncateUTF8(original, n)
-		payload, err := json.Marshal(newWebPushPayload(subscriptionID, clone))
-		return err == nil && len(payload) <= webPushPayloadSizeLimit
-	}
-	lo, hi := 0, len(original) // hi is known not to fit (the full string exceeded the limit)
-	for lo < hi {
-		mid := (lo + hi + 1) / 2
-		if fits(mid) {
-			lo = mid
-		} else {
-			hi = mid - 1
+	for {
+		payload, err := json.Marshal(newWebPushPayload(subscriptionID, &clone))
+		if err != nil || len(payload) <= webPushPayloadSizeLimit || clone.Message == "" {
+			return payload, err
 		}
+		// Escaped characters take more room in the JSON than in the body, so this may take another round
+		over := len(payload) - webPushPayloadSizeLimit
+		clone.Message = strings.ToValidUTF8(clone.Message[:max(0, len(clone.Message)-over)], "")
 	}
-	*field = truncateUTF8(original, lo)
-	return *field
-}
-
-// truncateUTF8 shortens s to at most n bytes, without splitting a multi-byte UTF-8 character
-func truncateUTF8(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	n = max(n, 0)
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }
 
 // webPushAuthorizations re-checks read access at send time, since access may have been revoked (ACL reset,

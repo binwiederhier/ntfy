@@ -87,7 +87,7 @@ const Version = () => {
     return null;
   }
   return (
-    <Typography variant="body2" color="text.secondary" align="center">
+    <Typography variant="body2" sx={{ color: "text.secondary" }} align="center">
       {t("prefs_version", { version })}
     </Typography>
   );

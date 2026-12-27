@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"github.com/stretchr/testify/require"
+	"github.com/urfave/cli/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -416,7 +417,22 @@ subscribe:
 	require.Equal(t, message, strings.TrimSpace(stdout.String()))
 }
 
+// resetEnvFlags clears env-backed flag values after a test: urfave/cli writes them into
+// the shared flag objects, so they would otherwise leak into later tests
+func resetEnvFlags(t *testing.T) {
+	t.Cleanup(func() {
+		for _, flags := range [][]cli.Flag{flagsPublish, flagsSubscribe} {
+			for _, f := range flags {
+				if s, ok := f.(*cli.StringFlag); ok && (s.Name == "config" || s.Name == "default-host") {
+					s.Value = ""
+				}
+			}
+		}
+	})
+}
+
 func TestCLI_Subscribe_DefaultHost_Flag(t *testing.T) {
+	resetEnvFlags(t)
 	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/mytopic/json", r.URL.Path)
@@ -438,6 +454,7 @@ default-host: http://127.0.0.1:1
 }
 
 func TestCLI_Subscribe_DefaultHost_Env(t *testing.T) {
+	resetEnvFlags(t)
 	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/mytopic/json", r.URL.Path)
@@ -456,6 +473,7 @@ func TestCLI_Subscribe_DefaultHost_Env(t *testing.T) {
 }
 
 func TestCLI_Subscribe_ConfigEnvVar(t *testing.T) {
+	resetEnvFlags(t)
 	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/mytopic/json", r.URL.Path)
@@ -479,29 +497,4 @@ default-host: %s
 	app, _, stdout, _ := newTestApp()
 	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "mytopic"}))
 	require.Equal(t, message, strings.TrimSpace(stdout.String()))
-}
-
-func TestCLI_Subscribe_DefaultHost_EnvClearsConfigEnv(t *testing.T) {
-	// Regression guard for urfave/cli v2 flag-value bleed across app.Run calls in one
-	// process: every test must leave env-backed flags empty, or their values leak
-	// (Apply only overwrites from env when found). This test is placed last on purpose.
-	t.Setenv("NTFY_CONFIG", "")
-	t.Setenv("NTFY_DEFAULT_HOST", "")
-
-	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, "/mytopic/json", r.URL.Path)
-
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(message))
-	}))
-	defer server.Close()
-
-	app, _, stdout, _ := newTestApp()
-	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--default-host=" + server.URL, "mytopic"}))
-	require.Equal(t, message, strings.TrimSpace(stdout.String()))
-
-	// Leave NTFY_CONFIG / NTFY_DEFAULT_HOST empty for any later tests
-	require.Nil(t, os.Setenv("NTFY_CONFIG", ""))
-	require.Nil(t, os.Setenv("NTFY_DEFAULT_HOST", ""))
 }

@@ -302,6 +302,7 @@ func TestCLI_Publish_Token_And_UserPass(t *testing.T) {
 }
 
 func TestCLI_Publish_DefaultHost_Flag(t *testing.T) {
+	resetEnvFlags(t)
 	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/mytopic", r.URL.Path)
@@ -324,6 +325,7 @@ default-host: http://127.0.0.1:1
 }
 
 func TestCLI_Publish_DefaultHost_Env(t *testing.T) {
+	resetEnvFlags(t)
 	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/mytopic", r.URL.Path)
@@ -342,6 +344,7 @@ func TestCLI_Publish_DefaultHost_Env(t *testing.T) {
 }
 
 func TestCLI_Publish_DefaultHost_FlagOverridesEnv(t *testing.T) {
+	resetEnvFlags(t)
 	message := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"mytopic","message":"triggered"}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/mytopic", r.URL.Path)

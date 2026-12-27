@@ -375,6 +375,7 @@ const Emails = () => {
   const [snack, setSnack] = useState(""); // Non-empty shows a transient snackbar message
   const [menuAnchor, setMenuAnchor] = useState(null); // Chip element the actions menu is anchored to
   const [menuEmail, setMenuEmail] = useState(null); // The email the open menu acts on
+  const [confirm, setConfirm] = useState(null); // {email, action: "delete"|"primary"} drives the password-confirm dialog
   const labelId = "prefVerifiedEmails";
 
   const openMenu = (ev, email) => {
@@ -422,8 +423,17 @@ const Emails = () => {
     }
   };
 
-  const handleDelete = (email) => runEmailAction(() => accountApi.deleteEmail(email));
-  const handleSetPrimary = (email) => runEmailAction(() => accountApi.setPrimaryEmail(email));
+  // Delete and set-primary need the current password (GHSA-p5hf-29w6-882v), so both open a
+  // confirmation dialog instead of acting instantly. Resend mutates nothing and stays one-click.
+  const handleDelete = (email) => setConfirm({ email, action: "delete" });
+  const handleSetPrimary = (email) => setConfirm({ email, action: "primary" });
+  const handleConfirm = async (password) => {
+    if (confirm.action === "delete") {
+      await accountApi.deleteEmail(confirm.email, password);
+    } else {
+      await accountApi.setPrimaryEmail(confirm.email, password);
+    }
+  };
   const handleResend = (email) =>
     runEmailAction(async () => {
       await accountApi.resendEmailVerification(email);
@@ -547,6 +557,23 @@ const Emails = () => {
         </MenuItem>
       </Menu>
       <AddEmailDialog key={`addEmailDialog${dialogKey}`} open={dialogOpen} onClose={handleDialogClose} />
+      <ConfirmPasswordDialog
+        key={`confirmEmailPassword${confirm ? `${confirm.action}:${confirm.email}` : ""}`}
+        open={Boolean(confirm)}
+        title={
+          confirm?.action === "delete"
+            ? t("account_basics_emails_delete_dialog_title")
+            : t("account_basics_emails_set_primary_dialog_title")
+        }
+        description={
+          confirm?.action === "delete"
+            ? t("account_basics_emails_delete_dialog_description", { email: confirm?.email })
+            : t("account_basics_emails_set_primary_dialog_description", { email: confirm?.email })
+        }
+        confirmLabel={confirm?.action === "delete" ? t("account_basics_emails_delete") : t("account_basics_emails_set_primary")}
+        onConfirm={handleConfirm}
+        onClose={() => setConfirm(null)}
+      />
       <Portal>
         <Snackbar open={snack !== ""} autoHideDuration={3000} onClose={() => setSnack("")} message={snack} />
       </Portal>
@@ -559,6 +586,7 @@ const AddEmailDialog = (props) => {
   const { t } = useTranslation();
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
@@ -569,12 +597,14 @@ const AddEmailDialog = (props) => {
     try {
       setSending(true);
       setError(""); // Clear any error from a previous attempt
-      await accountApi.startEmailVerification(email);
+      await accountApi.startEmailVerification(email, password);
       setSent(true);
     } catch (e) {
       console.log(`[Account] Error starting email verification`, e);
       if (e instanceof UnauthorizedError) {
         await session.resetAndRedirect(routes.login);
+      } else if (e instanceof IncorrectPasswordError) {
+        setError(t("account_basics_password_dialog_current_password_incorrect"));
       } else {
         setError(e.message);
       }
@@ -604,6 +634,17 @@ const AddEmailDialog = (props) => {
               fullWidth
               variant="standard"
             />
+            <TextField
+              margin="dense"
+              id="add-email-current-password"
+              label={t("account_basics_password_dialog_current_password_label")}
+              aria-label={t("account_basics_password_dialog_current_password_label")}
+              type="password"
+              value={password}
+              onChange={(ev) => setPassword(ev.target.value)}
+              fullWidth
+              variant="standard"
+            />
           </>
         )}
       </DialogContent>
@@ -613,11 +654,71 @@ const AddEmailDialog = (props) => {
         ) : (
           <>
             <Button onClick={props.onClose}>{t("common_cancel")}</Button>
-            <Button onClick={handleSubmit} disabled={sending || !/^[^\s,;]+@[^\s,;]+$/.test(email)}>
+            <Button onClick={handleSubmit} disabled={sending || !/^[^\s,;]+@[^\s,;]+$/.test(email) || password.length === 0}>
               {t("account_basics_emails_dialog_verify_button")}
             </Button>
           </>
         )}
+      </DialogFooter>
+    </Dialog>
+  );
+};
+
+// ConfirmPasswordDialog collects the current password and runs props.onConfirm with it, for the
+// email changes that require one (GHSA-p5hf-29w6-882v).
+const ConfirmPasswordDialog = (props) => {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
+
+  const handleSubmit = async () => {
+    try {
+      setBusy(true);
+      setError(""); // Clear any error from a previous attempt
+      await props.onConfirm(password);
+      props.onClose();
+    } catch (e) {
+      console.log(`[Account] Email action failed`, e);
+      if (e instanceof UnauthorizedError) {
+        await session.resetAndRedirect(routes.login);
+      } else if (e instanceof IncorrectPasswordError) {
+        setError(t("account_basics_password_dialog_current_password_incorrect"));
+      } else if (e instanceof EmailPrimaryElsewhereError) {
+        setError(t("account_basics_emails_primary_elsewhere"));
+      } else {
+        setError(e.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={props.open} onClose={props.onClose} fullScreen={fullScreen}>
+      <DialogTitle>{props.title}</DialogTitle>
+      <DialogContent>
+        <DialogContentText>{props.description}</DialogContentText>
+        <TextField
+          autoFocus
+          margin="dense"
+          id="confirm-current-password"
+          label={t("account_basics_password_dialog_current_password_label")}
+          aria-label={t("account_basics_password_dialog_current_password_label")}
+          type="password"
+          value={password}
+          onChange={(ev) => setPassword(ev.target.value)}
+          fullWidth
+          variant="standard"
+        />
+      </DialogContent>
+      <DialogFooter status={error}>
+        <Button onClick={props.onClose}>{t("common_cancel")}</Button>
+        <Button onClick={handleSubmit} disabled={busy || password.length === 0}>
+          {props.confirmLabel}
+        </Button>
       </DialogFooter>
     </Dialog>
   );

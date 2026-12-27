@@ -1,6 +1,9 @@
 package db
 
-import "database/sql"
+import (
+	"database/sql"
+	"strings"
+)
 
 // ExecTx executes a function within a database transaction. If the function returns an error,
 // the transaction is rolled back. Otherwise, the transaction is committed.
@@ -14,6 +17,18 @@ func ExecTx(db Beginner, f func(tx *sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// IsUniqueConstraintError checks if the error is a unique constraint violation for both SQLite and PostgreSQL
+func IsUniqueConstraintError(err error) bool {
+	errStr := err.Error()
+	return strings.Contains(errStr, "UNIQUE constraint failed") || strings.Contains(errStr, "23505")
+}
+
+// IsDeadlockError checks if the error is a PostgreSQL deadlock, which aborted the transaction (SQLite locks
+// the whole database, so it has none)
+func IsDeadlockError(err error) bool {
+	return strings.Contains(err.Error(), "40P01")
 }
 
 // QueryTx executes a function within a database transaction and returns the result. If the function

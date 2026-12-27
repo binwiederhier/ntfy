@@ -46,7 +46,7 @@ func WithTags(tags []string) PublishOption {
 }
 
 // WithDelay instructs the server to send the message at a later date. The delay parameter can be a
-// Unix timestamp, a duration string or a natural langage string. See https://ntfy.sh/docs/publish/#scheduled-delivery
+// Unix timestamp, a duration string or a natural language string. See https://ntfy.sh/docs/publish/#scheduled-delivery
 // for details.
 func WithDelay(delay string) PublishOption {
 	return WithHeader("X-Delay", delay)

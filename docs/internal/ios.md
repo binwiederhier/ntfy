@@ -115,6 +115,10 @@ sequenceDiagram
 `sha256("<baseUrl>/<topic>")` for any other server. Topics are subscribed in `didReceiveRegistrationToken`; a failed
 subscribe is logged.
 
+This section describes delivery through FCM topics, which is what the released app uses. With per-device delivery
+the app registers with `POST /v1/devices` and the server sends to its Firebase installation ID instead; see
+[integrations.md](integrations.md#per-device-delivery).
+
 ### Message on the home (ntfy.sh) server: content is in the push
 
 `server/server_firebase.go` (`toFirebaseMessage`, `createAPNSAlertConfig`), `ntfyNSE/NotificationService.swift`

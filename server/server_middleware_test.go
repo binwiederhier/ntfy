@@ -16,7 +16,7 @@ func TestServer_EnsureUser_AnonymousNotAuthorizedAsConcurrentUser(t *testing.T) 
 	c := newTestConfigWithAuthFile(t, "")
 	c.AuthDefault = user.PermissionDenyAll
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("phil", "phil12345", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil12345", user.RoleUser, false, false))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)
 	ip := netip.MustParseAddr("9.9.9.9")
@@ -42,7 +42,7 @@ func TestServer_AuthorizeTopic_UserSurvivesConcurrentAnonymousRequest(t *testing
 	c := newTestConfigWithAuthFile(t, "")
 	c.AuthDefault = user.PermissionDenyAll
 	s := newTestServer(t, c)
-	require.Nil(t, s.userManager.AddUser("phil", "phil12345", user.RoleUser, false))
+	require.Nil(t, s.userManager.AddUser("phil", "phil12345", user.RoleUser, false, false))
 	require.Nil(t, s.userManager.AllowAccess("phil", "mytopic", user.PermissionReadWrite))
 	u, err := s.userManager.User("phil")
 	require.Nil(t, err)

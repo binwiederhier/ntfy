@@ -8,16 +8,18 @@ Yes. As long as you don't abuse it, it'll be available and free of charge. While
 server without signup and free of charge, I may also offer paid plans in the future.
 
 ## What are the uptime guarantees?
-Best effort. 
+Best effort, for free and paid plans alike. There is no service level agreement (SLA) and no guaranteed uptime; see
+[Service availability](terms.md#service-availability) in the Terms of Service for the details.
 
-ntfy currently runs on a single DigitalOcean droplet, without any scale out strategy or redundancies. When the time comes,
-I'll add scale out features, but for now it is what it is.
+ntfy.sh runs on multiple servers behind multiple load balancers, and it has been reliable in practice. The current
+status is on the [status page](https://ntfy.statuspage.io/).
 
-In the first year of its life, and to this day (Dec'22), ntfy had **no outages** that I can remember. Other than short 
-blips and some HTTP 500 spikes, it has been rock solid.   
+If you need guaranteed uptime or full control over the infrastructure and data, [self-host your own ntfy server](install.md).
 
-There is a [status page](https://ntfy.statuspage.io/) which is updated based on some automated checks via the amazingly 
-awesome [healthchecks.io](https://healthchecks.io/) (_no affiliation, just a fan_).
+## Why can't my website publish to ntfy.sh anymore?
+Due to abuse, ntfy.sh blocks publishing from web pages on other websites (HTTP 403, or a CORS error in the browser console). 
+Subscribing still works, and self-hosted servers are not affected. See [publishing from a website](publish.md#publishing-from-a-website)
+for details and workarounds.
 
 ## What happens if there are multiple subscribers to the same topic?
 As per usual with pub-sub, all subscribers receive notifications if they are subscribed to a topic.

@@ -234,6 +234,10 @@ type Config struct {
 	PrivacyURL                           string // If set, the web app links to the privacy policy at this URL
 	LegalNoticeURL                       string // If set, the web app links to the legal notice (imprint) at this URL
 	EnableSignup                         bool   // Enable creation of accounts via API and UI
+	OIDCIssuer                           string
+	OIDCClientID                         string
+	OIDCClientSecret                     string
+	OIDCUsers                            []string
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics

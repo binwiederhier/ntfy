@@ -282,6 +282,10 @@ func (s *Server) handleAccountPasswordChange(w http.ResponseWriter, r *http.Requ
 func (s *Server) handleAccountLogin(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	u := v.User()
 	logvr(v, r).Tag(tagAccount).Info("Logging in user %s", u.Name)
+	return s.issueLogin(w, u, v)
+}
+
+func (s *Server) issueLogin(w http.ResponseWriter, u *user.User, v *visitor) error {
 	token, err := s.userManager.CreateToken(u.ID, "", time.Now().Add(tokenExpiryDuration), v.IP(), false)
 	if err != nil {
 		return err

@@ -730,6 +730,43 @@ note that you're putting your password in an untrusted website).
     the config. Adding a user manually, then adding it to the config, and then removing it from the config will hence
     lead to the **deletion of that user**.
 
+### OpenID Connect
+
+To let users sign in to the web app with OpenID Connect, register a confidential client with your provider. Use the
+authorization code flow with PKCE (S256), the `openid` scope and the redirect URI
+`https://ntfy.example.com/v1/account/oidc/callback`. The provider must advertise S256 in its discovery document.
+ntfy supports `client_secret_basic` and `client_secret_post` and verifies ID tokens signed with RS256, PS256, ES256 or EdDSA.
+
+Use a single ntfy server with an HTTPS `base-url`, the web app and `enable-login`. Set `NTFY_OIDC_CLIENT_SECRET`
+in the server environment or set `oidc-client-secret` in the protected configuration file.
+
+```yaml
+base-url: "https://ntfy.example.com"
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+enable-login: true
+auth-users:
+  - "alice:<bcrypt hash>:user"
+auth-access:
+  - "alice:alerts:rw"
+oidc-issuer: "https://id.example.com/realms/example"
+oidc-client-id: "ntfy"
+oidc-users:
+  - "alice:subject-from-the-provider"
+```
+
+Use the exact issuer URL and the subject (`sub`) issued for this client. Each `oidc-users` entry links a subject to
+a provisioned user with the `user` role. Check the identity before adding the link. If you change issuers or clients,
+review every link before restarting. ntfy ignores email and group claims. The user's existing topic permissions apply.
+
+OpenID Connect sign-in requires a browser with the Web Locks API. The web app also offers password login. To prevent password access for a linked account, hash a unique random password
+with `ntfy user hash` and discard the password. See the warning above before provisioning an existing account.
+Keep the callback query, cookies and authorization headers out of proxy logs. A restart cancels pending sign-ins.
+Signing out revokes the current ntfy session. The provider may still have a session of its own.
+
+To disable OpenID Connect, remove the four OIDC settings and restart ntfy. Revoke any previously issued sessions
+that should lose access. Device tokens can be managed separately under [Access tokens](#access-tokens).
+
 ### Access control list (ACL)
 The access control list (ACL) **manages access to topics for non-admin users, and for anonymous access (`everyone`/`*`)**.
 Each entry represents the access permissions for a user to a specific topic or topic pattern. Entries can be created in

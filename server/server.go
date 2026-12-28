@@ -54,6 +54,7 @@ import (
 
 // Server is the main server, providing the UI and API for ntfy
 type Server struct {
+	oidc              *oidcLogin
 	config            *Config
 	db                *db.DB          // Shared PostgreSQL connection pool (with optional replicas), nil when using SQLite
 	cluster           cluster.Cluster // Fans messages out to peer cluster nodes (nop when not clustered)
@@ -207,6 +208,10 @@ const (
 // New instantiates a new Server. It creates the cache and adds a Firebase
 // subscriber (if configured).
 func New(conf *Config) (*Server, error) {
+	login, err := newOIDCLogin(conf)
+	if err != nil {
+		return nil, err
+	}
 	var sender mail.Sender
 	if conf.SMTPSenderAddr != "" {
 		sender = mail.NewSender(&mail.Config{
@@ -363,6 +368,7 @@ func New(conf *Config) (*Server, error) {
 		}
 		firebaseClient = newFirebaseClient(sender, auther, newFirebaseLimiterFromConfig(conf))
 	}
+	s.oidc = login
 	s.userManager = userManager
 	s.limiter = limit.New(&limit.Config{
 		Store:       createUsageStore(pool, userDB),
@@ -703,6 +709,10 @@ func (s *Server) closeDatabases() {
 
 // handle is the main entry point for all HTTP requests
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == oidcStart || r.URL.Path == oidcCallback || r.URL.Path == oidcFinish {
+		s.handleOIDC(w, r)
+		return
+	}
 	r, v, err := s.maybeAuthenticate(r) // Note: Always returns v (and r, with the client IP in its context), even on error
 	if err != nil {
 		s.handleError(w, r, v, err)

@@ -379,6 +379,14 @@
 # enable-signup: false
 # require-login: false
 # enable-login: false
+
+# Optional OpenID Connect login for a single server with HTTPS and a web app.
+# Map each subject to a provisioned non-admin user. See the configuration guide.
+# oidc-issuer: https://id.example.com
+# oidc-client-id: ntfy
+# oidc-client-secret:
+# oidc-users:
+#   - "alice:subject-from-the-provider"
 # enable-reservations: false
 
 # Terms of service, privacy policy and legal notice (imprint)

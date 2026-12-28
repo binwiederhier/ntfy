@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Typography, TextField, Button, Box, IconButton, InputAdornment } from "@mui/material";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { NavLink } from "react-router-dom";
@@ -14,23 +14,80 @@ import routes from "./routes";
 import { UnauthorizedError } from "../app/errors";
 import { fadeReload } from "../app/transition";
 
+// All tabs share the same ntfy session. Hold the lock through token issuance and
+// storage so a second login cannot overwrite a session that logout must revoke.
+const completeLogin = async (authenticate) => {
+  const login = async () => {
+    if (config.enable_oidc && session.exists()) {
+      return;
+    }
+    const { username, token } = await authenticate();
+    try {
+      if (!username || !token || (config.enable_oidc && session.exists())) {
+        throw new Error("Invalid login response");
+      }
+      await session.store(username, token);
+    } catch (error) {
+      if (token) {
+        await accountApi.logout(token);
+      }
+      throw error;
+    }
+  };
+  if (config.enable_oidc && navigator.locks) {
+    await navigator.locks.request("ntfy-login", login);
+  } else {
+    await login();
+  }
+  fadeReload(routes.app);
+};
+
 const Login = () => {
   const { t } = useTranslation();
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => {
+    const ticket = new URLSearchParams(window.location.search).get("oidc");
+    if (!config.enable_oidc || !ticket || session.exists()) {
+      return;
+    }
+    window.history.replaceState(null, "", routes.login);
+    if (!navigator.locks) {
+      setError(t("login_oidc_failed"));
+      return;
+    }
+    setBusy(true);
+    const finishLogin = async () => {
+      const response = await fetch("/v1/account/oidc/finish", {
+        method: "POST",
+        headers: { "X-OIDC-Login": ticket },
+        redirect: "error",
+      });
+      if (!response.ok) {
+        throw new Error("OIDC login failed");
+      }
+      return response.json();
+    };
+    completeLogin(finishLogin).catch(() => {
+      setBusy(false);
+      setError(t("login_oidc_failed"));
+    });
+  }, [t]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    const user = { username, password };
+    if (busy) {
+      return;
+    }
+    setBusy(true);
     try {
-      const { token, username: canonicalUsername } = await accountApi.login(user);
-      console.log(`[Login] User auth for user ${user.username} successful, logged in as ${canonicalUsername}`);
-      await session.store(canonicalUsername, token);
-      fadeReload(routes.app);
+      await completeLogin(() => accountApi.login({ username, password }));
     } catch (e) {
-      console.log(`[Login] User auth for user ${user.username} failed`, e);
+      setBusy(false);
       if (e instanceof UnauthorizedError) {
         setError(t("Login failed: Invalid username/email or password"));
       } else {
@@ -48,6 +105,11 @@ const Login = () => {
   return (
     <AvatarBox>
       <Typography sx={{ typography: "h6" }}>{t("login_title")}</Typography>
+      {config.enable_oidc && navigator.locks && (
+        <Button fullWidth variant="outlined" disabled={busy} href="/v1/account/oidc/start" sx={{ mt: 2 }}>
+          {t("login_oidc_button")}
+        </Button>
+      )}
       <Box component="form" onSubmit={handleSubmit} noValidate sx={{ mt: 1 }}>
         <TextField
           margin="dense"
@@ -88,7 +150,7 @@ const Login = () => {
             },
           }}
         />
-        <Button type="submit" fullWidth variant="contained" disabled={username === "" || password === ""} sx={{ mt: 2, mb: 2 }}>
+        <Button type="submit" fullWidth variant="contained" disabled={busy || username === "" || password === ""} sx={{ mt: 2, mb: 2 }}>
           {t("login_form_button_submit")}
         </Button>
         {error && (

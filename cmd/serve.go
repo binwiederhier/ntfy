@@ -78,6 +78,10 @@ var flagsServe = append(
 	altsrc.NewStringSliceFlag(&cli.StringSliceFlag{Name: "disallowed-topics", Aliases: []string{"disallowed_topics"}, EnvVars: []string{"NTFY_DISALLOWED_TOPICS"}, Usage: "topics that are not allowed to be used"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "web-root", Aliases: []string{"web_root"}, EnvVars: []string{"NTFY_WEB_ROOT"}, Value: "/", Usage: "sets root of the web app (e.g. /, or /app), or disables it (disable)"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-signup", Aliases: []string{"enable_signup"}, EnvVars: []string{"NTFY_ENABLE_SIGNUP"}, Value: false, Usage: "allows users to sign up via the web app, or API"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "oidc-issuer", Aliases: []string{"oidc_issuer"}, EnvVars: []string{"NTFY_OIDC_ISSUER"}, Usage: "OpenID Connect issuer URL"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "oidc-client-id", Aliases: []string{"oidc_client_id"}, EnvVars: []string{"NTFY_OIDC_CLIENT_ID"}, Usage: "OpenID Connect client ID"}),
+	altsrc.NewStringFlag(&cli.StringFlag{Name: "oidc-client-secret", Aliases: []string{"oidc_client_secret"}, EnvVars: []string{"NTFY_OIDC_CLIENT_SECRET"}, Usage: "OpenID Connect client secret"}),
+	altsrc.NewStringSliceFlag(&cli.StringSliceFlag{Name: "oidc-users", Aliases: []string{"oidc_users"}, EnvVars: []string{"NTFY_OIDC_USERS"}, Usage: "OpenID Connect username:subject mappings"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-login", Aliases: []string{"enable_login"}, EnvVars: []string{"NTFY_ENABLE_LOGIN"}, Value: false, Usage: "allows users to log in via the web app, or API"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-reservations", Aliases: []string{"enable_reservations"}, EnvVars: []string{"NTFY_ENABLE_RESERVATIONS"}, Value: false, Usage: "allows users to reserve topics (if their tier allows it)"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "require-login", Aliases: []string{"require_login"}, EnvVars: []string{"NTFY_REQUIRE_LOGIN"}, Value: false, Usage: "all actions via the web app requires a login"}),
@@ -634,6 +638,10 @@ func execServe(c *cli.Context) error {
 	conf.PrivacyURL = privacyURL
 	conf.LegalNoticeURL = legalNoticeURL
 	conf.EnableSignup = enableSignup
+	conf.OIDCIssuer = c.String("oidc-issuer")
+	conf.OIDCClientID = c.String("oidc-client-id")
+	conf.OIDCClientSecret = c.String("oidc-client-secret")
+	conf.OIDCUsers = c.StringSlice("oidc-users")
 	conf.EnableLogin = enableLogin
 	conf.RequireLogin = requireLogin
 	conf.EnableReservations = enableReservations

@@ -2526,12 +2526,14 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 ### ntfy server v2.40.0 (UNRELEASED)
 
 This release adds notification search to the web app and fixes web push for long messages and for Firefox for Android.
-It is also a security release for users of the CLI: `ntfy subscribe --poll --from-config` no longer sends one
-subscription's credentials to the others. Upgrading the CLI is recommended if you use that command.
+It is also a security release: password reset links no longer work once the password or the recovery e-mail address
+has changed, and `ntfy subscribe --poll --from-config` no longer sends one subscription's credentials to the others.
+Upgrading is recommended.
 
 **Security:**
 
 * Fix `ntfy subscribe --poll --from-config` sending one subscription's token or password to the other subscriptions in `client.yml`, including topics on other servers ([GHSA-8cfh-8jc6-w47r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-8cfh-8jc6-w47r), thanks to [@PettingFishV](https://github.com/PettingFishV) for reporting)
+* Invalidate outstanding password-reset links when the account password is changed, or when the recovery e-mail address is changed or removed, so a link that was already mailed out can no longer be redeemed after the owner has secured the account ([GHSA-m9m8-2vc6-xgv4](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-m9m8-2vc6-xgv4), thanks to [@dpfkdlemtp](https://github.com/dpfkdlemtp) for reporting)
 
 **Features:**
 

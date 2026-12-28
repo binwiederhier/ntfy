@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,7 +50,27 @@ func TestAccount_OIDC(t *testing.T) {
 		}
 		now := time.Now()
 		claims := map[string]any{"iss": issuer, "sub": "subject", "aud": "ntfy", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "nonce": nonce}
-		switch r.FormValue("code") {
+		code := r.FormValue("code")
+		accessToken := "provider-token"
+		hash := sha256.Sum256([]byte(accessToken))
+		accessTokenHash := base64.RawURLEncoding.EncodeToString(hash[:sha256.Size/2])
+		switch code {
+		case "example":
+			claims["at_hash"] = accessTokenHash
+		case "uppercase-azp":
+			claims["AZP"] = "unrelated claim"
+		case "uppercase-iss", "uppercase-sub", "uppercase-aud", "uppercase-exp", "uppercase-iat", "uppercase-nonce":
+			name := strings.TrimPrefix(code, "uppercase-")
+			claims[strings.ToUpper(name)] = claims[name]
+			delete(claims, name)
+		case "uppercase-nbf":
+			claims["NBF"] = now.Unix()
+		case "uppercase-at-hash":
+			claims["AT_HASH"] = accessTokenHash
+		case "conflicting-case":
+			claims["SUB"] = "unassigned"
+		case "wrong-at-hash":
+			claims["at_hash"] = "mismatch"
 		case "wrong-issuer":
 			claims["iss"] = "https://other.example"
 		case "wrong-audience":
@@ -86,7 +108,7 @@ func TestAccount_OIDC(t *testing.T) {
 			token = token[:len(token)-8] + "abcdefgh"
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"access_token": "provider-token", "token_type": "Bearer", "id_token": token})
+		json.NewEncoder(w).Encode(map[string]string{"access_token": accessToken, "token_type": "Bearer", "id_token": token})
 	})
 	conf := newTestConfigWithAuthFile(t, "")
 	conf.BaseURL = "https://ntfy.example"
@@ -164,18 +186,29 @@ func TestAccount_OIDC(t *testing.T) {
 		require.Equal(t, 400, request(t, s, "GET", callback+suffix, "", nil, withBrowser).Code)
 		require.Equal(t, 400, request(t, s, "GET", callback, "", nil, withBrowser).Code)
 	}
-	for _, code := range []string{"wrong-issuer", "wrong-audience", "extra-audience", "null-party", "empty-party", "wrong-party", "wrong-multi-party", "missing-party", "expired", "future", "wrong-nonce", "unknown", "bad-signature"} {
+	for i, code := range []string{"wrong-issuer", "wrong-audience", "extra-audience", "null-party", "empty-party", "wrong-party", "wrong-multi-party", "missing-party", "expired", "future", "wrong-nonce", "unknown", "bad-signature",
+		"uppercase-iss", "uppercase-sub", "uppercase-aud", "uppercase-exp", "uppercase-iat", "uppercase-nonce",
+		"uppercase-nbf", "uppercase-at-hash", "conflicting-case", "wrong-at-hash", "uppercase-azp",
+	} {
 		t.Run(code, func(t *testing.T) {
-			attempt := begin()
+			// Give each case its own browser and rate-limit bucket.
+			fromClient := func(r *http.Request) {
+				r.RemoteAddr = fmt.Sprintf("192.0.2.%d:1234", i+2)
+			}
+			attempt := request(t, s, "GET", conf.BaseURL+"/v1/account/oidc/start", "", nil, fromClient)
 			require.Equal(t, 302, attempt.Code)
 			auth, err := url.Parse(attempt.Header().Get("Location"))
 			require.NoError(t, err)
 			values := auth.Query()
 			nonce, challenge = values.Get("nonce"), values.Get("code_challenge")
 			callback := conf.BaseURL + "/v1/account/oidc/callback?code=" + code + "&state=" + url.QueryEscape(values.Get("state"))
-			rr := request(t, s, "GET", callback, "", nil, withCookie(attempt.Result().Cookies()[0]))
-			require.Equal(t, 400, rr.Code)
-			require.Empty(t, rr.Header().Get("Location"))
+			rr := request(t, s, "GET", callback, "", nil, fromClient, withCookie(attempt.Result().Cookies()[0]))
+			if code == "uppercase-azp" {
+				require.Equal(t, 303, rr.Code)
+			} else {
+				require.Equal(t, 400, rr.Code)
+				require.Empty(t, rr.Header().Get("Location"))
+			}
 		})
 	}
 }

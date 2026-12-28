@@ -283,15 +283,25 @@ func (l *oidcLogin) callback(ctx context.Context, w http.ResponseWriter, r *http
 	if err != nil || id.Issuer != l.issuer || id.Nonce != a.nonce || id.IssuedAt.IsZero() || id.IssuedAt.After(now.Add(time.Minute)) || id.IssuedAt.Before(now.Add(-oidcLifetime)) || !id.Expiry.After(now) {
 		return false
 	}
-	var claims struct {
-		Party json.RawMessage `json:"azp"`
-	}
-	if id.Claims(&claims) != nil || len(id.Audience) != 1 || id.AccessTokenHash != "" && id.VerifyAccessToken(token.AccessToken) != nil {
+	var claims map[string]json.RawMessage
+	if id.Claims(&claims) != nil || len(id.Audience) != 1 {
 		return false
 	}
-	if claims.Party != nil {
+	// JWT claim names are case-sensitive. Reject aliases that Go's JSON
+	// decoder could have folded onto a field used by go-oidc.
+	for name := range claims {
+		for _, standard := range []string{"iss", "sub", "aud", "exp", "iat", "nbf", "nonce", "at_hash"} {
+			if name != standard && strings.EqualFold(name, standard) {
+				return false
+			}
+		}
+	}
+	if id.AccessTokenHash != "" && id.VerifyAccessToken(token.AccessToken) != nil {
+		return false
+	}
+	if raw, present := claims["azp"]; present {
 		var party string
-		if json.Unmarshal(claims.Party, &party) != nil || party != client.ClientID {
+		if json.Unmarshal(raw, &party) != nil || party != client.ClientID {
 			return false
 		}
 	}

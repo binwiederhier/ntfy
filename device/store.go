@@ -1,8 +1,10 @@
 package device
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"heckel.io/ntfy/v2/db"
@@ -14,6 +16,11 @@ const (
 	idLength = 26 // Includes the prefix: 24 random characters
 )
 
+var (
+	// IDPattern matches the device IDs that Create generates, for the server's routes and request checks
+	IDPattern = idPrefix + "[A-Za-z0-9]{" + strconv.Itoa(idLength-len(idPrefix)) + "}"
+)
+
 // Store holds the database connection and queries for registered devices.
 type Store struct {
 	db      *db.DB
@@ -22,18 +29,21 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceByID            string
-	selectDeviceByFID           string
-	selectDeviceCount           string
-	selectDeviceCountByDelivery string
-	selectTargetsForTopic       string
-	insertDevice                string
-	updateDevice                string
-	deleteDevice                string
-	deleteDeviceWithFID         string
-	deleteOtherDevicesWithFID   string
-	insertDeviceTopic           string
-	deleteDeviceTopicAll        string
+	selectDeviceByID           string
+	selectDeviceByFID          string
+	selectDeviceCount          string
+	selectDeviceCountGroups    string
+	selectTargetsForTopic      string
+	selectExpiredTopicDelivery string
+	selectStaleDeviceDelivery  string
+	touchDevice                string
+	insertDevice               string
+	updateDevice               string
+	deleteDevice               string
+	deleteDeviceWithFID        string
+	deleteOtherDevicesWithFID  string
+	insertDeviceTopic          string
+	deleteDeviceTopicAll       string
 }
 
 // Create adds a new device with its topics, ignoring d.ID, and returns its new ID and the delivery the
@@ -43,7 +53,7 @@ func (s *Store) Create(d *Device) (id string, requestedDelivery string, err erro
 	id = util.RandomStringPrefix(idPrefix, idLength)
 	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
 		now := time.Now().Unix()
-		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, now, now); err != nil {
+		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, d.Received.Topic, d.Received.Device, now, now); err != nil {
 			if db.IsUniqueConstraintError(err) {
 				return ErrExists
 			}
@@ -67,7 +77,7 @@ func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
 			return err
 		}
 		now := time.Now().Unix()
-		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
+		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, d.Received.Topic, d.Received.Device, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -123,25 +133,25 @@ func (s *Store) Remove(id string) error {
 
 // RemoveWithFID deletes the device with the given ID and its topics, but only if it still has the given FID:
 // a dead FID must not delete a device that registered a new one since the send. The device row goes first,
-// as in Remove.
-func (s *Store) RemoveWithFID(id, fid string) error {
+// as in Remove. It gives up when ctx ends.
+func (s *Store) RemoveWithFID(ctx context.Context, id, fid string) error {
 	return db.ExecTx(s.db, func(tx *sql.Tx) error {
 		var deleted string
-		if err := tx.QueryRow(s.queries.deleteDeviceWithFID, id, fid).Scan(&deleted); errors.Is(err, sql.ErrNoRows) {
+		if err := tx.QueryRowContext(ctx, s.queries.deleteDeviceWithFID, id, fid).Scan(&deleted); errors.Is(err, sql.ErrNoRows) {
 			return nil // Gone, or registered a new FID since the send
 		} else if err != nil {
 			return err
 		}
-		_, err := tx.Exec(s.queries.deleteDeviceTopicAll, deleted)
+		_, err := tx.ExecContext(ctx, s.queries.deleteDeviceTopicAll, deleted)
 		return err
 	})
 }
 
 // TargetsForTopic returns the devices registered for the given topic that get per-device sends, read from a
 // replica. Sends follow what the app reported (delivery), not what the server wants, so a
-// device is only sent to by FID once it said it left its FCM topics.
-func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
-	rows, err := s.db.ReadOnly().Query(s.queries.selectTargetsForTopic, topic, DeliveryDevice)
+// device is only sent to by FID once it said it left its FCM topics. The lookup gives up when ctx ends.
+func (s *Store) TargetsForTopic(ctx context.Context, topic string) ([]*Target, error) {
+	rows, err := s.db.ReadOnly().QueryContext(ctx, s.queries.selectTargetsForTopic, topic)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +167,57 @@ func (s *Store) TargetsForTopic(topic string) ([]*Target, error) {
 	return targets, rows.Err()
 }
 
+// RemoveExpiredTopicDelivery deletes up to limit devices on FCM topics that have not registered since before, oldest
+// first, and returns how many it deleted. Their apps still get messages through FCM topics, and register again
+// the next time they open. A device that registers at the same time is skipped (locked), or kept (refreshed).
+func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, error) {
+	removed := 0
+	err := db.ExecTx(s.db, func(tx *sql.Tx) error {
+		ids, err := queryIDsTx(tx, s.queries.selectExpiredTopicDelivery, before.Unix(), limit)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := s.deleteDeviceTx(tx, id); err != nil {
+				return err
+			}
+		}
+		removed = len(ids)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+// StaleDeviceDelivery returns up to limit devices on device delivery that have not registered (or been touched,
+// see Touch) since before, oldest first, with their FID and platform, for the leader to probe. It gives up when
+// ctx ends.
+func (s *Store) StaleDeviceDelivery(ctx context.Context, before time.Time, limit int) ([]*Target, error) {
+	rows, err := s.db.QueryContext(ctx, s.queries.selectStaleDeviceDelivery, before.Unix(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	targets := make([]*Target, 0)
+	for rows.Next() {
+		t := &Target{}
+		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform); err != nil {
+			return nil, err
+		}
+		targets = append(targets, t)
+	}
+	return targets, rows.Err()
+}
+
+// Touch marks the device as alive now, as a registration would, unless its FID changed meanwhile. It gives up
+// when ctx ends.
+func (s *Store) Touch(ctx context.Context, id, fid string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, s.queries.touchDevice, at.Unix(), id, fid)
+	return err
+}
+
 // Count returns the number of registered devices
 func (s *Store) Count() (int, error) {
 	var count int
@@ -166,22 +227,33 @@ func (s *Store) Count() (int, error) {
 	return count, nil
 }
 
-// CountByDelivery returns the number of registered devices per platform, requested delivery and delivery
-func (s *Store) CountByDelivery() ([]*DeliveryCount, error) {
-	rows, err := s.db.Query(s.queries.selectDeviceCountByDelivery)
+// CountGroups counts the devices by the fields of GroupCount, for the metrics; since is the cutoff for
+// Active and New. It reads every row, once.
+func (s *Store) CountGroups(since time.Time) ([]*GroupCount, error) {
+	cutoff := since.Unix()
+	rows, err := s.db.Query(s.queries.selectDeviceCountGroups, cutoff, cutoff)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	counts := make([]*DeliveryCount, 0)
+	counts := make([]*GroupCount, 0)
 	for rows.Next() {
-		c := &DeliveryCount{}
-		if err := rows.Scan(&c.Platform, &c.RequestedDelivery, &c.Delivery, &c.Count); err != nil {
+		c := &GroupCount{}
+		if err := rows.Scan(&c.Platform, &c.Version, &c.RequestedDelivery, &c.Delivery, &c.Active, &c.New, &c.Received, &c.Count); err != nil {
 			return nil, err
 		}
 		counts = append(counts, c)
 	}
 	return counts, rows.Err()
+}
+
+// deleteDeviceTx deletes the device and its topics, in the same order as Remove (see there)
+func (s *Store) deleteDeviceTx(tx *sql.Tx, id string) error {
+	if _, err := tx.Exec(s.queries.deleteDevice, id); err != nil {
+		return err
+	}
+	_, err := tx.Exec(s.queries.deleteDeviceTopicAll, id)
+	return err
 }
 
 func (s *Store) insertDeviceTopicsTx(tx *sql.Tx, id string, topics []string) error {
@@ -220,4 +292,22 @@ func (s *Store) deleteOtherDevicesWithFIDTx(tx *sql.Tx, fid, id string) error {
 		}
 	}
 	return nil
+}
+
+// queryIDsTx returns the IDs the query selects
+func queryIDsTx(tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]string, 0)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

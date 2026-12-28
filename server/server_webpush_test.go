@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/stretchr/testify/require"
@@ -314,8 +315,8 @@ func TestServer_WebPush_Delete_EndpointOnlyIgnored(t *testing.T) {
 func TestServer_WebPush_Delete_OwningUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, configureAuth(t, newTestConfigWithWebPush(t, databaseURL)))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
 		u, err := s.userManager.User("ben")
 		require.Nil(t, err)
 		require.Nil(t, s.webPush.UpsertSubscription(testWebPushEndpoint, testWebPushAuth, testWebPushP256dh, u.ID, netip.MustParseAddr("1.2.3.4"), []string{"test-topic"}))
@@ -356,7 +357,7 @@ func TestServer_WebPush_TopicSubscribeProtected_Allowed(t *testing.T) {
 		config.AuthDefault = user.PermissionDenyAll
 		s := newTestServer(t, config)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "test-topic", user.PermissionReadWrite))
 
 		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"test-topic"}, testWebPushEndpoint), map[string]string{
@@ -390,7 +391,7 @@ func TestServer_WebPush_DeleteAccountUnsubscribe(t *testing.T) {
 		config := configureAuth(t, newTestConfigWithWebPush(t, databaseURL))
 		s := newTestServer(t, config)
 
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "test-topic", user.PermissionReadWrite))
 
 		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"test-topic"}, testWebPushEndpoint), map[string]string{
@@ -466,9 +467,9 @@ func TestServer_WebPush_Publish_RemoveOnError(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsAfterReservation(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
-		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 		push := newTestWebPushReceiver(t)
 		addSubscriptionForUser(t, s, push.URL("/anon"), "", "secret-topic")
 		addSubscriptionForUser(t, s, push.URL("/phil"), testUserID(t, s, "phil"), "secret-topic")
@@ -492,8 +493,8 @@ func TestServer_WebPush_Publish_SkipsAfterReservation(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsRevokedAccessAndResumes(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionDenyAll)
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.Nil(t, s.userManager.AllowAccess("ben", "alerts", user.PermissionRead))
 		push := newTestWebPushReceiver(t)
 		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "alerts")
@@ -537,8 +538,8 @@ func TestServer_WebPush_Publish_SkipsAnonymousAfterAccessChange(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
-		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("admin", "admin", user.RoleAdmin, false, false))
 		ben, err := s.userManager.User("ben")
 		require.Nil(t, err)
 		admin, err := s.userManager.User("admin")
@@ -563,7 +564,7 @@ func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
 func TestServer_WebPush_Publish_SkipsUnknownUser(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		oldID := testUserID(t, s, "ben")
 		push := newTestWebPushReceiver(t)
 		addSubscriptionForUser(t, s, push.URL("/old-ben"), oldID, "public-topic")
@@ -571,7 +572,7 @@ func TestServer_WebPush_Publish_SkipsUnknownUser(t *testing.T) {
 		// The user is gone (web push rows left behind) and the name is taken again: the old ID gets
 		// nothing, even though anonymous users could read the topic
 		require.Nil(t, s.userManager.RemoveUser("ben"))
-		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
 		require.NotEqual(t, oldID, testUserID(t, s, "ben"))
 		publishWebPushTestMessage(s, "public-topic")
 		require.Equal(t, 0, push.Count("/old-ben"))
@@ -723,6 +724,109 @@ func TestServer_WebPush_Send_Timeout(t *testing.T) {
 	requireSubscriptionCount(t, s, "test-topic", 1)
 }
 
+func TestServer_WebPush_Send_RecordSize(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+	endpoint, bodyLen := newTestWebPushBodyLenReceiver(t)
+	sub := newTestWebPushSubscription(endpoint)
+
+	// By default the body is padded to the webpush-go maximum record size
+	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
+	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
+
+	// Mozilla endpoints (e.g. Firefox for Android) must use the smaller record size, or
+	// Mozilla rejects the padded body with HTTP 413 (see #2202)
+	setTestWebPushSendMozilla(t, true)
+	require.Nil(t, s.sendWebPushNotification(sub, []byte("message")))
+	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
+
+	// The longest message that fits, and one byte more, which is not sent
+	require.Nil(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit)))
+	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
+	require.ErrorIs(t, s.sendWebPushNotification(sub, make([]byte, webPushMozillaPayloadSizeLimit+1)), webpush.ErrMaxPadExceeded)
+}
+
+func TestServer_WebPush_Publish_LongMessageMozillaFitsSmallRecord(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+	endpoint, bodyLen := newTestWebPushBodyLenReceiver(t)
+	addSubscription(t, s, endpoint, "test-topic")
+
+	// A message that fits the default record, but not the Mozilla one, is cut further for Mozilla
+	// endpoints, so Firefox for Android does not reject it with HTTP 413 (see #2202)
+	setTestWebPushSendMozilla(t, true)
+	request(t, s, "POST", "/test-topic", strings.Repeat("x", 3500), nil)
+	waitFor(t, func() bool {
+		return bodyLen.Load() > 0
+	})
+	require.Equal(t, int32(webPushMozillaRecordSize), bodyLen.Load())
+
+	// Other endpoints still get the longer payload
+	setTestWebPushSendMozilla(t, false)
+	bodyLen.Store(0)
+	request(t, s, "POST", "/test-topic", strings.Repeat("x", 3500), nil)
+	waitFor(t, func() bool {
+		return bodyLen.Load() > 0
+	})
+	require.Equal(t, int32(webpush.MaxRecordSize), bodyLen.Load())
+}
+
+func TestServer_WebPush_Send_TooLargeKeepsSubscription(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+
+	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+	}))
+	defer pushService.Close()
+
+	endpoint := pushService.URL + "/push-receive"
+	addSubscription(t, s, endpoint, "test-topic")
+	require.Nil(t, s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte("message")))
+	requireSubscriptionCount(t, s, "test-topic", 1)
+}
+
+func TestWebPushEndpointMozilla(t *testing.T) {
+	tests := []struct {
+		name     string
+		endpoint string
+		expected bool
+	}{
+		{
+			name:     "Mozilla",
+			endpoint: "https://updates.push.services.mozilla.com/wpush/v2/AAAB",
+			expected: true,
+		},
+		{
+			name:     "Mozilla host suffix",
+			endpoint: "https://foo.mozaws.net/push",
+			expected: true,
+		},
+		{
+			name:     "Mozilla uppercase",
+			endpoint: "https://UPDATES.PUSH.SERVICES.MOZILLA.COM/wpush/v2/AAAB",
+			expected: true,
+		},
+		{
+			name:     "Google",
+			endpoint: "https://fcm.googleapis.com/fcm/send/AAAB",
+			expected: false,
+		},
+		{
+			name:     "Apple",
+			endpoint: "https://web.push.apple.com/push/AAAB",
+			expected: false,
+		},
+		{
+			name:     "invalid URL",
+			endpoint: "not a url",
+			expected: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.expected, webPushEndpointMozilla(tt.endpoint))
+		})
+	}
+}
+
 func TestServer_WebPush_Send_NetworkErrorKeepsSubscription(t *testing.T) {
 	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
 
@@ -735,6 +839,58 @@ func TestServer_WebPush_Send_NetworkErrorKeepsSubscription(t *testing.T) {
 	addSubscription(t, s, endpoint, "test-topic")
 	require.NotNil(t, s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte("message")))
 	requireSubscriptionCount(t, s, "test-topic", 1)
+}
+
+func TestServer_WebPush_Send_OversizedPayloadKeepsSubscription(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithWebPush(t, ""))
+
+	// A payload that does not fit into a record is a local encoding error, so it must not cost the subscription
+	receiver := newTestWebPushReceiver(t)
+	endpoint := receiver.URL("/push-receive")
+	addSubscription(t, s, endpoint, "test-topic")
+	err := s.sendWebPushNotification(newTestWebPushSubscription(endpoint), []byte(strings.Repeat("x", 4000)))
+	require.ErrorIs(t, err, webpush.ErrMaxPadExceeded)
+	require.Equal(t, 0, receiver.Count("/push-receive"))
+	requireSubscriptionCount(t, s, "test-topic", 1)
+}
+
+func TestServer_WebPush_Publish_LongMessageKeepsSubscription(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServer(t, newTestConfigWithWebPush(t, databaseURL))
+
+		// A long message used to exceed the Web Push record size, which removed the subscription
+		receiver := newTestWebPushReceiver(t)
+		endpoint := receiver.URL("/push-receive")
+		addSubscription(t, s, endpoint, "test-topic")
+		request(t, s, "POST", "/test-topic", strings.Repeat("x", 4000), nil)
+
+		waitFor(t, func() bool {
+			return receiver.Count("/push-receive") == 1
+		})
+		requireSubscriptionCount(t, s, "test-topic", 1)
+	})
+}
+
+func TestMarshalWebPushMessagePayload_Truncates(t *testing.T) {
+	// Multi-byte characters and characters that are escaped in JSON (quotes, newlines) must not be split
+	m := model.NewDefaultMessage("test-topic", strings.Repeat("x", 3000)+strings.Repeat("ä\"\n", 300))
+	m.Title = strings.Repeat("ö", 100)
+	original, originalTitle := m.Message, m.Title
+
+	payload, err := marshalWebPushMessagePayload("https://ntfy.example.com/test-topic", m, webPushPayloadSizeLimit)
+	require.Nil(t, err)
+	require.LessOrEqual(t, len(payload), webPushPayloadSizeLimit)
+	require.True(t, json.Valid(payload))
+	require.Equal(t, original, m.Message) // Original message is never modified
+	require.Equal(t, originalTitle, m.Title)
+
+	var decoded webPushPayload
+	require.Nil(t, json.Unmarshal(payload, &decoded))
+	require.NotEmpty(t, decoded.Message.Message)
+	require.Less(t, len(decoded.Message.Message), len(original))
+	require.True(t, strings.HasPrefix(original, decoded.Message.Message))
+	require.True(t, utf8.ValidString(decoded.Message.Message))
+	require.Equal(t, originalTitle, decoded.Message.Title) // Only the body is cut
 }
 
 func init() {
@@ -750,6 +906,30 @@ func newTestWebPushSubscription(endpoint string) *wpush.Subscription {
 		Auth:     testWebPushAuth,
 		P256dh:   testWebPushP256dh,
 	}
+}
+
+// newTestWebPushBodyLenReceiver starts a push service that records the body length of the last push
+func newTestWebPushBodyLenReceiver(t *testing.T) (endpoint string, bodyLen *atomic.Int32) {
+	bodyLen = &atomic.Int32{}
+	pushService := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.Nil(t, err)
+		bodyLen.Store(int32(len(body)))
+		w.WriteHeader(http.StatusCreated)
+	}))
+	t.Cleanup(pushService.Close)
+	return pushService.URL + "/push-receive", bodyLen
+}
+
+// setTestWebPushSendMozilla treats every endpoint as a Mozilla one (or none), until the test ends
+func setTestWebPushSendMozilla(t *testing.T, mozilla bool) {
+	original := webPushSendMozilla
+	webPushSendMozilla = func(endpoint string) bool {
+		return mozilla
+	}
+	t.Cleanup(func() {
+		webPushSendMozilla = original
+	})
 }
 
 func payloadForTopics(t *testing.T, topics []string, endpoint string) string {

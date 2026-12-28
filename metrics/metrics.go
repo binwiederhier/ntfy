@@ -37,17 +37,14 @@ var (
 	FirebaseDeviceSends = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "ntfy_firebase_device_sends_total", // Sends to registered devices, by platform and result (ok, unregistered, quota_exceeded, ...)
 	}, []string{"platform", "result"})
-	FirebaseDevices = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_firebase_devices", // Registered devices as of the manager's last count; delivery follows requested_delivery as apps switch
-	}, []string{"platform", "requested_delivery", "delivery"})
 	FirebaseDeviceRegistrations = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict)
+		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict, invalid, limited)
 	}, []string{"platform", "result"})
 	FirebaseDeviceAccessDenied = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "ntfy_firebase_device_access_denied_total", // Devices not sent to, since their user cannot read the topic
 	}, []string{"platform"})
 	FirebaseDevicesPerMessage = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name:    "ntfy_firebase_devices_per_message", // Sends queued per message, for messages whose topic has devices
+		Name:    "ntfy_firebase_devices_per_message", // Devices a message may go to (they get the event and may read the topic), for messages whose topic has devices
 		Buckets: []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 25000, 100000},
 	})
 	FirebaseDeviceQueueDepth = prometheus.NewGauge(prometheus.GaugeOpts{
@@ -104,6 +101,21 @@ var (
 	Users = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_users_total",
 	})
+	Devices = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "ntfy_devices_total", // Devices in the Firebase device registry; set by the cluster leader only
+	})
+	DevicesByDelivery = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "ntfy_devices_by_delivery_total", // ntfy_devices_total split up; delivery follows requested_delivery as apps switch
+	}, []string{"platform", "requested_delivery", "delivery"})
+	DevicesSwitchStuck = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "ntfy_devices_switch_stuck_total", // Older than a day and registered in the last day, yet not on their requested delivery
+	}, []string{"platform", "requested_delivery", "delivery"})
+	DevicesReceived = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "ntfy_devices_received_total", // Devices registered in the last day, by what FCM path they got messages on (none, topic, device, both)
+	}, []string{"platform", "delivery", "received"})
+	DevicesByVersion = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "ntfy_devices_by_version_total", // By app version; the most common ones per platform, the rest as "other"
+	}, []string{"platform", "version"})
 	Subscribers = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_subscribers_total",
 	})
@@ -171,7 +183,6 @@ func init() {
 		FirebasePublishedFailure,
 		FirebaseLimited,
 		FirebaseDeviceSends,
-		FirebaseDevices,
 		FirebaseDeviceRegistrations,
 		FirebaseDeviceAccessDenied,
 		FirebaseDevicesPerMessage,
@@ -204,6 +215,11 @@ func init() {
 		TailMessagesMissed,
 		Visitors,
 		Users,
+		Devices,
+		DevicesByDelivery,
+		DevicesSwitchStuck,
+		DevicesReceived,
+		DevicesByVersion,
 		Subscribers,
 		Topics,
 		TopicsUnifiedPush,

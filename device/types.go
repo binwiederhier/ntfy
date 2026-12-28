@@ -18,6 +18,14 @@ const (
 	DeliveryDevice = "device"
 )
 
+// What a device received over the last 24 hours, by FCM path, as counted by CountGroups
+const (
+	ReceivedNone   = "none"
+	ReceivedTopic  = "topic"  // Only FCM topic messages
+	ReceivedDevice = "device" // Only messages to the device's FID
+	ReceivedBoth   = "both"
+)
+
 // Errors returned by the store
 var (
 	ErrNotFound = errors.New("device not found")      // Update: the device was deleted since the caller's Lookup
@@ -35,6 +43,14 @@ type Device struct {
 	RequestedDelivery string // Only used when the row is created; a registration never overwrites it
 	Delivery          string
 	Topics            []string
+	Received          Received
+}
+
+// Received counts the FCM messages the app got over the last 24 hours by FCM path, so a flip from FCM topics to device
+// delivery shows whether pushes still arrive
+type Received struct {
+	Topic  int // FCM topic message
+	Device int // FCM message to the device's FID
 }
 
 // Target is a device registered for a topic, as read by the Firebase service. The user fields are those that read
@@ -49,11 +65,15 @@ type Target struct {
 	UserSyncTopic string
 }
 
-// DeliveryCount is the number of registered devices with one combination of platform and delivery paths
-type DeliveryCount struct {
+// GroupCount is the number of devices that share all of these fields, as counted by CountGroups
+type GroupCount struct {
 	Platform          string
+	Version           string
 	RequestedDelivery string
 	Delivery          string
+	Active            bool   // Registered since the given time, so Received is current
+	New               bool   // Created since the given time
+	Received          string // ReceivedNone, ReceivedTopic, ReceivedDevice or ReceivedBoth
 	Count             int
 }
 

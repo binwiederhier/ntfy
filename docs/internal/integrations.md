@@ -89,7 +89,7 @@ A device is on one path or the other (both only for a moment while it switches),
 | `FirebaseKeepaliveInterval` | `~control` keepalive interval, default 3h (`server/config.go`, no flag) |
 | `FirebasePollInterval` | `~poll` interval, default 20m (no flag, currently unused) |
 | `FirebaseQuotaExceededPenaltyDuration` | Visitor lockout after a quota error, default 10m (no flag) |
-| `firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
+| `experimental-firebase-default-delivery` | `topic` (default) or `device`: what the server asks newly registered devices to use |
 
 The `nofirebase` build tag compiles FCM out (`server/server_firebase_dummy.go`,
 `server/server_firebase_service_dummy.go`, `firebase/service_dummy.go`).
@@ -262,10 +262,33 @@ a device gets the full content of protected topics, and no poll request is neede
 | `server/server_firebase_service.go` | `createFirebaseService`; the server field is `s.firebase` |
 
 **Registration and switching.** A device row has `requested_delivery` (what the server wants, set from
-`firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
+`experimental-firebase-default-delivery` when the row is created and never overwritten by the app) and `delivery` (what the app
 does). The app starts on `topic`, reads `requested_delivery` from the response, registers again with
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.
+
+**Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
+the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
+by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
+are at most that old.
+
+**Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
+there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
+and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery can't
+simply expire: their app left its FCM topics, and only registers again when it is opened, which many people never do.
+So the leader probes the ones not refreshed for 30 days, up to 200 per manager run (`deviceDeliveryProbeAfter`,
+`deviceProbeBatchSize`, `Service.ProbeStale`), in the background, one device after another and one run at a time
+(`Close` waits for it): a dry-run send (`SendDryRun`, nothing is delivered) of a minimal message to the FID.
+`UNREGISTERED` or `INVALID_ARGUMENT` removes the row; anything else marks it as registered now (`Store.Touch`), so a
+device that keeps failing can't block the ones behind it, and is probed again in 30 days. Junk FIDs go. A dry run
+can't check an iOS device's APNs token, so for iOS, `ok` only means the FID is still known to FCM.
+Real FIDs can be minted with the app's public Firebase config, which is what the creation limits and the alert on
+`ntfy_devices_total` are for.
+
+**Creation limits.** New devices: 6 per hour per visitor key (`deviceCreationRule`), and for IPv6 also 60 at once, then
+one per minute, per /48 (`deviceCreationNetworkIPv6Rule`), since a /48 holds 256 visitor keys at /56 (65k at /64) and is
+cheap to get. Both answer 42912. Changes of an existing device: 10 per minute per device.
 
 ```mermaid
 sequenceDiagram
@@ -278,17 +301,16 @@ sequenceDiagram
     participant W as Worker (1 of 64)
     participant G as FCM
     P->>S: publish
-    S-)F: go Send(m)
+    S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
     D-->>F: targets: id, fid, platform, user name, role, sync topic
     loop each target
         F->>U: Authorize(read), ACL cache
-        alt can read, and the platform gets this event
-            F->>F: toDeviceMessage once per platform, copy with the FID
-            F->>W: enqueue, non-blocking
-        else
-            F->>F: skip
-        end
+    end
+    F->>S: publisher.AllowDeviceSends(eligible), all or nothing
+    loop each eligible target
+        F->>F: toDeviceMessage once per platform, copy with the FID
+        F->>W: enqueue, non-blocking
     end
     W->>G: Send(Message.Fid), 10s deadline
     G-->>W: ok or error
@@ -313,19 +335,31 @@ sequenceDiagram
 - **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
   503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
-  (`RemoveWithFID`), so a device that refreshed its FID stays.
+  (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
+  (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
+  either.
+- **Budget:** a publisher's messages may fan out to its daily message limit x `deviceSendLimitFactor` (10) device
+  sends, a bucket refilling over a day (`visitor.deviceSendRule`, kind `device_sends`), so the budget follows
+  the tier. A message is charged for all its eligible devices at once (`Publisher.AllowDeviceSends`); if fewer sends
+  are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
-- **Metrics:** see the table below; all are per node, and durations are histograms in seconds.
+- **Metrics:** see the table below. The `ntfy_devices_*` gauges come from one grouped count by the leader
+  (`countDevices`, `Store.CountGroups`), so take `max` across nodes, not `sum`; the rest are per node, and durations
+  are histograms in seconds.
 
 | Metric | Type | Meaning |
 |---|---|---|
-| `ntfy_firebase_device_sends_total{platform, result}` | counter | Sends by result: `ok`, `unregistered`, `invalid_argument`, `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the unsent `dropped` and `expired` |
-| `ntfy_firebase_devices{platform, requested_delivery, delivery}` | gauge | Registered devices, counted by the manager (`countDevices`, one grouped query that also feeds the registry limit). Every node reports the same numbers, so take `max`, not `sum`. Rollout progress is `delivery="device"` against `requested_delivery="device"` |
-| `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices` that reached the store: `created`, `updated`, `fid_changed` (an update that replaced the FID) and `conflict` (409). Rejected and rate limited requests are only in `ntfy_http_requests_total` |
+| `ntfy_firebase_device_sends_total{platform, result}` | counter | Sends by result: `ok`, `unregistered`, `invalid_argument`, `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the unsent `dropped`, `expired` and `limited` |
+| `ntfy_devices_total` | gauge | Registered devices, the registry size the growth alert watches |
+| `ntfy_devices_by_delivery_total{platform, requested_delivery, delivery}` | gauge | The same devices, split up; rollout progress is `delivery="device"` against `requested_delivery="device"` |
+| `ntfy_devices_switch_stuck_total{platform, requested_delivery, delivery}` | gauge | Devices older than a day that registered in the last day, yet are not on their requested delivery (`deviceSwitchStuckAfter`); the app switches within two registrations, so this should be close to 0 |
+| `ntfy_devices_received_total{platform, delivery, received}` | gauge | Devices that registered in the last day, by the FCM paths their app got messages on over the last 24 hours (`none`, `topic`, `device`, `both`). On `device` delivery, `topic` means device sends don't arrive; `both` right after a switch is expected |
+| `ntfy_devices_by_version_total{platform, version}` | gauge | By app version: the 20 most common per platform (`deviceVersionMetricMax`), the rest as `other`, since anyone can register any version |
+| `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices`: `created`, `updated`, `fid_changed` (an update that replaced the FID), `conflict` (409), `invalid` (400; platform `unknown` if it isn't one) and `limited` (429, the creation or change limit) |
 | `ntfy_firebase_device_access_denied_total{platform}` | counter | Devices not sent to because their user cannot read the topic |
 | `ntfy_firebase_device_lookup_duration_seconds` | histogram | `TargetsForTopic`, once per publish; its count is the number of publishes looked up |
-| `ntfy_firebase_devices_per_message` | histogram | Sends queued per message, only for messages whose topic has devices (0 if none may read it); its sum is the sends queued |
+| `ntfy_firebase_devices_per_message` | histogram | Devices a message may go to (they get the event and may read the topic), only for messages whose topic has devices; its sum is the sends asked for, before the budget and the queues |
 | `ntfy_firebase_device_queue_depth` | gauge | Sends waiting for a worker, across all workers; the limit is `queueLimit` |
 | `ntfy_firebase_device_queue_wait_seconds` | histogram | From queued to taken by a worker, buckets up to `jobTTL`; expired jobs are above the last bucket |
 | `ntfy_firebase_device_send_duration_seconds` | histogram | One FCM call including the SDK's retries, buckets up to `sendTimeout` |

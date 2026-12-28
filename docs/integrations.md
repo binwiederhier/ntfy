@@ -220,9 +220,16 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Spring Winter](https://docs.springwinter.dev/deploy/open-source/ntfy) - Deploy ntfy into your own AWS account, with PostgreSQL on Amazon RDS for the message cache, users and access control
 - [pingaling](https://www.threeluckystars.com/pingaling) - iPhone and iPad app that watches headscale, Tailscale and NetBird networks and websites; with pingaling Pro it forwards alerts to an ntfy topic and takes ntfy-style Title/Priority posts (commercial, Swift)
 - [Hostim](https://hostim.dev/docs/templates/ntfy/) - One-click ntfy server on Hostim, with users and messages in PostgreSQL, an admin user made at start and anonymous access denied
-- [Nightshift Lite](https://github.com/UtkuBuba/nightshift-lite) - Cosmos and EVM node monitor with ntfy alerts, built for recurring problems on the author’s own nodes
+- [Nightshift Lite](https://github.com/UtkuBuba/nightshift-lite) - Cosmos and EVM node monitor with ntfy alerts, built for recurring problems on the author's own nodes
 - [Nodecode](https://nodecode.ai/agent) - Open-source coding agent with an [ntfy-approval cell](https://nodecode.ai/cells/ntfy-approval) that pauses risky shell commands and pushes Approve once / Approve for session / Deny action buttons via ntfy with reply-topic polling and fail-closed timeouts (Common Lisp, MIT)
 - [Herald](https://github.com/iwinties/herald) - Shows ntfy messages as cards over whatever is playing on Android TV and Google TV, with icons from tags and optional speech for priority 5 (Java)
+- [Weeny Cloud](https://weeny.cloud/deploy/ntfy) - One-click ntfy server on your own VM
+- [NodeRings](https://noderings.com/product/compute-instance/ntfy) - One-click ntfy server on a VPS from a choice of providers
+- [PlayNHost](https://playnhost.com/apps/ntfy/) - Managed ntfy server with HTTPS, nightly backups and access control
+- [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev
+- [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Mac menu bar app that sends App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
+- [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana token price and RSI alerts, with an ntfy topic per token
+- [sahko-ntfy](https://github.com/wiks-sq/sahko-ntfy) - Finnish electricity spot price alerts: daily cheapest block and price-spike warnings (Python)
 
 ## Blog + forum posts
 

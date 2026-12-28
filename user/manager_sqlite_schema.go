@@ -4,6 +4,7 @@ import (
 	"database/sql"
 
 	"heckel.io/ntfy/v2/db/schema"
+	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/util"
 )
 
@@ -38,6 +39,7 @@ const (
 			prefs JSON NOT NULL DEFAULT '{}',
 			sync_topic TEXT NOT NULL,
 			provisioned INT NOT NULL,
+			terms_accepted INT,
 			stats_messages INT NOT NULL DEFAULT (0),
 			stats_emails INT NOT NULL DEFAULT (0),
 			stats_calls INT NOT NULL DEFAULT (0),
@@ -429,14 +431,32 @@ const (
 			FOREIGN KEY (device_id) REFERENCES device (id) ON DELETE CASCADE
 		);
 		CREATE INDEX IF NOT EXISTS idx_device_topic_topic ON device_topic (topic);
+		CREATE INDEX IF NOT EXISTS idx_device_delivery_device ON device (id) WHERE delivery = '` + device.DeliveryDevice + `';
+		CREATE INDEX IF NOT EXISTS idx_device_topic_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryTopic + `';
+		CREATE INDEX IF NOT EXISTS idx_device_device_delivery_updated_at ON device (updated_at) WHERE delivery = '` + device.DeliveryDevice + `';
 	`
 
 	// 11 -> 12: The device tables
 	sqliteMigrate11To12UpdateQueries = sqliteCreateDeviceTablesQuery
 )
 
+// 12 -> 13: When the user accepted the terms of service at signup. Existing users have none.
+const (
+	sqliteMigrate12To13UpdateQueries = `
+		ALTER TABLE user ADD COLUMN terms_accepted INT;
+	`
+)
+
+// 13 -> 14: What the app received by FCM over the last 24 hours, by path (see device.Received)
+const (
+	sqliteMigrate13To14UpdateQueries = `
+		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
+	`
+)
+
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery + sqliteMigrate13To14UpdateQueries)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -452,6 +472,8 @@ var (
 		{From: 9, To: 10}:  schema.Query(sqliteMigrate9To10UpdateQueries),
 		{From: 10, To: 11}: schema.Query(sqliteMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
+		{From: 12, To: 13}: schema.Query(sqliteMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(sqliteMigrate13To14UpdateQueries),
 	}
 )
 

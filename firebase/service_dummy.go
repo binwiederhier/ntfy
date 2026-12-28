@@ -3,6 +3,8 @@
 package firebase
 
 import (
+	"time"
+
 	"heckel.io/ntfy/v2/model"
 )
 
@@ -12,7 +14,12 @@ type Service struct {
 }
 
 // Send does nothing, see Service
-func (s *Service) Send(m *model.Message) {
+func (s *Service) Send(m *model.Message, publisher Publisher) {
+	// Never created, see Service
+}
+
+// ProbeStale does nothing, see Service
+func (s *Service) ProbeStale(before time.Time, limit int) {
 	// Never created, see Service
 }
 

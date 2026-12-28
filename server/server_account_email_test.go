@@ -611,3 +611,27 @@ func TestAccount_PasswordReset_LinkSurvivesUnrelatedAccountActivity(t *testing.T
 		require.True(t, canLogin(t, s, "ben", "legit-reset"))
 	})
 }
+
+// TestAccount_PasswordReset_LinkSurvivesCancellingPendingAddress is the second sentinel on the
+// removal seam. DELETE /v1/account/email doubles as "cancel a pending verification", and cancelling
+// an address that was never verified removes nothing from the account's recovery addresses -- so it
+// must not take an outstanding reset link with it.
+func TestAccount_PasswordReset_LinkSurvivesCancellingPendingAddress(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "ben@example.com")
+
+		token := requestResetToken(t, s, mailer, "ben", "ben@example.com")
+
+		// Start verifying a second address, then cancel it again
+		require.Equal(t, 200, request(t, s, "PUT", "/v1/account/email", `{"email":"second@example.com","password":"ben"}`, auth).Code)
+		require.Equal(t, []string{"second@example.com"}, pendingAddrs(getAccount(t, s, auth)))
+		require.Equal(t, 200, request(t, s, "DELETE", "/v1/account/email", `{"email":"second@example.com","password":"ben"}`, auth).Code)
+
+		// The recovery address never moved, so the link must still work
+		require.Equal(t, "ben@example.com", primaryAddr(getAccount(t, s, auth)))
+		require.Equal(t, 200, redeemResetToken(t, s, token, "legit-reset"))
+		require.True(t, canLogin(t, s, "ben", "legit-reset"))
+	})
+}

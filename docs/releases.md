@@ -2578,3 +2578,8 @@ or per subscription from the topic's menu.
 * Fix long messages staying truncated on subscriptions without instant delivery, by fetching the full message when the push was cut to fit Firebase's size limit ([#1515](https://github.com/binwiederhier/ntfy/issues/1515), [ntfy-android#186](https://github.com/binwiederhier/ntfy-android/pull/186), thanks to [@lerrrii](https://github.com/lerrrii) for reporting, and [@tomballgithub](https://github.com/tomballgithub) for the contribution)
 * Fix a possible crash when log lines are scrubbed while scrub terms are added ([ntfy-android#184](https://github.com/binwiederhier/ntfy-android/pull/184), thanks to [@jpantonow](https://github.com/jpantonow) for the contribution)
 * Update dependencies: Firebase Messaging 26, and newer AndroidX core, activity and fragment libraries
+
+**Languages:**
+
+* Update translations from Weblate. Thanks to all the contributors!
+* Add Arabic (العربية) and Hungarian (Magyar) to the language selector

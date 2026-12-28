@@ -28,12 +28,13 @@ const (
 )
 
 type oidcLogin struct {
-	issuer  string
-	origin  string
-	client  oauth2.Config
-	users   map[string]string
-	mu      sync.Mutex
-	pending map[string]oidcAttempt
+	issuer           string
+	origin           string
+	client           oauth2.Config
+	users            map[string]string
+	passwordDisabled map[string]struct{}
+	mu               sync.Mutex
+	pending          map[string]oidcAttempt
 }
 
 type oidcAttempt struct {
@@ -48,7 +49,7 @@ type oidcAttempt struct {
 }
 
 func newOIDCLogin(c *Config) (*oidcLogin, error) {
-	if c.OIDCIssuer == "" && c.OIDCClientID == "" && c.OIDCClientSecret == "" && len(c.OIDCUsers) == 0 {
+	if c.OIDCIssuer == "" && c.OIDCClientID == "" && c.OIDCClientSecret == "" && len(c.OIDCUsers) == 0 && !c.OIDCDisablePasswordLogin {
 		return nil, nil
 	}
 	if !c.EnableLogin || c.WebRoot == "" || c.ClusterListen != "" || !oidcHTTPS(c.BaseURL) || !oidcHTTPS(c.OIDCIssuer) || c.OIDCClientID == "" || c.OIDCClientSecret == "" || len(c.OIDCUsers) == 0 {
@@ -63,12 +64,18 @@ func newOIDCLogin(c *Config) (*oidcLogin, error) {
 		client: oauth2.Config{ClientID: c.OIDCClientID, ClientSecret: c.OIDCClientSecret, RedirectURL: c.BaseURL + oidcCallback, Scopes: []string{oidc.ScopeOpenID}},
 		users:  make(map[string]string), pending: make(map[string]oidcAttempt),
 	}
+	if c.OIDCDisablePasswordLogin {
+		login.passwordDisabled = make(map[string]struct{})
+	}
 	for _, entry := range c.OIDCUsers {
 		username, subject, ok := strings.Cut(entry, ":")
 		if !ok || subject == "" || login.users[subject] != "" || !slices.ContainsFunc(c.AuthUsers, func(u *user.User) bool { return u.Name == username && u.IsUser() && u.Provisioned }) {
 			return nil, errors.New("oidc-users must map each unique subject to a provisioned, non-admin user")
 		}
 		login.users[subject] = username
+		if c.OIDCDisablePasswordLogin {
+			login.passwordDisabled[username] = struct{}{}
+		}
 	}
 	return login, nil
 }

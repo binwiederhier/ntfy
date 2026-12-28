@@ -82,6 +82,7 @@ var flagsServe = append(
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "oidc-client-id", Aliases: []string{"oidc_client_id"}, EnvVars: []string{"NTFY_OIDC_CLIENT_ID"}, Usage: "OpenID Connect client ID"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "oidc-client-secret", Aliases: []string{"oidc_client_secret"}, EnvVars: []string{"NTFY_OIDC_CLIENT_SECRET"}, Usage: "OpenID Connect client secret"}),
 	altsrc.NewStringSliceFlag(&cli.StringSliceFlag{Name: "oidc-users", Aliases: []string{"oidc_users"}, EnvVars: []string{"NTFY_OIDC_USERS"}, Usage: "OpenID Connect username:subject mappings"}),
+	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "oidc-disable-password-login", Aliases: []string{"oidc_disable_password_login"}, EnvVars: []string{"NTFY_OIDC_DISABLE_PASSWORD_LOGIN"}, Usage: "disable password authentication for users mapped in oidc-users"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-login", Aliases: []string{"enable_login"}, EnvVars: []string{"NTFY_ENABLE_LOGIN"}, Value: false, Usage: "allows users to log in via the web app, or API"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-reservations", Aliases: []string{"enable_reservations"}, EnvVars: []string{"NTFY_ENABLE_RESERVATIONS"}, Value: false, Usage: "allows users to reserve topics (if their tier allows it)"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "require-login", Aliases: []string{"require_login"}, EnvVars: []string{"NTFY_REQUIRE_LOGIN"}, Value: false, Usage: "all actions via the web app requires a login"}),
@@ -642,6 +643,7 @@ func execServe(c *cli.Context) error {
 	conf.OIDCClientID = c.String("oidc-client-id")
 	conf.OIDCClientSecret = c.String("oidc-client-secret")
 	conf.OIDCUsers = c.StringSlice("oidc-users")
+	conf.OIDCDisablePasswordLogin = c.Bool("oidc-disable-password-login")
 	conf.EnableLogin = enableLogin
 	conf.RequireLogin = requireLogin
 	conf.EnableReservations = enableReservations

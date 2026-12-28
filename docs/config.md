@@ -759,12 +759,18 @@ Use the exact issuer URL and the subject (`sub`) issued for this client. Each `o
 a provisioned user with the `user` role. Check the identity before adding the link. If you change issuers or clients,
 review every link before restarting. ntfy ignores email and group claims. The user's existing topic permissions apply.
 
-OpenID Connect sign-in requires a browser with the Web Locks API. The web app also offers password login. To prevent password access for a linked account, hash a unique random password
-with `ntfy user hash` and discard the password. See the warning above before provisioning an existing account.
+OpenID Connect sign-in requires a browser with the Web Locks API. Linked users can sign in with their ntfy password
+by default. Set `oidc-disable-password-login: true` (or `NTFY_OIDC_DISABLE_PASSWORD_LOGIN=true`) to reject password
+authentication for users listed in `oidc-users` in the web app and on the API. Switch clients that use a linked user's
+password to [access tokens](#access-tokens) before enabling this setting. Existing sessions and access tokens remain valid.
+
+Keep a separate local administrator account for recovery. Users outside `oidc-users` can still sign in with their
+passwords. To restore password login for linked users, turn off the setting and restart ntfy.
+
 Keep the callback query, cookies and authorization headers out of proxy logs. A restart cancels pending sign-ins.
 Signing out revokes the current ntfy session. The provider may still have a session of its own.
 
-To disable OpenID Connect, remove the four OIDC settings and restart ntfy. Revoke any previously issued sessions
+To disable OpenID Connect, remove the OIDC settings and restart ntfy. Revoke any previously issued sessions
 that should lose access. Device tokens can be managed separately under [Access tokens](#access-tokens).
 
 ### Access control list (ACL)

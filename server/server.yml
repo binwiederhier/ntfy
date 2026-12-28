@@ -387,6 +387,7 @@
 # oidc-client-secret:
 # oidc-users:
 #   - "alice:subject-from-the-provider"
+# oidc-disable-password-login: false
 # enable-reservations: false
 
 # Terms of service, privacy policy and legal notice (imprint)

@@ -282,7 +282,7 @@ func TestService_MetricsSend(t *testing.T) {
 	require.Equal(t, waits+3, waitsAfter)
 }
 
-func TestService_MetricsAccessDenied(t *testing.T) {
+func TestService_MetricsDevicesPerMessageExcludesDenied(t *testing.T) {
 	sender := newTestSender()
 	store := newTestStore(t)
 	s := NewService(sender, store, &testUsers{denied: "secret"}, testBaseURL)
@@ -290,8 +290,6 @@ func TestService_MetricsAccessDenied(t *testing.T) {
 	registerTestDevice(t, store, "ios1", device.PlatformIOS, "mytopic", "secret")
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic", "secret")
 	registerTestDevice(t, store, "android2", device.PlatformAndroid, "secret")
-	deniedIOS := testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformIOS))
-	deniedAndroid := testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformAndroid))
 	messages, devices := histogramStats(t, metrics.FirebaseDevicesPerMessage)
 
 	s.Send(model.NewDefaultMessage("secret", "hi"), newTestPublisher())
@@ -300,8 +298,6 @@ func TestService_MetricsAccessDenied(t *testing.T) {
 		return len(sender.FIDs()) == 2
 	})
 	require.Equal(t, []string{"android1", "ios1"}, sender.FIDs())
-	require.Equal(t, deniedIOS+1, testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformIOS)))
-	require.Equal(t, deniedAndroid+2, testutil.ToFloat64(metrics.FirebaseDeviceAccessDenied.WithLabelValues(device.PlatformAndroid)))
 	messagesAfter, devicesAfter := histogramStats(t, metrics.FirebaseDevicesPerMessage)
 	require.Equal(t, messages+2, messagesAfter) // A message nobody may read counts, with no devices
 	require.Equal(t, devices+2, devicesAfter)

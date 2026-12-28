@@ -40,9 +40,6 @@ var (
 	FirebaseDeviceRegistrations = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict, invalid, limited)
 	}, []string{"platform", "result"})
-	FirebaseDeviceAccessDenied = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "ntfy_firebase_device_access_denied_total", // Devices not sent to, since their user cannot read the topic
-	}, []string{"platform"})
 	FirebaseDevicesPerMessage = prometheus.NewHistogram(prometheus.HistogramOpts{
 		Name:    "ntfy_firebase_devices_per_message", // Devices a message may go to (they get the event and may read the topic), for messages whose topic has devices
 		Buckets: []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 25000, 100000},
@@ -184,7 +181,6 @@ func init() {
 		FirebaseLimited,
 		FirebaseDeviceSends,
 		FirebaseDeviceRegistrations,
-		FirebaseDeviceAccessDenied,
 		FirebaseDevicesPerMessage,
 		FirebaseDeviceQueueDepth,
 		FirebaseDeviceQueueWaitSeconds,

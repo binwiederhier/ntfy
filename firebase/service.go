@@ -96,7 +96,6 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 		if !deviceGets(target.Platform, m.Event) {
 			continue
 		} else if !s.allowed(m, target) {
-			metrics.FirebaseDeviceAccessDenied.WithLabelValues(target.Platform).Inc()
 			continue
 		}
 		eligible = append(eligible, target)

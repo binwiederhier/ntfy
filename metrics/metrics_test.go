@@ -47,7 +47,6 @@ var expectedMetricNames = []string{
 	"ntfy_emails_received_success",
 	"ntfy_emails_sent_failure",
 	"ntfy_emails_sent_success",
-	"ntfy_firebase_device_access_denied_total",
 	"ntfy_firebase_device_lookup_duration_seconds",
 	"ntfy_firebase_device_queue_depth",
 	"ntfy_firebase_device_queue_wait_seconds",
@@ -88,7 +87,6 @@ func TestRegisteredMetricNames(t *testing.T) {
 	DevicesReceived.WithLabelValues("ios", "device", "device").Set(1)
 	DevicesByVersion.WithLabelValues("ios", "1.9.0").Set(1)
 	FirebaseDeviceRegistrations.WithLabelValues("ios", "created").Inc()
-	FirebaseDeviceAccessDenied.WithLabelValues("ios").Inc()
 	SetDBPoolsFunc(func() []*DBPool {
 		return []*DBPool{
 			{

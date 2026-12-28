@@ -123,6 +123,12 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		Delivery:          req.Delivery,
 		Topics:            topics,
 	}
+	if req.Received != nil {
+		d.Received = device.Received{
+			Topic:  max(req.Received.Topic, 0),
+			Device: max(req.Received.Device, 0),
+		}
+	}
 	if d.Delivery == "" {
 		d.Delivery = device.DeliveryTopic // Apps start on FCM topics
 	}

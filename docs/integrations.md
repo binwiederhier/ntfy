@@ -229,6 +229,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev
 - [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Mac menu bar app that sends App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
 - [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana token price and RSI alerts, with an ntfy topic per token
+- [sahko-ntfy](https://github.com/wiks-sq/sahko-ntfy) - Finnish electricity spot price alerts: daily cheapest block and price-spike warnings (Python)
 
 ## Blog + forum posts
 

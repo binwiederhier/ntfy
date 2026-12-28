@@ -91,16 +91,31 @@ const SingleSubscriptionList = (props) => {
   if (notifications.length === 0) {
     return <NoNotifications subscription={subscription} />;
   }
-  return <NotificationList id={subscription.id} notifications={notifications} messageBar />;
+  return <NotificationList key={subscription.id} id={subscription.id} notifications={notifications} messageBar />;
 };
 
 const NotificationList = (props) => {
   const { t } = useTranslation();
   const pageSize = 20;
   const { notifications } = props;
+  const { notificationSearch: query } = useOutletContext();
   const [snackOpen, setSnackOpen] = useState(false);
   const [maxCount, setMaxCount] = useState(pageSize);
-  const count = Math.min(notifications.length, maxCount);
+  const search = query.trim().toLowerCase();
+  const filteredNotifications = useMemo(
+    () =>
+      search
+        ? notifications.filter((notification) =>
+            [notification.title ?? "", notification.message ?? "", ...(notification.tags ?? [])].some((text) =>
+              text.toLowerCase().includes(search),
+            ),
+          )
+        : notifications,
+    [notifications, search],
+  );
+  const count = Math.min(filteredNotifications.length, maxCount);
+
+  useEffect(() => setMaxCount(pageSize), [query]);
 
   useEffect(
     () => () => {
@@ -113,11 +128,15 @@ const NotificationList = (props) => {
     [props.id],
   );
 
+  if (filteredNotifications.length === 0) {
+    return <NoMatchingNotifications query={query.trim()} />;
+  }
   return (
     <InfiniteScroll
+      key={search}
       dataLength={count}
       next={() => setMaxCount((prev) => prev + pageSize)}
-      hasMore={count < notifications.length}
+      hasMore={count < filteredNotifications.length}
       loader={<>Loading ...</>}
       scrollThreshold={0.7}
       scrollableTarget="main"
@@ -132,7 +151,7 @@ const NotificationList = (props) => {
         }}
       >
         <Stack spacing={3}>
-          {notifications.slice(0, count).map((notification) => (
+          {filteredNotifications.slice(0, count).map((notification) => (
             <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
           ))}
           <Snackbar
@@ -571,6 +590,22 @@ const UserAction = (props) => {
     );
   }
   return null; // Others
+};
+
+const NoMatchingNotifications = (props) => {
+  const { t } = useTranslation();
+  return (
+    <VerticallyCenteredContainer maxWidth="xs" role="status">
+      <Typography variant="h5" align="center" sx={{ paddingBottom: 1 }}>
+        <img src={logoOutline} height="64" width="64" alt={t("action_bar_logo_alt")} />
+        <br />
+        {t("notifications_search_none_title")}
+      </Typography>
+      <Paragraph align="center" sx={{ overflowWrap: "anywhere" }}>
+        {t("notifications_search_none_description", { query: props.query })}
+      </Paragraph>
+    </VerticallyCenteredContainer>
+  );
 };
 
 const NoNotifications = (props) => {

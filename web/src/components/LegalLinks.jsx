@@ -21,7 +21,16 @@ const LegalLinks = (props) => {
       sx={{ display: "flex", flexWrap: "wrap", columnGap: 2, rowGap: 0.5, typography: "caption", ...props.sx }}
     >
       {links.map((link) => (
-        <Link key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" color="text.secondary" underline="hover">
+        <Link
+          key={link.url}
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          color="text.secondary"
+          underline="hover"
+          // Keep visited links gray: the global a:visited rule in app.css would otherwise turn them green
+          sx={{ "&:visited:not(:hover)": { color: "text.secondary" } }}
+        >
           {link.label}
         </Link>
       ))}

@@ -447,8 +447,16 @@ const (
 	`
 )
 
+// 13 -> 14: What the app received by FCM over the last 24 hours, by path (see device.Received)
+const (
+	sqliteMigrate13To14UpdateQueries = `
+		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;
+		ALTER TABLE device ADD COLUMN received_device INT NOT NULL DEFAULT 0;
+	`
+)
+
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery + sqliteMigrate13To14UpdateQueries)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -465,6 +473,7 @@ var (
 		{From: 10, To: 11}: schema.Query(sqliteMigrate10To11UpdateQueries),
 		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(sqliteMigrate12To13UpdateQueries),
+		{From: 13, To: 14}: schema.Query(sqliteMigrate13To14UpdateQueries),
 	}
 )
 

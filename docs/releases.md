@@ -2525,6 +2525,10 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ### ntfy server v2.40.0 (UNRELEASED)
 
+**Features:**
+
+* Web app: search notifications by title, message and tags, in a topic or across all of them, via the search icon or Ctrl+F ([#1207](https://github.com/binwiederhier/ntfy/issues/1207), [#2213](https://github.com/binwiederhier/ntfy/pull/2213), [#2399](https://github.com/binwiederhier/ntfy/pull/2399), thanks to [@frederik-hossak](https://github.com/frederik-hossak) for reporting, and [@wisssssssz](https://github.com/wisssssssz) for the contribution)
+
 **Bug fixes + maintenance:**
 
 * Fix publishing as JSON failing with a 500 error if the message is longer than the message size limit; the message now becomes an attachment, like for a regular publish ([#2341](https://github.com/binwiederhier/ntfy/issues/2341), [#2348](https://github.com/binwiederhier/ntfy/pull/2348), thanks to [@linhchicot](https://github.com/linhchicot) for the contribution)

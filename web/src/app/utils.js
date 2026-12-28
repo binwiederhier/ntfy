@@ -330,7 +330,7 @@ export async function* fetchLinesIterator(fileURL, headers) {
   });
   const reader = response.body.getReader();
   let { value: chunk, done: readerDone } = await reader.read();
-  chunk = chunk ? utf8Decoder.decode(chunk) : "";
+  chunk = chunk ? utf8Decoder.decode(chunk, { stream: true }) : "";
 
   const re = /\n|\r|\r\n/gm;
   let startIndex = 0;
@@ -344,7 +344,7 @@ export async function* fetchLinesIterator(fileURL, headers) {
       const remainder = chunk.substr(startIndex);
       // eslint-disable-next-line no-await-in-loop
       ({ value: chunk, done: readerDone } = await reader.read());
-      chunk = remainder + (chunk ? utf8Decoder.decode(chunk) : "");
+      chunk = remainder + (chunk ? utf8Decoder.decode(chunk, { stream: true }) : "");
       startIndex = 0;
       re.lastIndex = 0;
       // eslint-disable-next-line no-continue

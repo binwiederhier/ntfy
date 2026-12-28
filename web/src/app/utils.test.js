@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { THEME, DATE_FORMAT, TIME_FORMAT } from "./Prefs";
 import {
   formatResetAt,
@@ -32,6 +32,7 @@ import {
   formatTime,
   getKebabCaseLangStr,
   darkModeEnabled,
+  fetchLinesIterator,
   urlB64ToUint8Array,
 } from "./utils";
 
@@ -296,5 +297,29 @@ describe("formatResetAt", () => {
     expect(formatResetAt(undefined, DATE_FORMAT.SYSTEM, TIME_FORMAT.SYSTEM)).toBeNull();
     expect(formatResetAt(undefined, DATE_FORMAT.DMY, TIME_FORMAT.H24)).toBeNull();
     expect(formatResetAt(undefined, DATE_FORMAT.ISO8601, TIME_FORMAT.H24)).toBeNull();
+  });
+});
+
+describe("fetchLinesIterator", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps characters that are split between two chunks", async () => {
+    const lines = ["Überprüfung ohne Fehler", "没有错误 🎉"];
+    const bytes = new TextEncoder().encode(`${lines.join("\n")}\n`);
+    const body = new ReadableStream({
+      start(controller) {
+        bytes.forEach((byte) => controller.enqueue(Uint8Array.of(byte)));
+        controller.close();
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
+
+    const received = [];
+    for await (const line of fetchLinesIterator("https://ntfy.sh/mytopic/json?poll=1", {})) {
+      received.push(line);
+    }
+    expect(received).toEqual(lines);
   });
 });

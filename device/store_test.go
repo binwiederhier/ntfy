@@ -173,18 +173,18 @@ func TestStoreCountGroups(t *testing.T) {
 		// Two iOS devices on device delivery that got messages to their FID, registered just now
 		for _, fid := range []string{"fid1", "fid2"} {
 			dev := newTestDevice(fid, "alerts")
-			dev.Received = device.Received{Device: 3}
+			dev.Received = &device.Received{Device: 3}
 			register(t, store, dev)
 		}
 
 		// An iOS device asked for device delivery, created two days ago and registered an hour ago, still on topics
 		stuck := newTestDevice("fid3", "alerts")
 		stuck.Delivery = device.DeliveryTopic
-		stuck.Received = device.Received{Topic: 2, Device: 1}
+		stuck.Received = &device.Received{Topic: 2, Device: 1}
 		stuckID := register(t, store, stuck)
 		setTimes(t, d, stuckID, 48*time.Hour, time.Hour)
 
-		// An Android device on topics, last seen three days ago
+		// An Android device on topics that reports no counts, last seen three days ago
 		android := newTestDevice("fid4")
 		android.Platform = device.PlatformAndroid
 		android.Version = "1.26.0"
@@ -216,7 +216,7 @@ func TestStoreCountGroups(t *testing.T) {
 				Delivery:          device.DeliveryTopic,
 				Active:            false,
 				New:               false,
-				Received:          device.ReceivedNone,
+				Received:          device.ReceivedUnreported,
 				Count:             1,
 			},
 			{
@@ -230,6 +230,30 @@ func TestStoreCountGroups(t *testing.T) {
 				Count:             1,
 			},
 		}, counts)
+	})
+}
+
+func TestStoreCountGroupsUnreported(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		// An app that sends no counts, e.g. an old version
+		register(t, store, newTestDevice("fid1"))
+
+		// An app that reported counts a month ago, and was then probed: the probe makes it registered now, but
+		// its counts are not current
+		probed := newTestDevice("fid2")
+		probed.Received = &device.Received{Topic: 5}
+		probedID := register(t, store, probed)
+		setTimes(t, d, probedID, 60*24*time.Hour, 30*24*time.Hour)
+		require.Nil(t, store.Touch(context.Background(), probedID, "fid2", time.Now()))
+
+		counts, err := store.CountGroups(time.Now().Add(-24 * time.Hour))
+		require.Nil(t, err)
+		received := make(map[string]int)
+		for _, c := range counts {
+			require.True(t, c.Active)
+			received[c.Received] += c.Count
+		}
+		require.Equal(t, map[string]int{device.ReceivedUnreported: 2}, received)
 	})
 }
 
@@ -705,12 +729,12 @@ func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery st
 func TestStoreSavesReceivedCounts(t *testing.T) {
 	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
 		dev := newTestDevice("fid1", "news")
-		dev.Received = device.Received{Topic: 1, Device: 2}
+		dev.Received = &device.Received{Topic: 1, Device: 2}
 		id := register(t, store, dev)
 		require.Equal(t, device.Received{Topic: 1, Device: 2}, receivedCounts(t, d, id))
 
 		// A registration replaces the counts: they are the app's sums over the last 24 hours
-		dev.Received = device.Received{Device: 7}
+		dev.Received = &device.Received{Device: 7}
 		register(t, store, dev)
 		require.Equal(t, device.Received{Device: 7}, receivedCounts(t, d, id))
 	})

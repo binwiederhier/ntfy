@@ -14,6 +14,7 @@ const (
 	sqliteSelectDeviceCountGroupsQuery = `
 		SELECT platform, version, requested_delivery, delivery, updated_at >= ?, created_at >= ?,
 			CASE
+				WHEN received_topic < 0 THEN '` + ReceivedUnreported + `'
 				WHEN received_topic > 0 AND received_device > 0 THEN '` + ReceivedBoth + `'
 				WHEN received_topic > 0 THEN '` + ReceivedTopic + `'
 				WHEN received_device > 0 THEN '` + ReceivedDevice + `'
@@ -44,7 +45,7 @@ const (
 		ORDER BY updated_at
 		LIMIT ?
 	`
-	sqliteTouchDeviceQuery  = `UPDATE device SET updated_at = ? WHERE id = ? AND fid = ?`
+	sqliteTouchDeviceQuery  = `UPDATE device SET updated_at = ?, received_topic = -1, received_device = -1 WHERE id = ? AND fid = ?`
 	sqliteInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, received_topic, received_device, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

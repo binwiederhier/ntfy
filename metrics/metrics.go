@@ -107,11 +107,11 @@ var (
 	DevicesByDelivery = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "ntfy_devices_by_delivery_total", // ntfy_devices_total split up; delivery follows requested_delivery as apps switch
 	}, []string{"platform", "requested_delivery", "delivery"})
-	DevicesSwitchStuck = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_devices_switch_stuck_total", // Older than a day and registered in the last day, yet not on their requested delivery
+	DevicesDeliveryMismatch = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "ntfy_devices_delivery_mismatch_total", // Older than a day and registered in the last day, yet not on their requested delivery (a failed switch, or the app setting)
 	}, []string{"platform", "requested_delivery", "delivery"})
 	DevicesReceived = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_devices_received_total", // Devices registered in the last day, by what FCM path they got messages on (none, topic, device, both)
+		Name: "ntfy_devices_received_total", // Devices registered in the last day, by what FCM path they got messages on (none, topic, device, both, unreported)
 	}, []string{"platform", "delivery", "received"})
 	DevicesByVersion = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "ntfy_devices_by_version_total", // By app version; the most common ones per platform, the rest as "other"
@@ -217,7 +217,7 @@ func init() {
 		Users,
 		Devices,
 		DevicesByDelivery,
-		DevicesSwitchStuck,
+		DevicesDeliveryMismatch,
 		DevicesReceived,
 		DevicesByVersion,
 		Subscribers,

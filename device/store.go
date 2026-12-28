@@ -14,6 +14,8 @@ import (
 const (
 	idPrefix = "d_"
 	idLength = 26 // Includes the prefix: 24 random characters
+
+	receivedUnreported = -1 // The received_topic and received_device of a device without current counts, see receivedColumns
 )
 
 var (
@@ -51,9 +53,10 @@ type queries struct {
 // returns ErrExists.
 func (s *Store) Create(d *Device) (id string, requestedDelivery string, err error) {
 	id = util.RandomStringPrefix(idPrefix, idLength)
+	receivedTopic, receivedDevice := receivedColumns(d.Received)
 	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
 		now := time.Now().Unix()
-		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, d.Received.Topic, d.Received.Device, now, now); err != nil {
+		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, receivedTopic, receivedDevice, now, now); err != nil {
 			if db.IsUniqueConstraintError(err) {
 				return ErrExists
 			}
@@ -71,13 +74,14 @@ func (s *Store) Create(d *Device) (id string, requestedDelivery string, err erro
 // server wants for it, which an update never overwrites. If the row was deleted since the caller's Lookup,
 // it returns ErrNotFound; if another registration takes the FID at the same time, ErrExists.
 func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
+	receivedTopic, receivedDevice := receivedColumns(d.Received)
 	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
 		// The FID is unique: if another row holds it (the FID moved to this device ID), that row goes
 		if err := s.deleteOtherDevicesWithFIDTx(tx, d.FID, d.ID); err != nil {
 			return err
 		}
 		now := time.Now().Unix()
-		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, d.Received.Topic, d.Received.Device, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
+		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, receivedTopic, receivedDevice, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -245,6 +249,15 @@ func (s *Store) CountGroups(since time.Time) ([]*GroupCount, error) {
 		counts = append(counts, c)
 	}
 	return counts, rows.Err()
+}
+
+// receivedColumns returns the received_topic and received_device columns for the app's counts; -1 if the app
+// did not report them, which Touch sets as well, since a probe does not make the old counts current
+func receivedColumns(received *Received) (topic, device int) {
+	if received == nil {
+		return receivedUnreported, receivedUnreported
+	}
+	return received.Topic, received.Device
 }
 
 // deleteDeviceTx deletes the device and its topics, in the same order as Remove (see there)

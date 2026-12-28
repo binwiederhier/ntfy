@@ -20,10 +20,11 @@ const (
 
 // What a device received over the last 24 hours, by FCM path, as counted by CountGroups
 const (
-	ReceivedNone   = "none"
-	ReceivedTopic  = "topic"  // Only FCM topic messages
-	ReceivedDevice = "device" // Only messages to the device's FID
-	ReceivedBoth   = "both"
+	ReceivedNone       = "none"
+	ReceivedTopic      = "topic"  // Only FCM topic messages
+	ReceivedDevice     = "device" // Only messages to the device's FID
+	ReceivedBoth       = "both"
+	ReceivedUnreported = "unreported" // The app sent no counts (e.g. an old version), or only a probe touched the row
 )
 
 // Errors returned by the store
@@ -43,7 +44,7 @@ type Device struct {
 	RequestedDelivery string // Only used when the row is created; a registration never overwrites it
 	Delivery          string
 	Topics            []string
-	Received          Received
+	Received          *Received // Nil if the app did not report it
 }
 
 // Received counts the FCM messages the app got over the last 24 hours by FCM path, so a flip from FCM topics to device
@@ -73,7 +74,7 @@ type GroupCount struct {
 	Delivery          string
 	Active            bool   // Registered since the given time, so Received is current
 	New               bool   // Created since the given time
-	Received          string // ReceivedNone, ReceivedTopic, ReceivedDevice or ReceivedBoth
+	Received          string // ReceivedNone, ReceivedTopic, ReceivedDevice, ReceivedBoth or ReceivedUnreported
 	Count             int
 }
 

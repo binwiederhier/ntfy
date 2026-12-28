@@ -40,12 +40,13 @@ const (
 	deviceRegistrationConflict   = "conflict"    // 409: the row changed since the lookup
 	deviceRegistrationInvalid    = "invalid"     // 400: the app sent something it should not have
 	deviceRegistrationLimited    = "limited"     // 429: the device creation or change limit
+	deviceRegistrationError      = "error"       // 500: the database failed
 	devicePlatformUnknown        = "unknown"     // Platform label of a registration without a valid platform
 
 	// Device gauges: a device is stuck in a switch if it is older than this and registered within it, yet not on
 	// its requested delivery (the app switches within two registrations). The versions gauge has the most common
 	// versions per platform, and the rest as "other", since anyone can register any version.
-	deviceSwitchStuckAfter  = 24 * time.Hour
+	deviceActiveWindow      = 24 * time.Hour
 	deviceVersionMetricMax  = 20
 	deviceVersionMetricRest = "other"
 
@@ -107,6 +108,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 	}
 	existingID, existingFID, err := s.devices.Lookup(req.ID, req.FID)
 	if err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(req.Platform, deviceRegistrationError).Inc()
 		return err
 	}
 	if err := s.deviceRegistrationAllowed(v, existingID); err != nil {
@@ -145,7 +147,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		Topics:            topics,
 	}
 	if req.Received != nil {
-		d.Received = device.Received{
+		d.Received = &device.Received{
 			Topic:  max(req.Received.Topic, 0),
 			Device: max(req.Received.Device, 0),
 		}
@@ -206,6 +208,7 @@ func (s *Server) saveDevice(d *device.Device, existingID, existingFID string) (r
 		metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, deviceRegistrationConflict).Inc()
 		return "", errHTTPConflictDeviceChanged
 	} else if err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, deviceRegistrationError).Inc()
 		return "", err
 	}
 	metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, result).Inc()
@@ -240,7 +243,7 @@ func (s *Server) countDevices() {
 	if s.devices == nil {
 		return
 	}
-	groups, err := s.devices.CountGroups(time.Now().Add(-deviceSwitchStuckAfter))
+	groups, err := s.devices.CountGroups(time.Now().Add(-deviceActiveWindow))
 	if err != nil {
 		log.Tag(tagManager).Err(err).Warn("Error counting devices")
 		return
@@ -263,12 +266,22 @@ func (s *Server) countDevices() {
 	}
 	metrics.Devices.Set(float64(total))
 	setDeviceGauge(metrics.DevicesByDelivery, byDelivery)
-	setDeviceGauge(metrics.DevicesSwitchStuck, stuck)
+	setDeviceGauge(metrics.DevicesDeliveryMismatch, stuck)
 	setDeviceGauge(metrics.DevicesReceived, received)
 	metrics.DevicesByVersion.Reset()
 	for key, count := range topDeviceVersions(versions) {
 		metrics.DevicesByVersion.WithLabelValues(key[0], key[1]).Set(float64(count))
 	}
+}
+
+// clearDeviceGauges removes the device counts of a node that is not the leader (anymore), so that max() over
+// the nodes is the leader's count, not a stale one
+func clearDeviceGauges() {
+	metrics.Devices.Set(0)
+	metrics.DevicesByDelivery.Reset()
+	metrics.DevicesDeliveryMismatch.Reset()
+	metrics.DevicesReceived.Reset()
+	metrics.DevicesByVersion.Reset()
 }
 
 // setDeviceGauge replaces all series of the gauge, so series without devices go away

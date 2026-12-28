@@ -345,18 +345,19 @@ sequenceDiagram
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metrics:** see the table below. The `ntfy_devices_*` gauges come from one grouped count by the leader
-  (`countDevices`, `Store.CountGroups`), so take `max` across nodes, not `sum`; the rest are per node, and durations
-  are histograms in seconds.
+  (`countDevices`, `Store.CountGroups`); the other nodes clear them (`clearDeviceGauges`, also after losing
+  leadership), so `max` or `sum` across nodes is the leader's count. The rest are per node, and durations are
+  histograms in seconds.
 
 | Metric | Type | Meaning |
 |---|---|---|
 | `ntfy_firebase_device_sends_total{platform, result}` | counter | Sends by result: `ok`, `unregistered`, `invalid_argument`, `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the unsent `dropped`, `expired` and `limited` |
 | `ntfy_devices_total` | gauge | Registered devices, the registry size the growth alert watches |
 | `ntfy_devices_by_delivery_total{platform, requested_delivery, delivery}` | gauge | The same devices, split up; rollout progress is `delivery="device"` against `requested_delivery="device"` |
-| `ntfy_devices_switch_stuck_total{platform, requested_delivery, delivery}` | gauge | Devices older than a day that registered in the last day, yet are not on their requested delivery (`deviceSwitchStuckAfter`); the app switches within two registrations, so this should be close to 0 |
-| `ntfy_devices_received_total{platform, delivery, received}` | gauge | Devices that registered in the last day, by the FCM paths their app got messages on over the last 24 hours (`none`, `topic`, `device`, `both`). On `device` delivery, `topic` means device sends don't arrive; `both` right after a switch is expected |
+| `ntfy_devices_delivery_mismatch_total{platform, requested_delivery, delivery}` | gauge | Devices older than a day that registered in the last day, yet are not on their requested delivery (`deviceActiveWindow`). The app switches within two registrations, so this is mostly failed switches, plus Android users who picked a delivery in the app's settings (the server can't tell them apart); it should stay small and flat |
+| `ntfy_devices_received_total{platform, delivery, received}` | gauge | Devices that registered in the last day, by the FCM paths their app got messages on over the last 24 hours (`none`, `topic`, `device`, `both`), or `unreported` if the app sent no counts (older apps) or a probe was its last sign of life (`Touch` resets the counts). On `device` delivery, `topic` means device sends don't arrive; `both` right after a switch is expected, and `topic` can be pre-switch traffic for a day. `none` also covers devices whose topics were quiet |
 | `ntfy_devices_by_version_total{platform, version}` | gauge | By app version: the 20 most common per platform (`deviceVersionMetricMax`), the rest as `other`, since anyone can register any version |
-| `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices`: `created`, `updated`, `fid_changed` (an update that replaced the FID), `conflict` (409), `invalid` (400; platform `unknown` if it isn't one) and `limited` (429, the creation or change limit) |
+| `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices`: `created`, `updated`, `fid_changed` (an update that replaced the FID), `conflict` (409), `invalid` (400; platform `unknown` if it isn't one), `limited` (429, the creation or change limit) and `error` (500, the database failed) |
 | `ntfy_firebase_device_access_denied_total{platform}` | counter | Devices not sent to because their user cannot read the topic |
 | `ntfy_firebase_device_lookup_duration_seconds` | histogram | `TargetsForTopic`, once per publish; its count is the number of publishes looked up |
 | `ntfy_firebase_devices_per_message` | histogram | Devices a message may go to (they get the event and may read the topic), only for messages whose topic has devices; its sum is the sends asked for, before the budget and the queues |

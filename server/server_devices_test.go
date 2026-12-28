@@ -249,14 +249,14 @@ func TestServer_Devices_CountMetrics(t *testing.T) {
 			"android/device/topic":  2,
 			"android/device/device": 1,
 		})
-		requireGauges(t, metrics.DevicesSwitchStuck, map[string]float64{
+		requireGauges(t, metrics.DevicesDeliveryMismatch, map[string]float64{
 			"ios/device/topic": 1,
 		})
 		requireGauges(t, metrics.DevicesReceived, map[string]float64{
-			"ios/device/device":   1,
-			"ios/topic/topic":     1,
-			"android/topic/none":  1,
-			"android/device/none": 1,
+			"ios/device/device":         1,
+			"ios/topic/topic":           1,
+			"android/topic/unreported":  1,
+			"android/device/unreported": 1,
 		})
 		requireGauges(t, metrics.DevicesByVersion, map[string]float64{
 			"ios/1.9.0":      2,
@@ -267,12 +267,49 @@ func TestServer_Devices_CountMetrics(t *testing.T) {
 		// The stuck device switches: it leaves the stuck gauge, and series without devices go away
 		register(`{"id":"` + stuck + `","fid":"t2","platform":"ios","version":"1.9.0","delivery":"device","topics":[],"received":{"device":1}}`)
 		s.execManager()
-		requireGauges(t, metrics.DevicesSwitchStuck, map[string]float64{})
+		requireGauges(t, metrics.DevicesDeliveryMismatch, map[string]float64{})
 		requireGauges(t, metrics.DevicesReceived, map[string]float64{
-			"ios/device/device":   2,
-			"android/topic/none":  1,
-			"android/device/none": 1,
+			"ios/device/device":         2,
+			"android/topic/unreported":  1,
+			"android/device/unreported": 1,
 		})
+	})
+}
+
+func TestServer_Devices_RegistrationErrorMetric(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// A registration the database fails is counted, or the apps would fall back to FCM topics unnoticed
+		conf := newTestConfig(t, databaseURL)
+		s := newTestServerWithDevices(t, conf)
+		before := testutil.ToFloat64(metrics.FirebaseDeviceRegistrations.WithLabelValues(device.PlatformIOS, deviceRegistrationError))
+		execDeviceQuery(t, s, conf, "DROP TABLE device_topic")
+		execDeviceQuery(t, s, conf, "DROP TABLE device")
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 500, rr.Code)
+		require.Equal(t, float64(1), testutil.ToFloat64(metrics.FirebaseDeviceRegistrations.WithLabelValues(device.PlatformIOS, deviceRegistrationError))-before)
+	})
+}
+
+func TestServer_Devices_CountMetricsClearedOnLeadershipLoss(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// A node that is no longer the leader must not keep exporting its last counts, or max() over the
+		// nodes would keep counts that went down on the new leader
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		b := &fakeCluster{}
+		s.cluster = b
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"ios","version":"1.9.0","topics":[]}`, nil)
+		require.Equal(t, 200, rr.Code)
+		s.execManager()
+		require.Equal(t, float64(1), testutil.ToFloat64(metrics.Devices))
+		require.Equal(t, 1, testutil.CollectAndCount(metrics.DevicesByDelivery))
+
+		b.setLeader(false)
+		s.execManager()
+		require.Equal(t, float64(0), testutil.ToFloat64(metrics.Devices))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesByDelivery))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesDeliveryMismatch))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesReceived))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesByVersion))
 	})
 }
 
@@ -412,7 +449,11 @@ func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
 // setDeviceTimes moves the device's creation and last registration into the past
 func setDeviceTimes(t *testing.T, s *Server, conf *Config, id string, createdAgo, updatedAgo time.Duration) {
 	now := time.Now()
-	query := fmt.Sprintf("UPDATE device SET created_at = %d, updated_at = %d WHERE id = '%s'", now.Add(-createdAgo).Unix(), now.Add(-updatedAgo).Unix(), id)
+	execDeviceQuery(t, s, conf, fmt.Sprintf("UPDATE device SET created_at = %d, updated_at = %d WHERE id = '%s'", now.Add(-createdAgo).Unix(), now.Add(-updatedAgo).Unix(), id))
+}
+
+// execDeviceQuery runs the query on the database that has the device tables
+func execDeviceQuery(t *testing.T, s *Server, conf *Config, query string) {
 	if s.db != nil {
 		_, err := s.db.Exec(query)
 		require.Nil(t, err)

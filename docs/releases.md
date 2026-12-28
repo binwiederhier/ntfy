@@ -2550,10 +2550,11 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy server v2.41.0 (UNRELEASED)
+### ntfy server v2.40.1 (UNRELEASED)
 
 **Bug fixes + maintenance:**
 
+* Web app: ask for a login when opening a protected topic by its URL, instead of showing a topic that never connects; if the logged-in user has no access, say so. Topics that anyone can publish to, but not read, ask for a login as well ([#1502](https://github.com/binwiederhier/ntfy/issues/1502), [#2384](https://github.com/binwiederhier/ntfy/pull/2384), thanks to [@TheDcoder](https://github.com/TheDcoder) for reporting and [@ilias-t](https://github.com/ilias-t) for the fix)
 * Replace the Firebase Admin SDK with a small built-in client for the FCM HTTP v1 API, which removes about 450 third-party packages (gRPC, OpenTelemetry, Google Cloud and more) from the server and roughly halves the size of the binary; `firebase-key-file` works as before ([#2298](https://github.com/binwiederhier/ntfy/issues/2298))
 
 ### ntfy iOS app v1.9.0 (UNRELEASED)

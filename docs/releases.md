@@ -2562,6 +2562,10 @@ or per subscription from the topic's menu.
 
 ### ntfy Android v1.27.0 (UNRELEASED)
 
+**Features:**
+
+* Include the message title when copying selected messages ([ntfy-android#213](https://github.com/binwiederhier/ntfy-android/pull/213), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
+
 **Bug fixes + maintenance:**
 
 * Fix subscriptions added through `ntfy://` links on F-Droid not using instant delivery, so messages only arrived on refresh ([ntfy-android#204](https://github.com/binwiederhier/ntfy-android/pull/204), thanks to [@Perlover](https://github.com/Perlover) for the contribution)

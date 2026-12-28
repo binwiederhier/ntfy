@@ -385,6 +385,7 @@ func ceil(a any) float64 {
 // Examples:
 //   - round(3.14159, 2) returns 3.14
 //   - round(3.14159, 2, 0.6) returns 3.14 (only rounds up if fraction ≥ 0.6)
+//   - round(-3.14159, 2) returns -3.14 (negative numbers are rounded by their magnitude)
 func round(a any, p int, rOpt ...float64) float64 {
 	roundOn := .5
 	if len(rOpt) > 0 {
@@ -394,12 +395,15 @@ func round(a any, p int, rOpt ...float64) float64 {
 	places := toFloat64(p)
 	var round float64
 	pow := math.Pow(10, places)
-	digit := pow * val
+	digit := pow * math.Abs(val) // Round the magnitude, so that negative numbers are not rounded towards negative infinity
 	_, div := math.Modf(digit)
 	if div >= roundOn {
 		round = math.Ceil(digit)
 	} else {
 		round = math.Floor(digit)
+	}
+	if val < 0 && round != 0 { // Do not return a negative zero, it is printed as "-0"
+		round = -round
 	}
 	return round / pow
 }

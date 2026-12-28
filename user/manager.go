@@ -1635,8 +1635,6 @@ func (a *Manager) setPrimaryEmailTx(tx *sql.Tx, userID, email string) error {
 	}
 	// A reset link mailed to the old address is no longer the owner's to receive
 	// (GHSA-m9m8-2vc6-xgv4). After the checks above, so a rejected set-primary keeps the link.
-	// Also covers the admin path, which mints links without re-authenticating: set the address
-	// first, then mint, or the link is invalidated as soon as it is handed over.
 	if _, err := tx.Exec(a.queries.deleteMagicLinkResetPassword, string(MagicLinkKindPasswordReset), userID); err != nil {
 		return err
 	}

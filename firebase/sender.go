@@ -19,7 +19,11 @@ const (
 // Sender sends a message to one device (by FID) and classifies the result (Result*).
 // In tests, this is a fake.
 type Sender interface {
+	// Send sends the message
 	Send(m *messaging.Message) (string, error)
+
+	// Validate has FCM check the message without delivering it (a dry run), to tell whether a FID is valid
+	Validate(m *messaging.Message) (string, error)
 }
 
 // deviceSender is a Sender that talks to Firebase, with its own client, so that the
@@ -51,6 +55,14 @@ func (s *deviceSender) Send(m *messaging.Message) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
 	_, err := s.client.Send(ctx, m)
+	return classifyError(err), err
+}
+
+// Validate checks the message with FCM without delivering it, see Sender
+func (s *deviceSender) Validate(m *messaging.Message) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
+	defer cancel()
+	_, err := s.client.SendDryRun(ctx, m)
 	return classifyError(err), err
 }
 

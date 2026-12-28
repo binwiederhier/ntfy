@@ -206,6 +206,7 @@ func TestVisitor_ZeroLimitsAdmitNothing(t *testing.T) {
 		require.False(t, v.CallAllowed().OK)
 		require.False(t, v.BandwidthAllowed(1).OK)
 		require.False(t, v.BandwidthLimiter().AllowN(1))
+		require.False(t, v.DeviceSendsAllowed(1))
 	})
 }
 

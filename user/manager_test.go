@@ -23,7 +23,7 @@ import (
 
 const (
 	minBcryptTimingMillis = int64(40) // Ideally should be >100ms, but this should also run on a Raspberry Pi without massive resources
-	latestSchemaVersion   = 14        // The user schema's version after all migrations; bump with every migration
+	latestSchemaVersion   = 15        // The user schema's version after all migrations; bump with every migration
 )
 
 // newManagerFunc creates a Manager with the given config. Calling it multiple
@@ -3782,7 +3782,7 @@ func TestManager_AccountReadsUsePrimary(t *testing.T) {
 func TestMigrationFrom9To10SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom9To10(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 9 WHERE id = 1`, `UPDATE user SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
+	testMigrationFrom9To10(t, a, sqliteDropReceivedColumnsQuery+`ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 9 WHERE id = 1`, `UPDATE user SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated9To10(t, a, `SELECT version FROM schemaVersion WHERE id = 1`, `SELECT stats_messages, stats_emails, stats_calls FROM user`)
 	checkMigratedSqliteSchema(t, filename)
@@ -3798,7 +3798,7 @@ func TestMigrationFrom9To10Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom9To10(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 9 WHERE store = 'user'`, `UPDATE "user" SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
+	testMigrationFrom9To10(t, open(), postgresDropReceivedColumnsQuery+`ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 9 WHERE store = 'user'`, `UPDATE "user" SET stats_messages = 5, stats_emails = 2, stats_calls = 1`)
 	checkMigrated9To10(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`, `SELECT stats_messages, stats_emails, stats_calls FROM "user"`)
 }
 
@@ -3834,16 +3834,16 @@ func checkMigrated9To10(t *testing.T, a *Manager, selectVersionQuery, selectStat
 func TestMigrationFrom10To11SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom10To11(t, a, `ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 10 WHERE id = 1`)
+	testMigrationFrom10To11(t, a, sqliteDropReceivedColumnsQuery+`ALTER TABLE user DROP COLUMN terms_accepted; UPDATE schemaVersion SET version = 10 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated10To11(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
 	checkMigratedSqliteSchema(t, filename)
 }
 
-// Version 12 could still hold one address in several casings, because the primary-address index is
-// case-sensitive. The 13 -> 14 migration stores addresses lowercase, so it has to fold those rows
+// Version 13 could still hold one address in several casings, because the primary-address index is
+// case-sensitive. The 14 -> 15 migration stores addresses lowercase, so it has to fold those rows
 // together first: one row per account and address, and one account keeping the address as primary.
-func TestMigrationFrom13To14SQLite(t *testing.T) {
+func TestMigrationFrom14To15SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
@@ -3864,7 +3864,7 @@ func TestMigrationFrom13To14SQLite(t *testing.T) {
 	require.Nil(t, err)
 	_, err = a.db.Exec(`INSERT INTO user_email (user_id, email, is_primary) VALUES (?, 'PHIL@example.com', 1)`, ben.ID)
 	require.Nil(t, err)
-	_, err = a.db.Exec(`UPDATE schemaVersion SET version = 13 WHERE id = 1`)
+	_, err = a.db.Exec(`UPDATE schemaVersion SET version = 14 WHERE id = 1`)
 	require.Nil(t, err)
 	require.Nil(t, a.Close())
 
@@ -3897,10 +3897,10 @@ func TestMigrationFrom13To14SQLite(t *testing.T) {
 	}, actual)
 }
 
-// Same as TestMigrationFrom13To14SQLite, on PostgreSQL: the DELETE ... USING and the row-value
+// Same as TestMigrationFrom14To15SQLite, on PostgreSQL: the DELETE ... USING and the row-value
 // UPDATE have to fold the duplicate casings before the addresses are lowered, or the partial
 // unique index rejects the migration at startup.
-func TestMigrationFrom13To14Postgres(t *testing.T) {
+func TestMigrationFrom14To15Postgres(t *testing.T) {
 	schemaDSN := dbtest.CreateTestPostgresSchema(t)
 	open := func() *Manager {
 		host, err := pg.Open(schemaDSN)
@@ -3925,7 +3925,7 @@ func TestMigrationFrom13To14Postgres(t *testing.T) {
 	require.Nil(t, err)
 	_, err = a.db.Exec(`INSERT INTO user_email (user_id, email, is_primary) VALUES ($1, 'PHIL@example.com', TRUE)`, ben.ID)
 	require.Nil(t, err)
-	_, err = a.db.Exec(`UPDATE schema_version SET version = 13 WHERE store = 'user'`)
+	_, err = a.db.Exec(`UPDATE schema_version SET version = 14 WHERE store = 'user'`)
 	require.Nil(t, err)
 	require.Nil(t, a.Close())
 
@@ -3963,7 +3963,7 @@ func TestMigrationFrom10To11Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom10To11(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 10 WHERE store = 'user'`)
+	testMigrationFrom10To11(t, open(), postgresDropReceivedColumnsQuery+`ALTER TABLE "user" DROP COLUMN terms_accepted; UPDATE schema_version SET version = 10 WHERE store = 'user'`)
 	checkMigrated10To11(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
 }
 
@@ -4061,7 +4061,7 @@ func TestManager_AddUserTermsAccepted(t *testing.T) {
 func TestMigrationFrom12To13SQLite(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "user.db")
 	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
-	testMigrationFrom12To13(t, a, `ALTER TABLE user DROP COLUMN terms_accepted`, `UPDATE schemaVersion SET version = 12 WHERE id = 1`)
+	testMigrationFrom12To13(t, a, sqliteDropReceivedColumnsQuery+`ALTER TABLE user DROP COLUMN terms_accepted`, `UPDATE schemaVersion SET version = 12 WHERE id = 1`)
 	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
 	checkMigrated12To13(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
 	checkMigratedSqliteSchema(t, filename)
@@ -4077,7 +4077,7 @@ func TestMigrationFrom12To13Postgres(t *testing.T) {
 		t.Cleanup(func() { a.Close() })
 		return a
 	}
-	testMigrationFrom12To13(t, open(), `ALTER TABLE "user" DROP COLUMN terms_accepted`, `UPDATE schema_version SET version = 12 WHERE store = 'user'`)
+	testMigrationFrom12To13(t, open(), postgresDropReceivedColumnsQuery+`ALTER TABLE "user" DROP COLUMN terms_accepted`, `UPDATE schema_version SET version = 12 WHERE store = 'user'`)
 	checkMigrated12To13(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
 }
 
@@ -4107,6 +4107,56 @@ func checkMigrated12To13(t *testing.T, a *Manager, selectVersionQuery string) {
 	require.WithinDuration(t, time.Now(), ben.TermsAccepted, 5*time.Second)
 }
 
+// The received columns came with version 14; databases turned back into an older version drop them
+const (
+	sqliteDropReceivedColumnsQuery   = `ALTER TABLE device DROP COLUMN received_topic; ALTER TABLE device DROP COLUMN received_device; `
+	postgresDropReceivedColumnsQuery = `ALTER TABLE device DROP COLUMN received_topic, DROP COLUMN received_device; `
+)
+
+func TestMigrationFrom13To14SQLite(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "user.db")
+	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	testMigrationFrom13To14(t, a, sqliteDropReceivedColumnsQuery+`UPDATE schemaVersion SET version = 13 WHERE id = 1`)
+	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	checkMigrated13To14(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom13To14Postgres(t *testing.T) {
+	schemaDSN := dbtest.CreateTestPostgresSchema(t)
+	open := func() *Manager {
+		host, err := pg.Open(schemaDSN)
+		require.Nil(t, err)
+		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
+		require.Nil(t, err)
+		t.Cleanup(func() { a.Close() })
+		return a
+	}
+	testMigrationFrom13To14(t, open(), postgresDropReceivedColumnsQuery+`UPDATE schema_version SET version = 13 WHERE store = 'user'`)
+	checkMigrated13To14(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+}
+
+// testMigrationFrom13To14 turns the manager's database back into a version 13 one with a device, and closes it
+func testMigrationFrom13To14(t *testing.T, a *Manager, rewindQuery string) {
+	t.Helper()
+	_, err := a.db.Exec(`INSERT INTO device (id, fid, platform, version, last_ip, requested_delivery, delivery, created_at, updated_at) VALUES ('d_1', 'fid1', 'android', '1.26.0', '1.2.3.0', 'topic', 'topic', 1, 1)`)
+	require.Nil(t, err)
+	_, err = a.db.Exec(rewindQuery)
+	require.Nil(t, err)
+	require.Nil(t, a.Close())
+}
+
+// checkMigrated13To14 checks that the migration kept the existing device, with zero counts
+func checkMigrated13To14(t *testing.T, a *Manager, selectVersionQuery string) {
+	t.Helper()
+	var version int
+	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
+	require.Equal(t, latestSchemaVersion, version)
+	var topic, device int
+	require.Nil(t, a.db.QueryRow(`SELECT received_topic, received_device FROM device WHERE id = 'd_1'`).Scan(&topic, &device))
+	require.Equal(t, []int{0, 0}, []int{topic, device})
+}
+
 // newTestSQLiteManager opens the SQLite user database and creates a manager on it
 func newTestSQLiteManager(filename, startupQueries string, config *Config) (*Manager, error) {
 	d, err := OpenSQLite(filename)
@@ -4114,4 +4164,95 @@ func newTestSQLiteManager(filename, startupQueries string, config *Config) (*Man
 		return nil, err
 	}
 	return NewSQLiteManager(d, startupQueries, config)
+}
+
+// Covers the CLI and admin-API paths, which call ChangePassword without going through the account
+// handlers (GHSA-m9m8-2vc6-xgv4).
+func TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		ben, err := a.User("ben")
+		require.Nil(t, err)
+
+		philToken, err := a.AddMagicLink(MagicLinkKindPasswordReset, phil.ID, "", time.Hour)
+		require.Nil(t, err)
+		benToken, err := a.AddMagicLink(MagicLinkKindPasswordReset, ben.ID, "", time.Hour)
+		require.Nil(t, err)
+
+		require.Nil(t, a.ChangePassword("phil", "phil-new", false))
+
+		// Phil's link is gone, Ben's is untouched
+		_, err = a.MagicLinkByToken(philToken)
+		require.ErrorIs(t, err, ErrMagicLinkNotFound)
+		m, err := a.MagicLinkByToken(benToken)
+		require.Nil(t, err)
+		require.Equal(t, ben.ID, m.UserID)
+
+		// And the password change itself still worked
+		_, err = a.Authenticate("phil", "phil-new")
+		require.Nil(t, err)
+	})
+}
+
+// Cross-kind sentinel: only password_reset links are dropped, so a pending address stays verifiable.
+func TestUser_MagicLink_EmailVerifySurvivesPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+
+		verifyToken, err := a.AddMagicLink(MagicLinkKindEmailVerify, phil.ID, "phil@example.com", time.Hour)
+		require.Nil(t, err)
+
+		require.Nil(t, a.ChangePassword("phil", "phil-new", false))
+
+		m, err := a.MagicLinkByToken(verifyToken)
+		require.Nil(t, err)
+		require.Equal(t, MagicLinkKindEmailVerify, m.Kind)
+		require.Equal(t, "phil@example.com", m.Email)
+
+		// Still redeemable
+		_, err = a.VerifyEmail(verifyToken)
+		require.Nil(t, err)
+	})
+}
+
+// A redemption validated against a stale read must lose to the owner's password change, not
+// overwrite it (GHSA-m9m8-2vc6-xgv4). The interleaving is deterministic rather than lucky: the high
+// bcrypt cost stretches the redemption's hashing to about a second, while the owner's change is
+// handed a pre-computed hash so it commits inside that window.
+func TestUser_MagicLink_PasswordReset_LosesRaceWithPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		const slowCost = 14
+		a := newTestManagerFromConfig(t, newManager, &Config{
+			DefaultAccess:       PermissionDenyAll,
+			BcryptCost:          slowCost,
+			QueueWriterInterval: DefaultUserStatsQueueWriterInterval,
+		})
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		token, err := a.AddMagicLink(MagicLinkKindPasswordReset, phil.ID, "", time.Hour)
+		require.Nil(t, err)
+
+		ownerHash, err := HashPassword("owner-chosen", slowCost)
+		require.Nil(t, err)
+
+		resetErr := make(chan error, 1)
+		go func() { resetErr <- a.ResetPassword(token, "attacker-chosen") }()
+		time.Sleep(250 * time.Millisecond)
+
+		require.Nil(t, a.ChangePassword("phil", ownerHash, true))
+
+		require.ErrorIs(t, <-resetErr, ErrMagicLinkNotFound)
+		_, err = a.Authenticate("phil", "owner-chosen")
+		require.Nil(t, err, "the owner's password must stand")
+		_, err = a.Authenticate("phil", "attacker-chosen")
+		require.Error(t, err, "the attacker's password must never have been set")
+	})
 }

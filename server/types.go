@@ -321,9 +321,11 @@ type apiAccountPhoneNumberAddRequest struct {
 }
 
 // apiAccountEmailRequest carries an email address for the add/delete/set-primary/resend
-// endpoints (all of which identify an email by address in the JSON body).
+// endpoints (all of which identify an email by address in the JSON body). Password is the
+// caller's current password, required by add, delete and set-primary (GHSA-p5hf-29w6-882v).
 type apiAccountEmailRequest struct {
-	Email string `json:"email"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 // apiAccountEmailVerifyRequest carries the raw magic-link token submitted (unauthenticated)
@@ -509,12 +511,18 @@ type apiStripeSubscriptionDeletedEvent struct {
 }
 
 type apiDeviceRequest struct {
-	ID       string            `json:"id,omitempty"`
-	FID      string            `json:"fid"`
-	Platform string            `json:"platform"`
-	Version  string            `json:"version"`
-	Delivery string            `json:"delivery,omitempty"` // What the app does: "topic" (default) or "device"
-	Topics   []*apiDeviceTopic `json:"topics"`
+	ID       string             `json:"id,omitempty"`
+	FID      string             `json:"fid"`
+	Platform string             `json:"platform"`
+	Version  string             `json:"version"`
+	Delivery string             `json:"delivery,omitempty"` // What the app does: "topic" (default) or "device"
+	Topics   []*apiDeviceTopic  `json:"topics"`
+	Received *apiDeviceReceived `json:"received,omitempty"` // Sums over the last 24 hours, see device.Received
+}
+
+type apiDeviceReceived struct {
+	Topic  int `json:"topic"`
+	Device int `json:"device"`
 }
 
 type apiDeviceTopic struct {

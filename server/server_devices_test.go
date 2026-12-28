@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
@@ -360,4 +361,52 @@ func TestServer_Devices_PruneExpiredTopicDelivery(t *testing.T) {
 		require.Nil(t, err)
 		require.Empty(t, existing)
 	})
+}
+
+func TestServer_Devices_NewDeviceNetworkLimit(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		// Every /64 is its own visitor (the default prefix), but one /48 shares a larger limit
+		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
+		fromNetwork := func(prefix string, i int) func(r *http.Request) {
+			return func(r *http.Request) {
+				r.RemoteAddr = fmt.Sprintf("[%s:%x::1]:1234", prefix, i)
+			}
+		}
+		for i := 0; i < deviceCreationNetworkIPv6LimitBurst; i++ {
+			rr := request(t, s, "POST", "/v1/devices", `{"fid":"t`+strconv.Itoa(i)+`","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", i))
+			require.Equal(t, 200, rr.Code)
+		}
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"tx","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:1", 999))
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42912, toHTTPError(t, rr.Body.String()).Code)
+
+		// Another /48 is not affected
+		rr = request(t, s, "POST", "/v1/devices", `{"fid":"ty","platform":"ios","version":"1.9.0","topics":[]}`, nil, fromNetwork("2001:db8:2", 1))
+		require.Equal(t, 200, rr.Code)
+	})
+}
+
+func TestServer_Devices_StoresReceivedCounts(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfig(t, databaseURL)
+		s := newTestServerWithDevices(t, conf)
+		rr := request(t, s, "POST", "/v1/devices", `{"fid":"t1","platform":"android","version":"1.26.0","topics":[{"topic":"news"}],"received":{"topic":1,"device":-2}}`, nil)
+		require.Equal(t, 200, rr.Code)
+		id := toDeviceResponse(t, rr.Body.String()).ID
+		require.Equal(t, device.Received{Topic: 1}, deviceReceived(t, s, conf, id)) // Negative counts are stored as 0
+	})
+}
+
+func deviceReceived(t *testing.T, s *Server, conf *Config, id string) device.Received {
+	query := fmt.Sprintf("SELECT received_topic, received_device FROM device WHERE id = '%s'", id)
+	userDB := s.db
+	if userDB == nil {
+		var err error
+		userDB, err = user.OpenSQLite(conf.AuthFile)
+		require.Nil(t, err)
+		defer userDB.Close()
+	}
+	var r device.Received
+	require.Nil(t, userDB.QueryRow(query).Scan(&r.Topic, &r.Device))
+	return r
 }

@@ -4,6 +4,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"sort"
 	"sync"
@@ -21,8 +22,27 @@ import (
 // testFirebaseDeviceSender records the device sends; the firebase package tests the results
 type testFirebaseDeviceSender struct {
 	results  map[string]string // Result by FID, ResultOK if not set
+	probes   map[string]string // Results of Validate by FID (ResultOK by default)
 	messages []*messaging.Message
 	mu       sync.Mutex
+}
+
+func (s *testFirebaseDeviceSender) Validate(m *messaging.Message) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if result, ok := s.probes[m.Fid]; ok {
+		return result, errors.New(result)
+	}
+	return firebase.ResultOK, nil
+}
+
+func (s *testFirebaseDeviceSender) SetProbeResult(fid, result string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.probes == nil {
+		s.probes = make(map[string]string)
+	}
+	s.probes[fid] = result
 }
 
 func (s *testFirebaseDeviceSender) Send(m *messaging.Message) (string, error) {
@@ -152,6 +172,31 @@ func TestFirebaseService_NoFirebaseNoDeviceSend(t *testing.T) {
 	})
 }
 
+func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		registerTestDevice(t, s, "alive", "", device.DeliveryDevice, "mytopic")
+		registerTestDevice(t, s, "uninstalled", "", device.DeliveryDevice, "mytopic")
+		sender.SetProbeResult("uninstalled", firebase.ResultUnregistered)
+		for _, fid := range []string{"alive", "uninstalled"} {
+			id, err := s.devices.Lookup("", fid)
+			require.Nil(t, err)
+			ageDevice(t, s, conf, id, deviceDeliveryProbeAfter+time.Hour)
+		}
+
+		// Devices on device delivery don't simply expire (their app may not have been opened), they are probed
+		s.execManager()
+		waitFor(t, func() bool {
+			count, err := s.devices.Count()
+			return err == nil && count == 1
+		})
+		id, err := s.devices.Lookup("", "alive")
+		require.Nil(t, err)
+		require.NotEmpty(t, id)
+	})
+}
+
 // newTestServerWithFirebaseService returns a server with a device registry and device delivery, sending to a fake
 func TestFirebaseService_PausedPublisherNoDeviceSends(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
@@ -179,6 +224,42 @@ func TestFirebaseService_QuotaExceededPausesPublisher(t *testing.T) {
 		v := s.visitor(netip.MustParseAddr("9.9.9.9"), nil)
 		waitFor(t, func() bool {
 			return !v.FirebaseAllowed()
+		})
+	})
+}
+
+func TestFirebaseService_SendBudgetFollowsTier(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.VisitorMessageDailyLimit = 1
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		require.Nil(t, s.userManager.AddTier(&user.Tier{
+			ID:                    "ti_123",
+			Code:                  "pro",
+			MessageLimit:          2,
+			MessageExpiryDuration: time.Hour,
+		}))
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.ChangeTier("phil", "pro"))
+		require.Nil(t, s.userManager.AllowAccess(user.Everyone, "mytopic", user.PermissionReadWrite))
+		devices := deviceSendLimitFactor + 1
+		for i := 0; i < devices; i++ {
+			registerTestDevice(t, s, fmt.Sprintf("ios%d", i), "", device.DeliveryDevice, "mytopic")
+		}
+
+		// One message a day is a budget of deviceSendLimitFactor sends: too few for the topic's devices
+		rr := request(t, s, "PUT", "/mytopic", "anonymous", nil)
+		require.Equal(t, 200, rr.Code)
+		time.Sleep(200 * time.Millisecond)
+		require.Empty(t, sender.FIDs())
+
+		// The tier's two messages a day are enough
+		rr = request(t, s, "PUT", "/mytopic", "pro", map[string]string{
+			"Authorization": util.BasicAuth("phil", "phil"),
+		})
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) == devices
 		})
 	})
 }

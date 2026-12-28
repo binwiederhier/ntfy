@@ -219,9 +219,6 @@ ntfy serve
 
 ## Gotchas
 
-- **`doPoll` shares one options slice** across config subscriptions, so auth options accumulate (last wins; an
-  empty-auth entry removes auth for the ones after it). `doSubscribe` copies per topic.
-- **`doPoll` ignores `if:` filters**; only `doSubscribe` applies `WithFilter`.
 - **Reconnect loses messages** (no `since=`), and the 64 KB `bufio.Scanner` line limit ends the stream on longer
   lines.
 - **Credentials are plaintext** in `client.yml`.

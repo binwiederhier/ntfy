@@ -267,13 +267,28 @@ does). The app starts on `topic`, reads `requested_delivery` from the response, 
 `delivery = device`, and only then leaves its FCM topics. The service exists whenever the registry exists, whatever the
 default is, and sends to every device that reports `delivery = device`.
 
+**Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
+the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
+by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
+are at most that old.
+
 **Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
 and registers again (as a new row) the next time it opens. So the leader deletes `topic` rows not refreshed for 30
-days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery never
-expire, since their app left its FCM topics, and any app may report `delivery = device` (the app's dev toggle). So
-someone with many IPs can still grow the registry with rows that never go; the alert on `ntfy_devices_total` is what
-catches that, until device rows get an expiry of their own (#2351).
+days, up to 10k per manager run (`deviceTopicDeliveryExpiry`, `devicePruneBatchSize`). Rows on `device` delivery can't
+simply expire: their app left its FCM topics, and only registers again when it is opened, which many people never do.
+So the leader probes the ones not refreshed for 30 days, up to 200 per manager run (`deviceDeliveryProbeAfter`,
+`deviceProbeBatchSize`, `Service.ProbeStale`), in the background, one device after another and one run at a time
+(`Close` waits for it): a dry-run send (`SendDryRun`, nothing is delivered) of a minimal message to the FID.
+`UNREGISTERED` or `INVALID_ARGUMENT` removes the row; anything else marks it as registered now (`Store.Touch`), so a
+device that keeps failing can't block the ones behind it, and is probed again in 30 days. Junk FIDs go. A dry run
+can't check an iOS device's APNs token, so for iOS, `ok` only means the FID is still known to FCM.
+Real FIDs can be minted with the app's public Firebase config, which is what the creation limits and the alert on
+`ntfy_devices_total` are for.
+
+**Creation limits.** New devices: 6 per hour per visitor key (`deviceCreationRule`), and for IPv6 also 60 at once, then
+one per minute, per /48 (`deviceCreationNetworkIPv6Rule`), since a /48 holds 256 visitor keys at /56 (65k at /64) and is
+cheap to get. Both answer 42912. Changes of an existing device: 10 per minute per device.
 
 ```mermaid
 sequenceDiagram
@@ -291,12 +306,11 @@ sequenceDiagram
     D-->>F: targets: id, fid, platform, user name, role, sync topic
     loop each target
         F->>U: Authorize(read), ACL cache
-        alt can read, and the platform gets this event
-            F->>F: toDeviceMessage once per platform, copy with the FID
-            F->>W: enqueue, non-blocking
-        else
-            F->>F: skip
-        end
+    end
+    F->>S: publisher.AllowDeviceSends(eligible), all or nothing
+    loop each eligible target
+        F->>F: toDeviceMessage once per platform, copy with the FID
+        F->>W: enqueue, non-blocking
     end
     W->>G: Send(Message.Fid), 10s deadline
     G-->>W: ok or error
@@ -324,11 +338,15 @@ sequenceDiagram
   (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
   (`firebase.Publisher`, `FirebaseTemporarilyDeny`), as on the topic path, and a paused publisher gets no device sends
   either.
+- **Budget:** a publisher's messages may fan out to its daily message limit x `deviceSendLimitFactor` (10) device
+  sends, a bucket refilling over a day (`visitor.deviceSendRule`, kind `device_sends`), so the budget follows
+  the tier. A message is charged for all its eligible devices at once (`Publisher.AllowDeviceSends`); if fewer sends
+  are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
 - **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,
   `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the
-  unsent `dropped` and `expired`.
+  unsent `dropped`, `expired` and `limited`.
 
 Known limits: the target query runs on every publish and is not cached; a topic with more devices than fit in the
 queues loses the overflow; an update can overtake its original, since each publish looks up its targets in its own

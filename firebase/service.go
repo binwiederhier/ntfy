@@ -23,15 +23,20 @@ const (
 	jobTTL       = 10 * time.Minute
 	drainTimeout = 5 * time.Second // Within the server's stopTimeout, before the databases close
 
-	// Every publish looks up its devices in its own goroutine; if the database stalls, they would pile up
-	targetsLookupTimeout = 5 * time.Second
+	// Every publish looks up its devices in its own goroutine, and the workers and the prober write to the database;
+	// if it stalls, they would pile up or hang
+	queryTimeout = 5 * time.Second
+
+	// Topic of the minimal message that probes a FID (see probe); never delivered, only validated. Like the other
+	// special topics ("~control", "~poll"), it is not a valid ntfy topic, so it can't clash with a real one.
+	probeTopic = "~probe"
 )
 
 // sendJob is one queued send to one device
 type sendJob struct {
 	target    *device.Target
 	message   *messaging.Message
-	publisher Publisher // Told about exceeded quotas; nil for none
+	publisher Publisher // Told about exceeded quotas
 	queued    time.Time
 }
 
@@ -46,6 +51,7 @@ type Service struct {
 	queues       []chan *sendJob
 	drainTimeout time.Duration
 	stopped      atomic.Bool // Set when the drain timed out: workers send nothing more and leave the database alone
+	probing      atomic.Bool // Set while ProbeStale runs
 	closed       bool
 	wg           sync.WaitGroup
 	mu           sync.Mutex // Protects closed, and so the queues against sends after close
@@ -69,29 +75,39 @@ func NewService(sender Sender, devices *device.Store, users Users, baseURL strin
 	return s
 }
 
-// Send queues the message for every device registered for its topic that gets it, on behalf of the publisher
-// (nil for none). It reads from a replica; a device that registered a moment ago may miss a message, which its
-// first poll covers.
+// Send queues the message for every device registered for its topic that gets it, on behalf of the publisher,
+// if its budget has a send for each of them. It reads from a replica; a device that registered a moment ago may
+// miss a message, which its first poll covers.
 func (s *Service) Send(m *model.Message, publisher Publisher) {
 	if !isDeviceEvent(m.Event) || s.isClosed() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), targetsLookupTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
 	targets, err := s.devices.TargetsForTopic(ctx, m.Topic)
 	if err != nil {
 		log.Tag(tag).With(m).Err(err).Warn("Unable to look up devices for topic")
 		return
-	} else if len(targets) == 0 {
+	}
+	eligible := targets[:0] // Filtered in place, the slice is ours
+	for _, target := range targets {
+		if deviceGets(target.Platform, m.Event) && s.allowed(m, target) {
+			eligible = append(eligible, target)
+		}
+	}
+	if len(eligible) == 0 {
+		return
+	} else if !publisher.AllowDeviceSends(len(eligible)) {
+		for _, target := range eligible {
+			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultLimited).Inc()
+		}
+		log.Tag(tag).With(m).Debug("Not sending Firebase message to %d device(s), over the publisher's budget", len(eligible))
 		return
 	}
 	now := time.Now()
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
-	for _, target := range targets {
-		if !deviceGets(target.Platform, m.Event) || !s.allowed(m, target) {
-			continue
-		}
+	for _, target := range eligible {
 		fbm, ok := messages[target.Platform]
 		if !ok {
 			if fbm, err = toDeviceMessage(m, target.Platform, s.baseURL); err != nil {
@@ -214,9 +230,7 @@ func (s *Service) process(job *sendJob) {
 	case ResultUnregistered:
 		s.removeDeadFID(job.target)
 	case ResultQuotaExceeded:
-		if job.publisher != nil {
-			job.publisher.QuotaExceeded()
-		}
+		job.publisher.QuotaExceeded()
 		log.Tag(tag).With(job.target).Err(err).Debug("Unable to send to device, quota exceeded")
 	default:
 		log.Tag(tag).With(job.target).Err(err).Warn("Unable to send to device (%s)", result)
@@ -225,11 +239,71 @@ func (s *Service) process(job *sendJob) {
 
 // removeDeadFID removes a device whose FID FCM no longer knows, unless it registered a new FID meanwhile
 func (s *Service) removeDeadFID(target *device.Target) {
-	if err := s.devices.RemoveWithFID(target.DeviceID, target.FID); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	if err := s.devices.RemoveWithFID(ctx, target.DeviceID, target.FID); err != nil {
 		log.Tag(tag).With(target).Err(err).Warn("Unable to remove device with dead FID")
 		return
 	}
 	log.Tag(tag).With(target).Debug("Removed device with dead FID")
+}
+
+// ProbeStale probes up to limit devices on device delivery that have not registered since before (see
+// device.Store.StaleDeviceDelivery), one after another: their app may just not have been opened, so they are not
+// simply expired. A device FCM reports as gone is removed; any other is touched, so one that keeps failing can't
+// block the ones behind it. Only one call runs at a time, another one returns right away. Close waits for it, and
+// it leaves the database alone once the service is closed.
+func (s *Service) ProbeStale(before time.Time, limit int) {
+	if !s.probing.CompareAndSwap(false, true) {
+		return
+	}
+	defer s.probing.Store(false)
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer s.wg.Done()
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	targets, err := s.devices.StaleDeviceDelivery(ctx, before, limit)
+	if err != nil {
+		log.Tag(tag).Err(err).Warn("Unable to look up stale devices")
+		return
+	}
+	for _, target := range targets {
+		result, err := s.probe(target)
+		if s.isClosed() {
+			return
+		} else if result == ResultUnregistered || result == ResultInvalidArgument {
+			s.removeDeadFID(target)
+			continue
+		} else if result != ResultOK {
+			log.Tag(tag).With(target).Err(err).Debug("Unable to probe device (%s), keeping it", result)
+		}
+		s.touch(target)
+	}
+	log.Tag(tag).Debug("Probed %d stale device(s)", len(targets))
+}
+
+// touch marks a probed device as registered now, see device.Store.Touch
+func (s *Service) touch(target *device.Target) {
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	if err := s.devices.Touch(ctx, target.DeviceID, target.FID, time.Now()); err != nil {
+		log.Tag(tag).With(target).Err(err).Warn("Unable to touch device")
+	}
+}
+
+// probe has FCM validate a minimal message to the device's FID, built like a real one, without delivering it
+func (s *Service) probe(target *device.Target) (string, error) {
+	m, err := toDeviceMessage(model.NewDefaultMessage(probeTopic, probeTopic), target.Platform, s.baseURL)
+	if err != nil {
+		return ResultOther, err
+	}
+	return s.sender.Validate(withFID(m, target.FID))
 }
 
 // workerIndex returns the worker of a device, the same one every time

@@ -466,11 +466,11 @@ func TestStoreRemoveWithFID(t *testing.T) {
 		moved := newTestDevice("fid2", "alerts")
 		moved.ID = id
 		register(t, store, moved)
-		require.Nil(t, store.RemoveWithFID(id, "fid1"))
+		require.Nil(t, store.RemoveWithFID(context.Background(), id, "fid1"))
 		require.Equal(t, []string{"fid2"}, targetFIDs(t, store, "alerts"))
 
 		// The FID is still the device's: the row and its topics go
-		require.Nil(t, store.RemoveWithFID(id, "fid2"))
+		require.Nil(t, store.RemoveWithFID(context.Background(), id, "fid2"))
 		require.Empty(t, targetFIDs(t, store, "alerts"))
 		count, err := store.Count()
 		require.Nil(t, err)
@@ -497,6 +497,19 @@ func TestStoreTargetsForTopicContext(t *testing.T) {
 		cancel()
 		_, err := store.TargetsForTopic(ctx, "alerts")
 		require.ErrorIs(t, err, context.Canceled)
+	})
+}
+
+func TestStoreProbeQueriesContext(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, store *device.Store) {
+		// The leader's probe queries give up with their context, so a stalled database doesn't hold up probing
+		id := register(t, store, newTestDevice("fid1", "alerts"))
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := store.StaleDeviceDelivery(ctx, time.Now(), 10)
+		require.ErrorIs(t, err, context.Canceled)
+		require.ErrorIs(t, store.Touch(ctx, id, "fid1", time.Now()), context.Canceled)
+		require.ErrorIs(t, store.RemoveWithFID(ctx, id, "fid1"), context.Canceled)
 	})
 }
 
@@ -568,6 +581,35 @@ func TestStoreRemoveExpiredTopicDelivery(t *testing.T) {
 	})
 }
 
+func TestStoreStaleDeviceDeliveryAndTouch(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		now := time.Now()
+		older := createWithAge(t, store, d, "fid1", device.DeliveryDevice, 50*24*time.Hour, "alerts")
+		old := createWithAge(t, store, d, "fid2", device.DeliveryDevice, 40*24*time.Hour, "alerts")
+		createWithAge(t, store, d, "fid3", device.DeliveryDevice, time.Hour, "alerts")
+		createWithAge(t, store, d, "fid4", device.DeliveryTopic, 40*24*time.Hour, "alerts") // Expires instead, see RemoveExpiredTopicDelivery
+
+		// Oldest first, up to the limit
+		stale, err := store.StaleDeviceDelivery(context.Background(), now.Add(-30*24*time.Hour), 1)
+		require.Nil(t, err)
+		require.Len(t, stale, 1)
+		require.Equal(t, older, stale[0].DeviceID)
+		require.Equal(t, "fid1", stale[0].FID)
+		require.Equal(t, device.PlatformIOS, stale[0].Platform)
+
+		// Touched with a FID it no longer has: nothing happens; with its FID: no longer stale
+		require.Nil(t, store.Touch(context.Background(), older, "other-fid", now))
+		stale, err = store.StaleDeviceDelivery(context.Background(), now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Len(t, stale, 2)
+		require.Nil(t, store.Touch(context.Background(), older, "fid1", now))
+		stale, err = store.StaleDeviceDelivery(context.Background(), now.Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Len(t, stale, 1)
+		require.Equal(t, old, stale[0].DeviceID)
+	})
+}
+
 // createWithAge creates a device and sets its last registration to age ago
 func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery string, age time.Duration, topics ...string) string {
 	t.Helper()
@@ -578,4 +620,26 @@ func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery st
 	_, err = d.Exec(fmt.Sprintf("UPDATE device SET updated_at = %d WHERE id = '%s'", time.Now().Add(-age).Unix(), id))
 	require.Nil(t, err)
 	return id
+}
+
+func TestStoreSavesReceivedCounts(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		dev := newTestDevice("fid1", "news")
+		dev.Received = device.Received{Topic: 1, Device: 2}
+		id := register(t, store, dev)
+		require.Equal(t, device.Received{Topic: 1, Device: 2}, receivedCounts(t, d, id))
+
+		// A registration replaces the counts: they are the app's sums over the last 24 hours
+		dev.Received = device.Received{Device: 7}
+		register(t, store, dev)
+		require.Equal(t, device.Received{Device: 7}, receivedCounts(t, d, id))
+	})
+}
+
+func receivedCounts(t *testing.T, d *db.DB, id string) device.Received {
+	t.Helper()
+	var r device.Received
+	row := d.QueryRow(`SELECT received_topic, received_device FROM device WHERE id = $1`, id)
+	require.Nil(t, row.Scan(&r.Topic, &r.Device))
+	return r
 }

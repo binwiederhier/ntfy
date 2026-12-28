@@ -25,14 +25,22 @@ const (
 		LIMIT $2
 		FOR UPDATE SKIP LOCKED
 	`
+	// The delivery is inlined, so that generic plans can use the partial index idx_device_device_delivery_updated_at
+	postgresSelectStaleDeviceDeliveryQuery = `
+		SELECT id, fid, platform FROM device
+		WHERE delivery = '` + DeliveryDevice + `' AND updated_at < $1
+		ORDER BY updated_at
+		LIMIT $2
+	`
+	postgresTouchDeviceQuery  = `UPDATE device SET updated_at = $1 WHERE id = $2 AND fid = $3`
 	postgresInsertDeviceQuery = `
-		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, received_topic, received_device, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`
 	postgresUpdateDeviceQuery = `
 		UPDATE device
-		SET fid = $1, platform = $2, version = $3, user_id = $4, last_ip = $5, delivery = $6, updated_at = $7
-		WHERE id = $8
+		SET fid = $1, platform = $2, version = $3, user_id = $4, last_ip = $5, delivery = $6, received_topic = $7, received_device = $8, updated_at = $9
+		WHERE id = $10
 		RETURNING requested_delivery
 	`
 	postgresDeleteDeviceQuery              = `DELETE FROM device WHERE id = $1`
@@ -52,6 +60,8 @@ func NewPostgresStore(d *db.DB) *Store {
 			selectDeviceCount:          postgresSelectDeviceCountQuery,
 			selectTargetsForTopic:      postgresSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: postgresSelectExpiredTopicDeliveryQuery,
+			selectStaleDeviceDelivery:  postgresSelectStaleDeviceDeliveryQuery,
+			touchDevice:                postgresTouchDeviceQuery,
 			insertDevice:               postgresInsertDeviceQuery,
 			updateDevice:               postgresUpdateDeviceQuery,
 			deleteDevice:               postgresDeleteDeviceQuery,

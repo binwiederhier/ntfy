@@ -104,12 +104,33 @@ sendToFirebase                         server/server.go
    |  +- Authorize(anonymous, read)? no -> toPollRequest
    |  +- createAPNSAlertConfig / createAPNSBackgroundConfig
    |  +- firebase.TruncateMessage, maybeTruncateAPNSBodyMessage
-   +- firebaseSenderImpl.Send -> FCM HTTP v1
+   +- firebaseSenderImpl.Send
+      +- fcm.Client.Send -> FCM HTTP v1  fcm/client.go
       +- quota exceeded -> v.FirebaseTemporarilyDeny
 ```
 
 `firebaseSender` is an interface so tests can inject a mock; HTTP failures are wrapped in `firebaseSendError` (status,
 `Retry-After`, truncated body) to tell 429s apart in logs.
+
+### FCM client
+
+Both paths send through `fcm.Client` (`fcm/`, standard library only; it replaced the Firebase Admin SDK in #2298),
+each with a client of its own, so the topic path's retries never hold up device sends.
+
+- **Auth** (`fcm/token.go`): signs an RS256 JWT with the service account key of `firebase-key-file` and exchanges it
+  at the key file's `token_uri` for an access token (valid for 1h), replaced 5 minutes before it expires. If that
+  fails, the old token is used while it is valid. The key is first parsed on the first send, so a bad key fails the
+  sends, not the start of the server.
+- **Request**: `POST https://fcm.googleapis.com/v1/projects/<project_id>/messages:send`, one request per message (no
+  batching), body `{"message":{...}}` plus `"validate_only":true` for probes. The bodies are pinned byte for byte in
+  `server/testdata/firebase_requests.golden.json` and `firebase/testdata/device_requests.golden.json`, both captured
+  from the Firebase Admin SDK v4.23.0.
+- **Retries**: network errors and 503 only, up to 4 times (right away, then after 1s, 2s, 4s, or `Retry-After` if
+  longer; no retry if that is over 2 minutes). Everything else is returned as `*fcm.Error` (HTTP status, FCM error
+  code from the `FcmError` detail, message, `Retry-After`, body).
+- **Timeouts**: 30s per attempt (also without a deadline, as on the topic path); the device path gives a send 10s in
+  total.
+- **Tests**: `fcm/fcmtest` is a fake of FCM and of the token endpoint, which checks the JWT's signature and claims.
 
 ### Normal message
 
@@ -241,14 +262,14 @@ sequenceDiagram
 
 ### Failure handling
 
-`messaging.IsQuotaExceeded` -> `errFirebaseQuotaExceeded` -> `v.FirebaseTemporarilyDeny()` (`server/visitor.go`): the
+An `*fcm.Error` with the code `QUOTA_EXCEEDED` -> `errFirebaseQuotaExceeded` -> `v.FirebaseTemporarilyDeny()` (`server/visitor.go`): the
 visitor's Firebase sends short-circuit for `FirebaseQuotaExceededPenaltyDuration`. The quota is per FCM topic but the
 penalty is per visitor, deliberately blunt. Metrics: `FirebasePublishedSuccess` / `FirebasePublishedFailure`. An FCM
 outage is invisible to publishers; watch the failure metric.
 
 ### Per-device delivery
 
-Design: [#2251](https://github.com/binwiederhier/ntfy/issues/2251). The server sends to `messaging.Message.Fid`, the
+Design: [#2251](https://github.com/binwiederhier/ntfy/issues/2251). The server sends to `fcm.Message.FID`, the
 device's Firebase installation ID, instead of an FCM topic. Because the server checks each device user's read access,
 a device gets the full content of protected topics, and no poll request is needed.
 
@@ -332,7 +353,7 @@ sequenceDiagram
 - **Pool:** `workerCount` 64 workers, each with its own queue; `queueLimit` 100,000 jobs across all of them. A device
   always goes to the same worker (FNV of its ID), so its messages go out in the order they were queued. A full queue
   drops the send (`dropped`); a job older than `jobTTL` (10 minutes) is not sent (`expired`).
-- **Failures:** each send has `sendTimeout` (10 seconds), which includes the SDK's own retries of network errors and
+- **Failures:** each send has `sendTimeout` (10 seconds), which includes the client's own retries of network errors and
   503s. A failed send is not queued again; the app's next poll picks the message up. Only `UNREGISTERED`, told by the
   FCM error code and never by the error text, deletes the device row, and only if the row still has that FID
   (`RemoveWithFID`), so a device that refreshed its FID stays. `QUOTA_EXCEEDED` pauses the publisher's Firebase sends
@@ -962,7 +983,7 @@ Actions travel in FCM `data.actions` as JSON and count against the 4000-byte cap
 
 ## iOS and APNs
 
-The server never talks to APNs. FCM relays to APNs, so the whole server-side APNs surface is the `messaging.APNSConfig`
+The server never talks to APNs. FCM relays to APNs, so the whole server-side APNs surface is the `fcm.APNSConfig`
 from `createAPNSAlertConfig` and `createAPNSBackgroundConfig`.
 
 ```mermaid
@@ -978,7 +999,7 @@ flowchart LR
         APP["ntfy iOS app"]
     end
     SH -->|"poll request, topic hash"| NS
-    NS -->|"messaging.Message + APNSConfig"| FCM
+    NS -->|"fcm.Message + APNSConfig"| FCM
     FCM --> APNS
     APNS -->|"alert, mutable-content"| NSE
     APNS -->|"background, content-available"| APP

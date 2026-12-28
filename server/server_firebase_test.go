@@ -3,18 +3,17 @@
 package server
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/fcmtest"
 	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/limit"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -23,10 +22,7 @@ import (
 	"testing"
 	"time"
 
-	fbapp "firebase.google.com/go/v4"
-	"firebase.google.com/go/v4/messaging"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/api/option"
 )
 
 const (
@@ -52,18 +48,18 @@ func (t testAuther) Authorize(_ *user.User, _ string, _ user.Permission) error {
 
 type testFirebaseSender struct {
 	allowed  int
-	messages []*messaging.Message
+	messages []*fcm.Message
 	mu       sync.Mutex
 }
 
 func newTestFirebaseSender(allowed int) *testFirebaseSender {
 	return &testFirebaseSender{
 		allowed:  allowed,
-		messages: make([]*messaging.Message, 0),
+		messages: make([]*fcm.Message, 0),
 	}
 }
 
-func (s *testFirebaseSender) Send(m *messaging.Message) error {
+func (s *testFirebaseSender) Send(m *fcm.Message) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.messages)+1 > s.allowed {
@@ -73,10 +69,10 @@ func (s *testFirebaseSender) Send(m *messaging.Message) error {
 	return nil
 }
 
-func (s *testFirebaseSender) Messages() []*messaging.Message {
+func (s *testFirebaseSender) Messages() []*fcm.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append(make([]*messaging.Message, 0), s.messages...)
+	return append(make([]*fcm.Message, 0), s.messages...)
 }
 
 func TestToFirebaseMessage_Keepalive(t *testing.T) {
@@ -85,13 +81,13 @@ func TestToFirebaseMessage_Keepalive(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, "mytopic", fbm.Topic)
 	require.Nil(t, fbm.Android)
-	require.Equal(t, &messaging.APNSConfig{
+	require.Equal(t, &fcm.APNSConfig{
 		Headers: map[string]string{
 			"apns-push-type": "background",
 			"apns-priority":  "5",
 		},
-		Payload: &messaging.APNSPayload{
-			Aps: &messaging.Aps{
+		Payload: &fcm.APNSPayload{
+			Aps: &fcm.Aps{
 				ContentAvailable: true,
 			},
 			CustomData: map[string]any{
@@ -116,13 +112,13 @@ func TestToFirebaseMessage_Open(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, "mytopic", fbm.Topic)
 	require.Nil(t, fbm.Android)
-	require.Equal(t, &messaging.APNSConfig{
+	require.Equal(t, &fcm.APNSConfig{
 		Headers: map[string]string{
 			"apns-push-type": "background",
 			"apns-priority":  "5",
 		},
-		Payload: &messaging.APNSPayload{
-			Aps: &messaging.Aps{
+		Payload: &fcm.APNSPayload{
+			Aps: &fcm.Aps{
 				ContentAvailable: true,
 			},
 			CustomData: map[string]any{
@@ -177,17 +173,17 @@ func TestToFirebaseMessage_Message_Normal_Allowed(t *testing.T) {
 	fbm, err := toFirebaseMessage(m, &testAuther{Allow: true})
 	require.Nil(t, err)
 	require.Equal(t, "mytopic", fbm.Topic)
-	require.Equal(t, &messaging.AndroidConfig{
+	require.Equal(t, &fcm.AndroidConfig{
 		Priority: "high",
 	}, fbm.Android)
-	require.Equal(t, &messaging.APNSConfig{
+	require.Equal(t, &fcm.APNSConfig{
 		Headers: map[string]string{
 			"apns-collapse-id": firebase.APNSCollapseID(m),
 		},
-		Payload: &messaging.APNSPayload{
-			Aps: &messaging.Aps{
+		Payload: &fcm.APNSPayload{
+			Aps: &fcm.Aps{
 				MutableContent: true,
-				Alert: &messaging.ApsAlert{
+				Alert: &fcm.ApsAlert{
 					Title: "some title",
 					Body:  "this is a message",
 				},
@@ -244,7 +240,7 @@ func TestToFirebaseMessage_Message_Normal_Not_Allowed(t *testing.T) {
 	fbm, err := toFirebaseMessage(m, &testAuther{Allow: false}) // Not allowed!
 	require.Nil(t, err)
 	require.Equal(t, "mytopic", fbm.Topic)
-	require.Equal(t, &messaging.AndroidConfig{
+	require.Equal(t, &fcm.AndroidConfig{
 		Priority: "high",
 	}, fbm.Android)
 	require.Equal(t, "New message", fbm.Data["message"])
@@ -275,14 +271,14 @@ func TestToFirebaseMessage_PollRequest(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, "mytopic", fbm.Topic)
 	require.Nil(t, fbm.Android)
-	require.Equal(t, &messaging.APNSConfig{
+	require.Equal(t, &fcm.APNSConfig{
 		Headers: map[string]string{
 			"apns-collapse-id": firebase.APNSCollapseID(m),
 		},
-		Payload: &messaging.APNSPayload{
-			Aps: &messaging.Aps{
+		Payload: &fcm.APNSPayload{
+			Aps: &fcm.Aps{
 				MutableContent: true,
-				Alert: &messaging.ApsAlert{
+				Alert: &fcm.ApsAlert{
 					Title: "",
 					Body:  "New message",
 				},
@@ -332,33 +328,80 @@ func TestToFirebaseSender_Abuse(t *testing.T) {
 	require.Equal(t, errFirebaseQuotaExceeded, client.Send(visitor, &model.Message{Topic: "mytopic"}))
 	require.Equal(t, 2, len(sender.Messages()))
 
-	sender.messages = make([]*messaging.Message, 0) // Reset to test that time limit is working
+	sender.messages = make([]*fcm.Message, 0) // Reset to test that time limit is working
 	require.Equal(t, errFirebaseTemporarilyBanned, client.Send(visitor, &model.Message{Topic: "mytopic"}))
 	require.Equal(t, 0, len(sender.Messages()))
 }
 
 func TestNewFirebaseResponse(t *testing.T) {
 	body := `{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}`
-	resp := &http.Response{
-		StatusCode: http.StatusTooManyRequests,
-		Header:     http.Header{"Retry-After": []string{"60"}},
-		Body:       io.NopCloser(strings.NewReader(body)),
-	}
-	response := newFirebaseResponse(resp)
+	response := newFirebaseResponse(&fcm.Error{
+		HTTPStatus: http.StatusTooManyRequests,
+		RetryAfter: "60",
+		Body:       body,
+	}, 250*time.Millisecond)
 	require.Equal(t, http.StatusTooManyRequests, response.status)
 	require.Equal(t, "60", response.retryAfter)
 	require.Equal(t, body, response.body)
+	require.Equal(t, 250*time.Millisecond, response.duration)
 }
 
 func TestNewFirebaseResponse_TruncatesBody(t *testing.T) {
-	resp := &http.Response{
-		StatusCode: http.StatusTooManyRequests,
-		Header:     http.Header{},
-		Body:       io.NopCloser(strings.NewReader(strings.Repeat("x", fcmErrorBodyLogLimit+100))),
-	}
-	response := newFirebaseResponse(resp)
+	response := newFirebaseResponse(&fcm.Error{
+		HTTPStatus: http.StatusTooManyRequests,
+		Body:       strings.Repeat("x", fcmErrorBodyLogLimit+100),
+	}, time.Second)
 	require.Equal(t, fcmErrorBodyLogLimit, len(response.body))
 	require.Equal(t, "", response.retryAfter)
+}
+
+// TestFirebaseSender_Errors checks what the topic path makes of FCM's answers: only a quota error with FCM's
+// own error code pauses the publisher; every other error response is returned with its details, for the log
+func TestFirebaseSender_Errors(t *testing.T) {
+	server, sender := newTestFirebaseSenderImpl(t)
+	respond := func(status int, retryAfter, body string) {
+		server.Handle(func(w http.ResponseWriter, r *http.Request) {
+			if retryAfter != "" {
+				w.Header().Set("Retry-After", retryAfter)
+			}
+			w.WriteHeader(status)
+			fmt.Fprint(w, body)
+		})
+	}
+	m := &fcm.Message{
+		Topic: "mytopic",
+	}
+	require.Nil(t, sender.Send(m))
+
+	respond(http.StatusTooManyRequests, "", `{"error":{"code":429,"message":"Quota exceeded","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"QUOTA_EXCEEDED"}]}}`)
+	require.Equal(t, errFirebaseQuotaExceeded, sender.Send(m))
+
+	overloaded := `{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}`
+	respond(http.StatusTooManyRequests, "30", overloaded)
+	err := sender.Send(m)
+	var sendErr *firebaseSendError
+	require.ErrorAs(t, err, &sendErr)
+	require.NotEqual(t, errFirebaseQuotaExceeded, err)
+	require.Equal(t, "Resource has been exhausted (e.g. check quota).", err.Error())
+	require.Equal(t, http.StatusTooManyRequests, sendErr.Context()["firebase_http_status"])
+	require.Equal(t, "30", sendErr.Context()["firebase_retry_after"])
+	require.Equal(t, overloaded, sendErr.Context()["firebase_response_body"])
+
+	respond(http.StatusBadRequest, "", `{"error":{"code":400,"message":"Invalid topic","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"}]}}`)
+	err = sender.Send(m)
+	require.ErrorAs(t, err, &sendErr)
+	require.Equal(t, "Invalid topic", err.Error())
+	require.Equal(t, http.StatusBadRequest, sendErr.Context()["firebase_http_status"])
+
+	// No answer from FCM: no response details
+	server.Handle(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		require.Nil(t, err)
+		conn.Close()
+	})
+	err = sender.Send(&fcm.Message{}) // Not even sent
+	require.NotNil(t, err)
+	require.False(t, errors.As(err, &sendErr))
 }
 
 func TestFirebaseSendError_Context(t *testing.T) {
@@ -406,17 +449,7 @@ func TestToFirebaseMessage_APNSCollapseIDMatchesTokenPath(t *testing.T) {
 // file was captured from the Firebase Admin SDK (v4.23.0), so the requests stay what FCM got from it. To accept
 // an intended change, run with NTFY_UPDATE_GOLDEN=1 and review the diff of the golden file.
 func TestFirebaseSender_RequestsGolden(t *testing.T) {
-	var request, body string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, err := io.ReadAll(r.Body)
-		require.Nil(t, err)
-		request = fmt.Sprintf("%s %s %s", r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"))
-		body = string(b)
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"name":"projects/test/messages/1"}`)
-	}))
-	t.Cleanup(server.Close)
-	sender := newTestFirebaseSenderImpl(t, server.URL)
+	server, sender := newTestFirebaseSenderImpl(t)
 	authers := map[string]user.Auther{
 		"noauth":    nil,
 		"allowed":   &testAuther{Allow: true},
@@ -429,7 +462,10 @@ func TestFirebaseSender_RequestsGolden(t *testing.T) {
 			fbm, err := toFirebaseMessage(newMessage(), auther)
 			require.Nil(t, err, key)
 			require.Nil(t, sender.Send(fbm), key)
-			require.Equal(t, "POST /projects/test/messages:send application/json", request, key)
+			requests := server.Requests()
+			last := requests[len(requests)-1]
+			require.Equal(t, "POST /v1/projects/test/messages:send application/json", fmt.Sprintf("%s %s %s", last.Method, last.Path, last.Header.Get("Content-Type")), key)
+			body := last.Body
 			if len(body) > 1500 {
 				body = fmt.Sprintf("%d bytes, sha256 %x", len(body), sha256.Sum256([]byte(body)))
 			}
@@ -574,16 +610,13 @@ func firebaseGoldenMessages() map[string]func() *model.Message {
 	return messages
 }
 
-// newTestFirebaseSenderImpl returns a firebaseSenderImpl talking to the FCM endpoint at the given URL
-func newTestFirebaseSenderImpl(t *testing.T, url string) *firebaseSenderImpl {
-	conf := &fbapp.Config{
-		ProjectID: "test",
-	}
-	app, err := fbapp.NewApp(context.Background(), conf, option.WithEndpoint(url), option.WithoutAuthentication())
+// newTestFirebaseSenderImpl returns a fake FCM server, and a firebaseSenderImpl talking to it
+func newTestFirebaseSenderImpl(t *testing.T) (*fcmtest.Server, *firebaseSenderImpl) {
+	server := fcmtest.NewServer(t)
+	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
 	require.Nil(t, err)
-	client, err := app.Messaging(context.Background())
-	require.Nil(t, err)
-	return &firebaseSenderImpl{
+	sender := &firebaseSenderImpl{
 		client: client,
 	}
+	return server, sender
 }

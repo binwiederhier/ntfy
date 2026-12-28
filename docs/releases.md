@@ -2550,6 +2550,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.41.0 (UNRELEASED)
+
+**Bug fixes + maintenance:**
+
+* Replace the Firebase Admin SDK with a small built-in client for the FCM HTTP v1 API, which removes about 450 third-party packages (gRPC, OpenTelemetry, Google Cloud and more) from the server and roughly halves the size of the binary; `firebase-key-file` works as before ([#2298](https://github.com/binwiederhier/ntfy/issues/2298))
+
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
 This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,

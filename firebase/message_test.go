@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"firebase.google.com/go/v4/messaging"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/fcm"
 	"heckel.io/ntfy/v2/model"
 )
 
@@ -28,10 +28,10 @@ func TestToDeviceMessage_Android(t *testing.T) {
 	m.Priority = 4
 	fbm, err := toDeviceMessage(m, device.PlatformAndroid, testBaseURL)
 	require.Nil(t, err)
-	require.Equal(t, "", fbm.Fid) // Set per device, see withFID
+	require.Equal(t, "", fbm.FID) // Set per device, see withFID
 	require.Equal(t, "", fbm.Topic)
 	require.Nil(t, fbm.APNS)
-	require.Equal(t, &messaging.AndroidConfig{
+	require.Equal(t, &fcm.AndroidConfig{
 		Priority: "high",
 	}, fbm.Android)
 	require.Equal(t, "message", fbm.Data["event"])
@@ -47,7 +47,7 @@ func TestToDeviceMessage_IOS(t *testing.T) {
 	m.SequenceID = "seq1"
 	fbm, err := toDeviceMessage(m, device.PlatformIOS, testBaseURL)
 	require.Nil(t, err)
-	require.Equal(t, "", fbm.Fid) // Set per device, see withFID
+	require.Equal(t, "", fbm.FID) // Set per device, see withFID
 	require.Nil(t, fbm.Android)
 	require.Nil(t, fbm.Data)
 	require.Equal(t, map[string]string{
@@ -56,7 +56,7 @@ func TestToDeviceMessage_IOS(t *testing.T) {
 		"apns-collapse-id": APNSCollapseID(m),
 	}, fbm.APNS.Headers)
 	aps := fbm.APNS.Payload.Aps
-	require.Equal(t, &messaging.ApsAlert{
+	require.Equal(t, &fcm.ApsAlert{
 		Title: "Disk full",
 		Body:  "/var at 98%",
 	}, aps.Alert)
@@ -157,7 +157,7 @@ func TestToDeviceMessage_RejectsOtherEvents(t *testing.T) {
 
 func TestTruncateMessage(t *testing.T) {
 	origMessage := strings.Repeat("this is a long string", 300)
-	origFCMMessage := &messaging.Message{
+	origFCMMessage := &fcm.Message{
 		Topic: "mytopic",
 		Data: map[string]string{
 			"id":       "abcdefg",
@@ -169,7 +169,7 @@ func TestTruncateMessage(t *testing.T) {
 			"title":    "",
 			"message":  origMessage,
 		},
-		Android: &messaging.AndroidConfig{
+		Android: &fcm.AndroidConfig{
 			Priority: "high",
 		},
 	}
@@ -187,7 +187,7 @@ func TestTruncateMessage(t *testing.T) {
 
 func TestTruncateMessage_NotTooLong(t *testing.T) {
 	origMessage := "not really a long string"
-	origFCMMessage := &messaging.Message{
+	origFCMMessage := &fcm.Message{
 		Topic: "mytopic",
 		Data: map[string]string{
 			"id":       "abcdefg",
@@ -247,7 +247,7 @@ func TestToDeviceMessage_Golden(t *testing.T) {
 }
 
 // goldenValue returns the message itself, or its hash if it is long, to keep the golden file small
-func goldenValue(t *testing.T, fbm *messaging.Message) any {
+func goldenValue(t *testing.T, fbm *fcm.Message) any {
 	b, err := json.Marshal(fbm)
 	require.Nil(t, err)
 	if len(b) <= 1500 {

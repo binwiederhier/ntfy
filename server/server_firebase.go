@@ -5,18 +5,13 @@ package server
 import (
 	"context"
 	"errors"
-	fbapp "firebase.google.com/go/v4"
-	"firebase.google.com/go/v4/errorutils"
-	"firebase.google.com/go/v4/messaging"
 	"fmt"
-	"google.golang.org/api/option"
+	"heckel.io/ntfy/v2/fcm"
 	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
-	"io"
-	"net/http"
 	"time"
 )
 
@@ -35,14 +30,13 @@ var (
 	errFirebaseLimited           = errors.New("not sent to Firebase, visitor or topic over the Firebase limit")
 )
 
-// firebaseResponse holds the details of a failed FCM HTTP response. The Firebase SDK reduces a failed
-// response to its error message, which drops the error details (reason, quota metric) and the headers
-// we need to tell the different 429s apart.
+// firebaseResponse holds the details of a failed FCM HTTP response for logging: the error message alone
+// lacks the error details (reason, quota metric) and the headers we need to tell the different 429s apart.
 type firebaseResponse struct {
 	status     int
 	retryAfter string
 	body       string
-	duration   time.Duration // Total time of the send, including SDK retries
+	duration   time.Duration // Total time of the send, including the client's retries
 }
 
 // firebaseSendError is a failed FCM send, along with the raw HTTP response details. It implements
@@ -105,20 +99,16 @@ func (c *firebaseClient) Observe(m *model.Message) {
 type firebaseSender interface {
 	// Send sends a message to Firebase, or returns an error. It returns errFirebaseQuotaExceeded
 	// if a rate limit has reached.
-	Send(m *messaging.Message) error
+	Send(m *fcm.Message) error
 }
 
 // firebaseSenderImpl is a firebaseSender that actually talks to Firebase
 type firebaseSenderImpl struct {
-	client *messaging.Client
+	client *fcm.Client
 }
 
 func newFirebaseSender(credentialsFile string) (firebaseSender, error) {
-	fb, err := fbapp.NewApp(context.Background(), nil, option.WithAuthCredentialsFile(option.ServiceAccount, credentialsFile))
-	if err != nil {
-		return nil, err
-	}
-	client, err := fb.Messaging(context.Background())
+	client, err := fcm.NewClient(credentialsFile)
 	if err != nil {
 		return nil, err
 	}
@@ -127,32 +117,28 @@ func newFirebaseSender(credentialsFile string) (firebaseSender, error) {
 	}, nil
 }
 
-func (c *firebaseSenderImpl) Send(m *messaging.Message) error {
+func (c *firebaseSenderImpl) Send(m *fcm.Message) error {
 	start := time.Now()
-	_, err := c.client.Send(context.Background(), m)
-	if err != nil && messaging.IsQuotaExceeded(err) {
+	err := c.client.Send(context.Background(), m)
+	var fcmErr *fcm.Error
+	if !errors.As(err, &fcmErr) {
+		return err
+	} else if fcmErr.Code == fcm.CodeQuotaExceeded {
 		return errFirebaseQuotaExceeded
-	} else if err != nil {
-		if resp := errorutils.HTTPResponse(err); resp != nil {
-			response := newFirebaseResponse(resp)
-			response.duration = time.Since(start)
-			return &firebaseSendError{
-				err:      err,
-				response: response,
-			}
-		}
 	}
-	return err
+	return &firebaseSendError{
+		err:      err,
+		response: newFirebaseResponse(fcmErr, time.Since(start)),
+	}
 }
 
-// newFirebaseResponse extracts the status, Retry-After header and (truncated) body of a failed FCM
-// response. The SDK hands out a buffered copy of the response, so reading the body here is safe.
-func newFirebaseResponse(resp *http.Response) *firebaseResponse {
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, fcmErrorBodyLogLimit))
+// newFirebaseResponse extracts the status, Retry-After header and (truncated) body of a failed FCM response
+func newFirebaseResponse(fcmErr *fcm.Error, duration time.Duration) *firebaseResponse {
 	return &firebaseResponse{
-		status:     resp.StatusCode,
-		retryAfter: resp.Header.Get("Retry-After"),
-		body:       string(body),
+		status:     fcmErr.HTTPStatus,
+		retryAfter: fcmErr.RetryAfter,
+		body:       fcmErr.Body[:min(len(fcmErr.Body), fcmErrorBodyLogLimit)],
+		duration:   duration,
 	}
 }
 
@@ -194,9 +180,9 @@ func (e *firebaseSendError) Context() log.Context {
 //     On Android, this will trigger the app to poll the topic and thereby displaying new messages.
 //   - If UpstreamBaseURL is set, messages are forwarded as poll requests to an upstream server and then forwarded
 //     to Firebase here. This is mainly for iOS to support self-hosted servers.
-func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message, error) {
+func toFirebaseMessage(m *model.Message, auther user.Auther) (*fcm.Message, error) {
 	var data map[string]string // Mostly matches https://ntfy.sh/docs/subscribe/api/#json-message-format
-	var apnsConfig *messaging.APNSConfig
+	var apnsConfig *fcm.APNSConfig
 	switch m.Event {
 	case model.KeepaliveEvent, model.OpenEvent:
 		data = map[string]string{
@@ -232,7 +218,7 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 		}
 		apnsConfig = createAPNSAlertConfig(m, data, collapseID)
 	}
-	return firebase.TruncateMessage(&messaging.Message{
+	return firebase.TruncateMessage(&fcm.Message{
 		Topic:   m.Topic,
 		Data:    data,
 		Android: firebase.AndroidConfig(m),
@@ -244,20 +230,20 @@ func toFirebaseMessage(m *model.Message, auther user.Auther) (*messaging.Message
 // We must set the Alert struct ("alert"), and we need to set MutableContent ("mutable-content"), so the Notification Service
 // Extension in iOS can modify the message. The collapse ID is the device path's, so a device that switches
 // between topic and device delivery and gets a message both ways sees the second replace the first.
-func createAPNSAlertConfig(m *model.Message, data map[string]string, collapseID string) *messaging.APNSConfig {
+func createAPNSAlertConfig(m *model.Message, data map[string]string, collapseID string) *fcm.APNSConfig {
 	apnsData := make(map[string]any)
 	for k, v := range data {
 		apnsData[k] = v
 	}
-	return &messaging.APNSConfig{
+	return &fcm.APNSConfig{
 		Headers: map[string]string{
 			firebase.APNSHeaderCollapseID: collapseID,
 		},
-		Payload: &messaging.APNSPayload{
+		Payload: &fcm.APNSPayload{
 			CustomData: apnsData,
-			Aps: &messaging.Aps{
+			Aps: &fcm.Aps{
 				MutableContent: true,
-				Alert: &messaging.ApsAlert{
+				Alert: &fcm.ApsAlert{
 					Title: m.Title,
 					Body:  maybeTruncateAPNSBodyMessage(m.Message),
 				},

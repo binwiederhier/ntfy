@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"firebase.google.com/go/v4/messaging"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/fcm"
 	"heckel.io/ntfy/v2/model"
 )
 
@@ -128,7 +128,7 @@ func APNSCollapseID(m *model.Message) string {
 // TruncateMessage performs best-effort truncation of FCM messages.
 // The docs say the limit is 4000 characters, but during testing it wasn't quite clear
 // what fields matter; so we're just capping the serialized JSON to 4000 bytes.
-func TruncateMessage(m *messaging.Message) *messaging.Message {
+func TruncateMessage(m *fcm.Message) *fcm.Message {
 	s, err := json.Marshal(m)
 	if err != nil {
 		return m
@@ -149,18 +149,18 @@ func TruncateMessage(m *messaging.Message) *messaging.Message {
 // topic, which triggers the iOS app to poll all topics for changes.
 //
 // See https://developer.apple.com/documentation/usernotifications/setting_up_a_remote_notification_server/pushing_background_updates_to_your_app
-func APNSBackgroundConfig(data map[string]string) *messaging.APNSConfig {
+func APNSBackgroundConfig(data map[string]string) *fcm.APNSConfig {
 	apnsData := make(map[string]any)
 	for k, v := range data {
 		apnsData[k] = v
 	}
-	return &messaging.APNSConfig{
+	return &fcm.APNSConfig{
 		Headers: map[string]string{
 			apnsHeaderPushType: apnsPushTypeBackground,
 			apnsHeaderPriority: apnsPriorityBackground,
 		},
-		Payload: &messaging.APNSPayload{
-			Aps: &messaging.Aps{
+		Payload: &fcm.APNSPayload{
+			Aps: &fcm.Aps{
 				ContentAvailable: true,
 			},
 			CustomData: apnsData,
@@ -169,11 +169,11 @@ func APNSBackgroundConfig(data map[string]string) *messaging.APNSConfig {
 }
 
 // AndroidConfig returns the Android config of a message: high priority from priority 4 on, else none
-func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
+func AndroidConfig(m *model.Message) *fcm.AndroidConfig {
 	if m.Priority < highPriority {
 		return nil
 	}
-	return &messaging.AndroidConfig{
+	return &fcm.AndroidConfig{
 		Priority: fcmAndroidPriorityHigh,
 	}
 }
@@ -183,7 +183,7 @@ func AndroidConfig(m *model.Message) *messaging.AndroidConfig {
 // the full content: the service checked each device user's read access, and an FID reaches only that one device.
 //
 // Android gets the data only (as on topics). iOS gets only the APNs part, always an alert.
-func toDeviceMessage(m *model.Message, platform, baseURL string) (*messaging.Message, error) {
+func toDeviceMessage(m *model.Message, platform, baseURL string) (*fcm.Message, error) {
 	data, err := deviceData(m)
 	if err != nil {
 		return nil, err
@@ -192,7 +192,7 @@ func toDeviceMessage(m *model.Message, platform, baseURL string) (*messaging.Mes
 	case !deviceGets(platform, m.Event):
 		return nil, fmt.Errorf("unexpected event %s for platform %s", m.Event, platform)
 	case platform == device.PlatformAndroid:
-		return TruncateMessage(&messaging.Message{
+		return TruncateMessage(&fcm.Message{
 			Data:    data,
 			Android: AndroidConfig(m),
 		}), nil
@@ -236,16 +236,16 @@ func deviceData(m *model.Message) (map[string]string, error) {
 
 // withFID returns a copy of the message addressed to the given FID; the copies share the rest, which no
 // one changes once built
-func withFID(m *messaging.Message, fid string) *messaging.Message {
+func withFID(m *fcm.Message, fid string) *fcm.Message {
 	c := *m
-	c.Fid = fid
+	c.FID = fid
 	return &c
 }
 
 // toIOSAlertMessage builds the alert for an iOS device. Title and message are sent once, in aps.alert and
 // not in the data, with the presentation by priority, since that is what iOS shows if the Notification
 // Service Extension fails.
-func toIOSAlertMessage(m *model.Message, data map[string]string, baseURL string) *messaging.Message {
+func toIOSAlertMessage(m *model.Message, data map[string]string, baseURL string) *fcm.Message {
 	customData := make(map[string]any)
 	for k, v := range data {
 		if k != fcmDataTitle && k != fcmDataMessage {
@@ -257,16 +257,16 @@ func toIOSAlertMessage(m *model.Message, data map[string]string, baseURL string)
 		priority = defaultPriority
 	}
 	level, sound, relevance := apnsPresentation(priority)
-	return maybeTruncateAPNSMessage(&messaging.Message{
-		APNS: &messaging.APNSConfig{
+	return maybeTruncateAPNSMessage(&fcm.Message{
+		APNS: &fcm.APNSConfig{
 			Headers: map[string]string{
 				apnsHeaderPushType:   apnsPushTypeAlert,
 				apnsHeaderPriority:   apnsPriorityImmediate,
 				APNSHeaderCollapseID: APNSCollapseID(m),
 			},
-			Payload: &messaging.APNSPayload{
-				Aps: &messaging.Aps{
-					Alert: &messaging.ApsAlert{
+			Payload: &fcm.APNSPayload{
+				Aps: &fcm.Aps{
+					Alert: &fcm.ApsAlert{
 						Title: m.Title,
 						Body:  data[fcmDataMessage], // The message, or "New message" for a poll request
 					},
@@ -308,7 +308,7 @@ func apnsThreadID(m *model.Message, baseURL string) string {
 
 // maybeTruncateAPNSMessage cuts the alert body of an iOS message so that the serialized message fits
 // the FCM limit, and marks it as truncated, so the app fetches the full message by its ID
-func maybeTruncateAPNSMessage(m *messaging.Message) *messaging.Message {
+func maybeTruncateAPNSMessage(m *fcm.Message) *fcm.Message {
 	alert := m.APNS.Payload.Aps.Alert
 	for {
 		s, err := json.Marshal(m)

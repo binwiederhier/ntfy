@@ -3,24 +3,20 @@
 package firebase
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	fbapp "firebase.google.com/go/v4"
-	"firebase.google.com/go/v4/messaging"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/api/option"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/fcmtest"
 )
 
 const (
@@ -44,12 +40,29 @@ func TestSender_ClassifiesErrors(t *testing.T) {
 		{"project quota", http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Quota exceeded for quota metric 'Send requests'", ResultQuotaExceeded},
 		{"device quota", http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Message rate exceeded for this device", ResultQuotaExceeded},
 		{"apns auth", http.StatusUnauthorized, "THIRD_PARTY_AUTH_ERROR", "Auth error from APNS or Web Push Service", ResultThirdPartyAuth},
+		{"apns auth, old code", http.StatusUnauthorized, "APNS_AUTH_ERROR", "Auth error from APNS or Web Push Service", ResultThirdPartyAuth},
+		{"unavailable", http.StatusServiceUnavailable, "UNAVAILABLE", "The service is currently unavailable.", ResultUnavailable},
+		{"internal", http.StatusInternalServerError, "INTERNAL", "Internal error encountered.", ResultInternal},
+		{"not found without an FCM error code", http.StatusNotFound, "", "Requested entity was not found.", ResultOther},
+		{"overloaded, a 429 without an FCM error code", http.StatusTooManyRequests, "", "Resource has been exhausted (e.g. check quota).", ResultOther},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			sender := newTestFCMSender(t, tt.status, tt.errorCode, tt.message)
-			result, err := sender.Send(&messaging.Message{
-				Fid: "fid1",
+			server, sender := newTestFCMSender(t)
+			server.Handle(func(w http.ResponseWriter, r *http.Request) {
+				if tt.status == http.StatusOK {
+					fmt.Fprint(w, `{"name":"projects/test/messages/1"}`)
+					return
+				}
+				w.WriteHeader(tt.status)
+				if tt.errorCode == "" {
+					fmt.Fprintf(w, `{"error":{"code":%d,"message":%q}}`, tt.status, tt.message)
+					return
+				}
+				fmt.Fprintf(w, `{"error":{"code":%d,"message":%q,"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":%q}]}}`, tt.status, tt.message, tt.errorCode)
+			})
+			result, err := sender.Send(&fcm.Message{
+				FID: "fid1",
 			})
 			require.Equal(t, tt.result, result)
 			require.Equal(t, tt.result == ResultOK, err == nil)
@@ -59,19 +72,18 @@ func TestSender_ClassifiesErrors(t *testing.T) {
 
 func TestSender_TimesOut(t *testing.T) {
 	stall := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-stall
-	}))
-	t.Cleanup(server.Close)
+	server, sender := newTestFCMSender(t)
 	t.Cleanup(func() {
 		close(stall)
 	})
-	sender := newTestFCMSenderWithURL(t, server.URL)
+	server.Handle(func(w http.ResponseWriter, r *http.Request) {
+		<-stall
+	})
 	sender.timeout = 200 * time.Millisecond
 
 	start := time.Now()
-	result, err := sender.Send(&messaging.Message{
-		Fid: "fid1",
+	result, err := sender.Send(&fcm.Message{
+		FID: "fid1",
 	})
 	require.NotNil(t, err)
 	require.Equal(t, ResultTimeout, result)
@@ -83,17 +95,13 @@ func TestSender_TimesOut(t *testing.T) {
 // SDK (v4.23.0), so the requests stay what FCM got from it. To accept an intended change, run with
 // NTFY_UPDATE_GOLDEN=1 and review the diff of the golden file.
 func TestSender_RequestsGolden(t *testing.T) {
-	var request, body string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b, err := io.ReadAll(r.Body)
-		require.Nil(t, err)
-		request = fmt.Sprintf("%s %s %s", r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"))
-		body = string(b)
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"name":"projects/test/messages/1"}`)
-	}))
-	t.Cleanup(server.Close)
-	sender := newTestFCMSenderWithURL(t, server.URL)
+	server, sender := newTestFCMSender(t)
+	lastBody := func() string {
+		requests := server.Requests()
+		last := requests[len(requests)-1]
+		require.Equal(t, "POST /v1/projects/test/messages:send application/json", fmt.Sprintf("%s %s %s", last.Method, last.Path, last.Header.Get("Content-Type")))
+		return last.Body
+	}
 	actual := make(map[string]string)
 	for name, m := range goldenMessages() {
 		for _, platform := range []string{device.PlatformAndroid, device.PlatformIOS} {
@@ -105,13 +113,11 @@ func TestSender_RequestsGolden(t *testing.T) {
 			result, err := sender.Send(withFID(fbm, "fid-golden"))
 			require.Nil(t, err, key)
 			require.Equal(t, ResultOK, result, key)
-			require.Equal(t, "POST /projects/test/messages:send application/json", request, key)
-			actual[key+"/send"] = goldenBody(body)
+			actual[key+"/send"] = goldenBody(lastBody())
 			result, err = sender.Validate(withFID(fbm, "fid-golden"))
 			require.Nil(t, err, key)
 			require.Equal(t, ResultOK, result, key)
-			require.Equal(t, "POST /projects/test/messages:send application/json", request, key)
-			actual[key+"/validate"] = goldenBody(body)
+			actual[key+"/validate"] = goldenBody(lastBody())
 		}
 	}
 	b, err := json.MarshalIndent(actual, "", "  ")
@@ -133,32 +139,14 @@ func goldenBody(body string) string {
 	return fmt.Sprintf("%d bytes, sha256 %x", len(body), sha256.Sum256([]byte(body)))
 }
 
-// newTestFCMSender returns a deviceSender talking to a fake FCM endpoint that always answers with the given error
-func newTestFCMSender(t *testing.T, status int, errorCode, message string) *deviceSender {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		if status == http.StatusOK {
-			fmt.Fprint(w, `{"name":"projects/test/messages/1"}`)
-			return
-		}
-		fmt.Fprintf(w, `{"error":{"code":%d,"message":%q,"details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":%q}]}}`, status, message, errorCode)
-	}))
-	t.Cleanup(server.Close)
-	return newTestFCMSenderWithURL(t, server.URL)
-}
-
-// newTestFCMSenderWithURL returns a deviceSender talking to the FCM endpoint at the given URL
-func newTestFCMSenderWithURL(t *testing.T, url string) *deviceSender {
-	conf := &fbapp.Config{
-		ProjectID: "test",
-	}
-	app, err := fbapp.NewApp(context.Background(), conf, option.WithEndpoint(url), option.WithoutAuthentication())
+// newTestFCMSender returns a fake FCM server, and a deviceSender talking to it
+func newTestFCMSender(t *testing.T) (*fcmtest.Server, *deviceSender) {
+	server := fcmtest.NewServer(t)
+	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
 	require.Nil(t, err)
-	client, err := app.Messaging(context.Background())
-	require.Nil(t, err)
-	return &deviceSender{
+	sender := &deviceSender{
 		client:  client,
 		timeout: sendTimeout,
 	}
+	return server, sender
 }

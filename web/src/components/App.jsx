@@ -171,7 +171,7 @@ const Layout = () => {
           onPublishMessageClick={() => setSendDialogOpenMode(PublishDialog.OPEN_MODE_DEFAULT)}
         />
         <Main>
-          <Toolbar sx={showNotificationSearch ? { minHeight: { xs: 112, sm: 64 } } : undefined} />
+          <Toolbar />
           <Outlet
             context={{
               subscriptions: subscriptionsWithoutInternal,

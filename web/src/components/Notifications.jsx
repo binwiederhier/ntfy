@@ -122,47 +122,41 @@ const NotificationList = (props) => {
     [props.id],
   );
 
+  if (filteredNotifications.length === 0) {
+    return <NoMatchingNotifications query={query.trim()} />;
+  }
   return (
-    <>
-      {filteredNotifications.length === 0 && (
-        <Container maxWidth="md" sx={{ marginTop: 3 }}>
-          <Typography role="status" color="text.secondary">
-            {t("notifications_search_no_results")}
-          </Typography>
-        </Container>
-      )}
-      <InfiniteScroll
-        key={search}
-        dataLength={count}
-        next={() => setMaxCount((prev) => prev + pageSize)}
-        hasMore={count < filteredNotifications.length}
-        loader={<>Loading ...</>}
-        scrollThreshold={0.7}
-        scrollableTarget="main"
+    <InfiniteScroll
+      key={search}
+      dataLength={count}
+      next={() => setMaxCount((prev) => prev + pageSize)}
+      hasMore={count < filteredNotifications.length}
+      loader={<>Loading ...</>}
+      scrollThreshold={0.7}
+      scrollableTarget="main"
+    >
+      <Container
+        maxWidth="md"
+        role="list"
+        aria-label={t("notifications_list")}
+        sx={{
+          marginTop: 3,
+          marginBottom: props.messageBar ? "100px" : 3, // Hack to avoid hiding notifications behind the message bar
+        }}
       >
-        <Container
-          maxWidth="md"
-          role="list"
-          aria-label={t("notifications_list")}
-          sx={{
-            marginTop: 3,
-            marginBottom: props.messageBar ? "100px" : 3, // Hack to avoid hiding notifications behind the message bar
-          }}
-        >
-          <Stack spacing={3}>
-            {filteredNotifications.slice(0, count).map((notification) => (
-              <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
-            ))}
-            <Snackbar
-              open={snackOpen}
-              autoHideDuration={3000}
-              onClose={() => setSnackOpen(false)}
-              message={t("notifications_copied_to_clipboard")}
-            />
-          </Stack>
-        </Container>
-      </InfiniteScroll>
-    </>
+        <Stack spacing={3}>
+          {filteredNotifications.slice(0, count).map((notification) => (
+            <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
+          ))}
+          <Snackbar
+            open={snackOpen}
+            autoHideDuration={3000}
+            onClose={() => setSnackOpen(false)}
+            message={t("notifications_copied_to_clipboard")}
+          />
+        </Stack>
+      </Container>
+    </InfiniteScroll>
   );
 };
 
@@ -590,6 +584,22 @@ const UserAction = (props) => {
     );
   }
   return null; // Others
+};
+
+const NoMatchingNotifications = (props) => {
+  const { t } = useTranslation();
+  return (
+    <VerticallyCenteredContainer maxWidth="xs" role="status">
+      <Typography variant="h5" align="center" sx={{ paddingBottom: 1 }}>
+        <img src={logoOutline} height="64" width="64" alt={t("action_bar_logo_alt")} />
+        <br />
+        {t("notifications_search_none_title")}
+      </Typography>
+      <Paragraph align="center" sx={{ overflowWrap: "anywhere" }}>
+        {t("notifications_search_none_description", { query: props.query })}
+      </Paragraph>
+    </VerticallyCenteredContainer>
+  );
 };
 
 const NoNotifications = (props) => {

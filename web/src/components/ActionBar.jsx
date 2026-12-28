@@ -1,20 +1,7 @@
-import {
-  AppBar,
-  Toolbar,
-  IconButton,
-  Typography,
-  Box,
-  MenuItem,
-  Button,
-  Divider,
-  ListItemIcon,
-  TextField,
-  InputAdornment,
-  useTheme,
-} from "@mui/material";
+import { AppBar, Toolbar, IconButton, Typography, Box, MenuItem, Button, Divider, ListItemIcon, InputBase, useTheme } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import * as React from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -45,6 +32,31 @@ const ActionBar = (props) => {
   const { t } = useTranslation();
   const location = useLocation();
   const isLaunchedPWA = useIsLaunchedPWA();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef();
+
+  // Leaving the view resets the search (see App.jsx), so fold the field back into its icon
+  useEffect(() => setSearchOpen(false), [location.pathname, props.showNotificationSearch]);
+
+  // Ctrl+F (Cmd+F on macOS) opens our search instead of the browser's, which only finds the
+  // notifications that are rendered; dialogs keep the browser's
+  useEffect(() => {
+    if (!props.showNotificationSearch) {
+      return undefined;
+    }
+    const handleKeyDown = (event) => {
+      const modifier = navigator.platform.startsWith("Mac") ? event.metaKey : event.ctrlKey; // Ctrl+F moves the cursor on macOS
+      const isFind = modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
+      if (!isFind || document.querySelector(".MuiDialog-root")) {
+        return;
+      }
+      event.preventDefault();
+      setSearchOpen(true);
+      searchRef.current?.select(); // Already open: the field only focuses itself when it opens
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [props.showNotificationSearch]);
 
   let title = "ntfy";
   if (props.selected) {
@@ -77,12 +89,12 @@ const ActionBar = (props) => {
         width: "100%",
         zIndex: { sm: 1250 }, // > Navigation (1200), but < Dialog (1300)
         ml: { sm: `${Navigation.width}px` },
-        background: getActionBarBackground(),
       }}
     >
       <Toolbar
         sx={{
           pr: "24px",
+          background: getActionBarBackground(),
         }}
       >
         <IconButton
@@ -104,76 +116,93 @@ const ActionBar = (props) => {
             height: "28px",
           }}
         />
-        <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Typography
+          variant="h6"
+          noWrap
+          component="div"
+          sx={{ flexGrow: 1, display: { xs: searchOpen ? "none" : "block", sm: "block" } }}
+        >
           {title}
         </Typography>
         {props.showNotificationSearch && (
-          <Box sx={{ display: { xs: "none", sm: "block" }, flex: { sm: "0 1 240px", md: "0 1 360px" }, minWidth: 0, mx: 2 }}>
-            <NotificationSearch value={props.notificationSearch} onChange={props.onNotificationSearchChange} />
-          </Box>
+          <NotificationSearch
+            open={searchOpen}
+            inputRef={searchRef}
+            value={props.notificationSearch}
+            onChange={props.onNotificationSearchChange}
+            onOpen={() => setSearchOpen(true)}
+            onClose={() => setSearchOpen(false)}
+          />
         )}
         {isLaunchedPWA && <ReloadIcon />}
         {props.selected && <SettingsIcons subscription={props.selected} onUnsubscribe={props.onUnsubscribe} />}
         <ProfileIcon />
       </Toolbar>
-      {props.showNotificationSearch && (
-        <Toolbar sx={{ display: { xs: "flex", sm: "none" }, minHeight: 56, pb: 1 }}>
-          <NotificationSearch value={props.notificationSearch} onChange={props.onNotificationSearchChange} />
-        </Toolbar>
-      )}
     </AppBar>
   );
 };
 
-const NotificationSearch = ({ value, onChange }) => {
+// Search starts out as an icon, like the other actions, and only turns into a field when it's used;
+// on phones the field takes the place of the title
+const NotificationSearch = ({ open, inputRef, value, onChange, onOpen, onClose }) => {
   const { t } = useTranslation();
-  const inputRef = useRef();
-  const clearSearch = () => {
+  const close = () => {
     onChange("");
-    inputRef.current?.focus();
+    onClose();
   };
 
+  if (!open) {
+    return (
+      <IconButton color="inherit" size="large" edge="end" onClick={onOpen} aria-label={t("notifications_search")}>
+        <SearchIcon />
+      </IconButton>
+    );
+  }
   return (
-    <TextField
-      fullWidth
-      size="small"
+    <InputBase
+      autoFocus
+      inputRef={inputRef}
       type="search"
       placeholder={t("notifications_search")}
-      inputRef={inputRef}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          clearSearch();
+      onBlur={() => {
+        if (!value) {
+          onClose();
         }
       }}
-      sx={{
-        "& .MuiOutlinedInput-root": {
-          color: "inherit",
-          backgroundColor: "rgba(0, 0, 0, 0.38)",
-          "& fieldset": { borderColor: "rgba(255, 255, 255, 0.4)" },
-          "&:hover fieldset": { borderColor: "rgba(255, 255, 255, 0.8)" },
-          "&.Mui-focused fieldset": { borderColor: "common.white" },
-        },
-        "& input::placeholder": { opacity: 1 },
-        "& input::-webkit-search-cancel-button": { display: "none" },
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          close();
+        }
       }}
-      slotProps={{
-        htmlInput: { "aria-label": t("notifications_search") },
-        input: {
-          startAdornment: (
-            <InputAdornment position="start" sx={{ color: "inherit" }}>
-              <SearchIcon />
-            </InputAdornment>
-          ),
-          endAdornment: value && (
-            <InputAdornment position="end" sx={{ color: "inherit" }}>
-              <IconButton color="inherit" size="small" onClick={clearSearch} aria-label={t("notifications_search_clear")}>
-                <CloseIcon fontSize="small" />
-              </IconButton>
-            </InputAdornment>
-          ),
-        },
+      inputProps={{ "aria-label": t("notifications_search") }}
+      startAdornment={<SearchIcon fontSize="small" sx={{ mr: 1, opacity: 0.7 }} />}
+      endAdornment={
+        <IconButton
+          color="inherit"
+          size="small"
+          edge="end"
+          onMouseDown={(event) => event.preventDefault()} // Keep the focus, or onBlur closes the field first
+          onClick={close}
+          aria-label={t("notifications_search_clear")}
+          sx={{ visibility: value ? "visible" : "hidden" }} // Hidden, not removed, so the field keeps its height
+        >
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      }
+      sx={{
+        flex: { xs: "1 1 auto", sm: "0 1 260px" },
+        minWidth: 0,
+        ml: 1,
+        px: 1.5,
+        py: 0.25,
+        color: "inherit",
+        fontSize: "0.95rem",
+        borderRadius: 5,
+        backgroundColor: "rgba(255, 255, 255, 0.15)",
+        "& input::placeholder": { opacity: 0.7 },
+        "& input::-webkit-search-cancel-button": { display: "none" },
       }}
     />
   );

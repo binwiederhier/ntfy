@@ -33,12 +33,12 @@ const (
 	`
 	sqliteTouchDeviceQuery  = `UPDATE device SET updated_at = ? WHERE id = ? AND fid = ?`
 	sqliteInsertDeviceQuery = `
-		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, received_topic, received_device, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	sqliteUpdateDeviceQuery = `
 		UPDATE device
-		SET fid = ?, platform = ?, version = ?, user_id = ?, last_ip = ?, delivery = ?, updated_at = ?
+		SET fid = ?, platform = ?, version = ?, user_id = ?, last_ip = ?, delivery = ?, received_topic = ?, received_device = ?, updated_at = ?
 		WHERE id = ?
 		RETURNING requested_delivery
 	`

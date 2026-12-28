@@ -3,6 +3,7 @@ package util
 import (
 	"errors"
 	"io"
+	"math"
 	"sync"
 )
 
@@ -53,11 +54,14 @@ func (l *FixedLimiter) Allow() bool {
 	return l.AllowN(1)
 }
 
-// AllowN adds n to the limiters internal value, but only if the limit has not been reached. If the limit was
-// exceeded after adding n, false is returned.
+// AllowN adds n to the current value if the sum fits in int64 and does not exceed the limit.
+// Otherwise, it returns false and leaves the value unchanged.
 func (l *FixedLimiter) AllowN(n int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if (n > 0 && l.value > math.MaxInt64-n) || (n < 0 && l.value < math.MinInt64-n) {
+		return false
+	}
 	if l.value+n > l.limit {
 		return false
 	}

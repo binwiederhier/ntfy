@@ -3,6 +3,7 @@ package util
 import (
 	"bytes"
 	"io"
+	"math"
 	"strings"
 	"testing"
 
@@ -37,6 +38,65 @@ func TestFixedLimiter_AddSub(t *testing.T) {
 	if l.value != 3 {
 		t.Fatalf("expected value to be %d, got %d", 7, l.value)
 	}
+}
+
+func TestFixedLimiter_AllowNBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		limit, value, n int64
+		wantAllowed     bool
+		wantValue       int64
+	}{
+		{"overflow", 100, 10, math.MaxInt64, false, 10},
+		{"exact max", math.MaxInt64, math.MaxInt64 - 5, 5, true, math.MaxInt64},
+		{"past max", math.MaxInt64, math.MaxInt64 - 5, 6, false, math.MaxInt64 - 5},
+		{"zero limit", 0, 0, math.MaxInt64, false, 0},
+		{"negative limit", -10, -20, math.MaxInt64, false, -20},
+		{"exact negative limit", -1, math.MinInt64, math.MaxInt64, true, -1},
+		{"minimum limit", math.MinInt64, math.MinInt64, 1, false, math.MinInt64},
+		{"overflow to minimum limit", math.MinInt64, math.MaxInt64, 1, false, math.MaxInt64},
+		{"underflow", math.MaxInt64, math.MinInt64, -1, false, math.MinInt64},
+		{"minimum delta underflow", math.MaxInt64, -1, math.MinInt64, false, -1},
+		{"exact min", math.MinInt64, 0, math.MinInt64, true, math.MinInt64},
+		{"still above limit", -10, 0, -5, false, 0},
+		{"zero below limit", 10, 5, 0, true, 5},
+		{"zero at limit", 10, 10, 0, true, 10},
+		{"zero above limit", 10, 11, 0, false, 11},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := NewFixedLimiterWithValue(tc.limit, tc.value)
+			allowed := l.AllowN(tc.n)
+			if value := l.Value(); allowed != tc.wantAllowed || value != tc.wantValue {
+				t.Errorf("AllowN(%d) = %t, value = %d, want %t, %d", tc.n, allowed, value, tc.wantAllowed, tc.wantValue)
+			}
+		})
+	}
+}
+
+func TestFixedLimiter_MaxInt64Rollback(t *testing.T) {
+	l := NewFixedLimiter(math.MaxInt64)
+	require.True(t, l.AllowN(math.MaxInt64))
+	require.False(t, l.AllowN(1))
+	require.Equal(t, int64(math.MaxInt64), l.Value())
+	require.True(t, l.AllowN(-math.MaxInt64))
+	require.Zero(t, l.Value())
+}
+
+func TestFixedLimiter_Concurrent(t *testing.T) {
+	l := NewFixedLimiterWithValue(math.MaxInt64, math.MaxInt64-1)
+	const workers = 16
+	results := make(chan bool, workers)
+	for range workers {
+		go func() { results <- l.Allow() }()
+	}
+	allowed := 0
+	for range workers {
+		if <-results {
+			allowed++
+		}
+	}
+	require.Equal(t, 1, allowed)
+	require.Equal(t, int64(math.MaxInt64), l.Value())
 }
 
 func TestLimitWriter_WriteNoLimiter(t *testing.T) {

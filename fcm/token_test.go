@@ -103,7 +103,43 @@ func TestTokenSource_KeepsValidTokenIfRefreshFails(t *testing.T) {
 	server.FailTokens(0)
 	token, err = source.Token(context.Background())
 	require.Nil(t, err)
-	require.Equal(t, "token-4", token)
+	require.Equal(t, "token-2", token)
+}
+
+func TestTokenSource_RefreshDoesNotHoldUpOthers(t *testing.T) {
+	server := fcmtest.NewServer(t)
+	source, err := newTokenSource(server.KeyFile, http.DefaultClient)
+	require.Nil(t, err)
+	token, err := source.Token(context.Background())
+	require.Nil(t, err)
+	require.Equal(t, "token-1", token)
+
+	// Close to its expiry, and the token endpoint is slow: one caller refreshes, the others use the valid token
+	server.SetTokenDelay(time.Second)
+	source.mu.Lock()
+	source.expires = time.Now().Add(time.Minute)
+	source.mu.Unlock()
+	refreshed := make(chan string)
+	go func() {
+		token, _ := source.Token(context.Background())
+		refreshed <- token
+	}()
+	require.Eventually(t, func() bool {
+		return server.TokenRequests() == 2
+	}, 5*time.Second, 5*time.Millisecond)
+	start := time.Now()
+	for i := 0; i < 10; i++ {
+		token, err := source.Token(context.Background())
+		require.Nil(t, err)
+		require.Equal(t, "token-1", token)
+	}
+	require.Less(t, time.Since(start), 500*time.Millisecond)
+	require.Equal(t, "token-2", <-refreshed)
+	require.Equal(t, 2, server.TokenRequests())
+
+	token, err = source.Token(context.Background())
+	require.Nil(t, err)
+	require.Equal(t, "token-2", token)
 }
 
 func TestTokenSource_RejectedAssertion(t *testing.T) {

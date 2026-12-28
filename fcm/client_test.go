@@ -1,9 +1,11 @@
 package fcm
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -324,6 +326,27 @@ func TestClient_Send_ContextDeadlineWhileWaitingToRetry(t *testing.T) {
 	require.Equal(t, 2, len(server.Requests())) // The first retry is immediate
 }
 
+func TestClient_Send_ErrorResponseWinsOverContext(t *testing.T) {
+	// FCM's answer arrives just as the time is up: it is still FCM's answer, e.g. that a device is gone
+	server, client := newTestClient(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client.http.Transport = &cancelingTransport{
+		transport: client.http.Transport,
+		cancel:    cancel,
+	}
+	server.Handle(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"error":{"code":404,"message":"NotRegistered","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`)
+	})
+	err := client.Send(ctx, &Message{
+		FID: "fid1",
+	})
+	var fcmErr *Error
+	require.ErrorAs(t, err, &fcmErr)
+	require.Equal(t, CodeUnregistered, fcmErr.Code)
+}
+
 func TestClient_Send_RequestTimeout(t *testing.T) {
 	server, client := newTestClient(t)
 	client.http.Timeout = 100 * time.Millisecond
@@ -466,4 +489,25 @@ func newTestClient(t *testing.T) (*fcmtest.Server, *Client) {
 	require.Nil(t, err)
 	client.backoff = time.Millisecond
 	return server, client
+}
+
+// cancelingTransport cancels a context once a response was read in full
+type cancelingTransport struct {
+	transport http.RoundTripper
+	cancel    context.CancelFunc
+}
+
+func (t *cancelingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.transport.RoundTrip(r)
+	if err != nil || r.Method != http.MethodPost || r.URL.Path == "/token" {
+		return resp, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	t.cancel()
+	return resp, nil
 }

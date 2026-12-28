@@ -39,17 +39,20 @@ const (
 // tokenSource provides the access tokens of a service account for FCM: it signs a JWT with the account's
 // key, exchanges it for an access token (RFC 7523), and keeps that until shortly before it expires
 type tokenSource struct {
-	projectID string
-	email     string
-	keyID     string
-	keyPEM    string
-	tokenURL  string
-	http      *http.Client
-	key       *rsa.PrivateKey // Parsed from keyPEM when first used
-	token     string
-	expires   time.Time
-	retry     time.Time  // Earliest next refresh of a token that is still valid
-	mu        sync.Mutex // Protects key, token, expires and retry; held while refreshing, so there is one refresh at a time
+	projectID  string
+	email      string
+	keyID      string
+	keyPEM     string
+	tokenURL   string
+	http       *http.Client
+	key        *rsa.PrivateKey // Parsed from keyPEM when first used, see privateKey
+	keyErr     error
+	keyOnce    sync.Once
+	token      string
+	expires    time.Time
+	refreshing bool       // Set while a caller replaces a token that is still valid
+	retry      time.Time  // Earliest next refresh of a token that is still valid
+	mu         sync.Mutex // Protects token, expires, refreshing and retry
 }
 
 // newTokenSource reads the service account key file; it does not get a token yet. Like the Firebase Admin SDK
@@ -82,22 +85,34 @@ func newTokenSource(keyFile string, httpClient *http.Client) (*tokenSource, erro
 	}, nil
 }
 
-// Token returns a valid access token, a new one if the last one expires soon. If that fails while the
-// last one is still valid, it returns that one.
+// Token returns a valid access token, a new one if the last one expires soon. While the last one is still
+// valid, one caller gets the new one and the others keep using the last one, also if that fails.
 func (s *tokenSource) Token(ctx context.Context) (string, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now()
-	valid := s.token != "" && now.Before(s.expires)
-	if valid && (now.Before(s.expires.Add(-tokenRefreshBefore)) || now.Before(s.retry)) {
+	if s.token == "" || !now.Before(s.expires) {
+		defer s.mu.Unlock() // Nobody can send without a token, so everybody waits for it
+		token, expires, err := s.fetch(ctx, now)
+		if err != nil {
+			return "", err
+		}
+		s.token, s.expires = token, expires
 		return s.token, nil
 	}
+	last := s.token
+	if s.refreshing || now.Before(s.expires.Add(-tokenRefreshBefore)) || now.Before(s.retry) {
+		s.mu.Unlock()
+		return last, nil
+	}
+	s.refreshing = true
+	s.mu.Unlock()
 	token, expires, err := s.fetch(ctx, now)
-	if err != nil && valid {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refreshing = false
+	if err != nil {
 		s.retry = now.Add(tokenRefreshPause)
-		return s.token, nil
-	} else if err != nil {
-		return "", err
+		return last, nil
 	}
 	s.token, s.expires = token, expires
 	return s.token, nil
@@ -140,12 +155,9 @@ func (s *tokenSource) fetch(ctx context.Context, now time.Time) (string, time.Ti
 
 // assertion returns a JWT that asks for the FCM scope, signed with the service account's key
 func (s *tokenSource) assertion(now time.Time) (string, error) {
-	if s.key == nil {
-		key, err := parsePrivateKey(s.keyPEM)
-		if err != nil {
-			return "", fmt.Errorf("unable to get access token: invalid service account key: %w", err)
-		}
-		s.key = key
+	key, err := s.privateKey()
+	if err != nil {
+		return "", err
 	}
 	header, err := json.Marshal(&assertionHeader{
 		Algorithm: assertionAlgorithm,
@@ -168,11 +180,22 @@ func (s *tokenSource) assertion(now time.Time) (string, error) {
 	}
 	payload := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
 	digest := sha256.Sum256([]byte(payload))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, s.key, crypto.SHA256, digest[:])
+	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
 	if err != nil {
 		return "", err
 	}
 	return payload + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+}
+
+// privateKey returns the service account's key, parsed when first used
+func (s *tokenSource) privateKey() (*rsa.PrivateKey, error) {
+	s.keyOnce.Do(func() {
+		s.key, s.keyErr = parsePrivateKey(s.keyPEM)
+	})
+	if s.keyErr != nil {
+		return nil, fmt.Errorf("unable to get access token: invalid service account key: %w", s.keyErr)
+	}
+	return s.key, nil
 }
 
 // parsePrivateKey reads an RSA key in PEM; Google's key files have it as PKCS #8

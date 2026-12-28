@@ -120,11 +120,7 @@ func (c *Client) send(ctx context.Context, m *Message, validateOnly bool) error 
 	}
 	for retries := 0; ; retries++ {
 		header, retryable, err := c.attempt(ctx, body)
-		if err == nil {
-			return nil
-		} else if ctx.Err() != nil {
-			return ctx.Err()
-		} else if !retryable {
+		if err == nil || !retryable {
 			return err
 		}
 		delay, retry := c.retryDelay(retries, header)
@@ -228,14 +224,15 @@ func parseRetryAfter(value string) time.Duration {
 	return 0
 }
 
-// wait waits for the delay, or returns the context's error if it ends first
+// wait waits for the delay, and returns the context's error if it ended by then
 func wait(ctx context.Context, delay time.Duration) error {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
+	if delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+		case <-timer.C:
+		}
 	}
+	return ctx.Err()
 }

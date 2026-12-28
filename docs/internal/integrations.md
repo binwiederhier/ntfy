@@ -118,8 +118,8 @@ Both paths send through `fcm.Client` (`fcm/`, standard library only; it replaced
 each with a client of its own, so the topic path's retries never hold up device sends.
 
 - **Auth** (`fcm/token.go`): signs an RS256 JWT with the service account key of `firebase-key-file` and exchanges it
-  at the key file's `token_uri` for an access token (valid for 1h), replaced 5 minutes before it expires. If that
-  fails, the old token is used while it is valid. The key is first parsed on the first send, so a bad key fails the
+  at the key file's `token_uri` for an access token (valid for 1h), replaced 5 minutes before it expires: one send
+  gets the new token while the others keep using the old one, also if that fails. The key is first parsed on the first send, so a bad key fails the
   sends, not the start of the server.
 - **Request**: `POST https://fcm.googleapis.com/v1/projects/<project_id>/messages:send`, one request per message (no
   batching), body `{"message":{...}}` plus `"validate_only":true` for probes. The bodies are pinned byte for byte in

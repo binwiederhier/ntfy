@@ -59,6 +59,16 @@ func TestParseFutureTime_UnixTime(t *testing.T) {
 	require.Equal(t, time.Date(2021, 12, 11, 0, 51, 51, 0, time.UTC), d)
 }
 
+func TestParseFutureTime_DurationOverflow(t *testing.T) {
+	for _, input := range []string{"999999999d", "106752d", "106752 days", "213504d", "2562048h", "153722868m", "9223372037s"} {
+		t.Run(input, func(t *testing.T) {
+			got, err := ParseFutureTime(input, base)
+			require.ErrorIs(t, err, errInvalidDuration, "got %v", got)
+			require.Zero(t, got)
+		})
+	}
+}
+
 func TestParseDuration(t *testing.T) {
 	d, err := ParseDuration("2d")
 	require.Nil(t, err)
@@ -79,6 +89,47 @@ func TestParseDuration(t *testing.T) {
 	d, err = ParseDuration("30 Minutes")
 	require.Nil(t, err)
 	require.Equal(t, 30*time.Minute, d)
+}
+
+func TestParseDuration_MaxPerUnit(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  time.Duration
+	}{
+		{"106751d", 106751 * 24 * time.Hour},
+		{"106751 days", 106751 * 24 * time.Hour},
+		{"2562047h", 2562047 * time.Hour},
+		{"2562047 hours", 2562047 * time.Hour},
+		{"153722867m", 153722867 * time.Minute},
+		{"153722867 minutes", 153722867 * time.Minute},
+		{"9223372036s", 9223372036 * time.Second},
+		{"9223372036 seconds", 9223372036 * time.Second},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			got, err := ParseDuration(tc.input)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestParseDuration_Overflow(t *testing.T) {
+	for _, input := range []string{
+		"106752d", "106752 days",
+		"2562048h", "2562048 hours",
+		"153722868m", "153722868 minutes",
+		"9223372037s", "9223372037 seconds",
+		"213504d", // Wraps to a positive duration.
+		"999999999d",
+		"9223372036854775808s",
+		"99999999999999999999d",
+	} {
+		t.Run(input, func(t *testing.T) {
+			got, err := ParseDuration(input)
+			require.ErrorIs(t, err, errInvalidDuration, "got %v", got)
+			require.Zero(t, got)
+		})
+	}
 }
 
 func TestFormatDuration(t *testing.T) {

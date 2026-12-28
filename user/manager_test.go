@@ -3911,3 +3911,94 @@ func newTestSQLiteManager(filename, startupQueries string, config *Config) (*Man
 	}
 	return NewSQLiteManager(d, startupQueries, config)
 }
+
+// Covers the CLI and admin-API paths, which call ChangePassword without going through the account
+// handlers (GHSA-m9m8-2vc6-xgv4).
+func TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		ben, err := a.User("ben")
+		require.Nil(t, err)
+
+		philToken, err := a.AddMagicLink(MagicLinkKindPasswordReset, phil.ID, "", time.Hour)
+		require.Nil(t, err)
+		benToken, err := a.AddMagicLink(MagicLinkKindPasswordReset, ben.ID, "", time.Hour)
+		require.Nil(t, err)
+
+		require.Nil(t, a.ChangePassword("phil", "phil-new", false))
+
+		// Phil's link is gone, Ben's is untouched
+		_, err = a.MagicLinkByToken(philToken)
+		require.ErrorIs(t, err, ErrMagicLinkNotFound)
+		m, err := a.MagicLinkByToken(benToken)
+		require.Nil(t, err)
+		require.Equal(t, ben.ID, m.UserID)
+
+		// And the password change itself still worked
+		_, err = a.Authenticate("phil", "phil-new")
+		require.Nil(t, err)
+	})
+}
+
+// Cross-kind sentinel: only password_reset links are dropped, so a pending address stays verifiable.
+func TestUser_MagicLink_EmailVerifySurvivesPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+
+		verifyToken, err := a.AddMagicLink(MagicLinkKindEmailVerify, phil.ID, "phil@example.com", time.Hour)
+		require.Nil(t, err)
+
+		require.Nil(t, a.ChangePassword("phil", "phil-new", false))
+
+		m, err := a.MagicLinkByToken(verifyToken)
+		require.Nil(t, err)
+		require.Equal(t, MagicLinkKindEmailVerify, m.Kind)
+		require.Equal(t, "phil@example.com", m.Email)
+
+		// Still redeemable
+		_, err = a.VerifyEmail(verifyToken)
+		require.Nil(t, err)
+	})
+}
+
+// A redemption validated against a stale read must lose to the owner's password change, not
+// overwrite it (GHSA-m9m8-2vc6-xgv4). The interleaving is deterministic rather than lucky: the high
+// bcrypt cost stretches the redemption's hashing to about a second, while the owner's change is
+// handed a pre-computed hash so it commits inside that window.
+func TestUser_MagicLink_PasswordReset_LosesRaceWithPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		const slowCost = 14
+		a := newTestManagerFromConfig(t, newManager, &Config{
+			DefaultAccess:       PermissionDenyAll,
+			BcryptCost:          slowCost,
+			QueueWriterInterval: DefaultUserStatsQueueWriterInterval,
+		})
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		token, err := a.AddMagicLink(MagicLinkKindPasswordReset, phil.ID, "", time.Hour)
+		require.Nil(t, err)
+
+		ownerHash, err := HashPassword("owner-chosen", slowCost)
+		require.Nil(t, err)
+
+		resetErr := make(chan error, 1)
+		go func() { resetErr <- a.ResetPassword(token, "attacker-chosen") }()
+		time.Sleep(250 * time.Millisecond)
+
+		require.Nil(t, a.ChangePassword("phil", ownerHash, true))
+
+		require.ErrorIs(t, <-resetErr, ErrMagicLinkNotFound)
+		_, err = a.Authenticate("phil", "owner-chosen")
+		require.Nil(t, err, "the owner's password must stand")
+		_, err = a.Authenticate("phil", "attacker-chosen")
+		require.Error(t, err, "the attacker's password must never have been set")
+	})
+}

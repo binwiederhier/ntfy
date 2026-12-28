@@ -48,12 +48,15 @@ export const subscribeTopic = async (baseUrl, topic, opts) => {
   return subscription;
 };
 
+// If accessDenied is set (see useAutoSubscribe), the dialog opens for that topic on this server: on the login page
+// if nobody is logged in, or with an error for the user that has no access
 const SubscribeDialog = (props) => {
   const theme = useTheme();
-  // If loginTopic is set, only the login page is shown, for that topic on this server
+  const { accessDenied } = props;
+  const loginOnly = !!accessDenied && !accessDenied.username;
   const [baseUrl, setBaseUrl] = useState("");
-  const [topic, setTopic] = useState(props.loginTopic ?? "");
-  const [showLoginPage, setShowLoginPage] = useState(!!props.loginTopic);
+  const [topic, setTopic] = useState(accessDenied?.topic ?? "");
+  const [showLoginPage, setShowLoginPage] = useState(loginOnly);
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
 
   const handleSuccess = async () => {
@@ -73,6 +76,7 @@ const SubscribeDialog = (props) => {
           topic={topic}
           setTopic={setTopic}
           subscriptions={props.subscriptions}
+          unauthorizedUsername={accessDenied?.username}
           onCancel={props.onCancel}
           onNeedsLogin={() => setShowLoginPage(true)}
           onSuccess={handleSuccess}
@@ -82,7 +86,7 @@ const SubscribeDialog = (props) => {
         <LoginPage
           baseUrl={baseUrl}
           topic={topic}
-          onBack={props.loginTopic ? props.onCancel : () => setShowLoginPage(false)}
+          onBack={loginOnly ? props.onCancel : () => setShowLoginPage(false)}
           onSuccess={handleSuccess}
         />
       )}
@@ -93,7 +97,9 @@ const SubscribeDialog = (props) => {
 const SubscribePage = (props) => {
   const { t } = useTranslation();
   const { account } = useContext(AccountContext);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    props.unauthorizedUsername ? t("subscribe_dialog_error_user_not_authorized", { username: props.unauthorizedUsername }) : "",
+  );
   const [reserveTopicVisible, setReserveTopicVisible] = useState(false);
   const [anotherServerVisible, setAnotherServerVisible] = useState(false);
   const [everyone, setEveryone] = useState(Permission.DENY_ALL);

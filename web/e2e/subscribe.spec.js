@@ -124,15 +124,8 @@ test.describe("visiting a protected topic URL", () => {
   });
 
   test("asks for a login", async ({ page }) => {
-    // Backing out leaves the topic unsubscribed
     await page.goto(`/${topic}`);
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Back" }).click();
-    await expect(page).not.toHaveURL(new RegExp(topic));
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("button", { name: topic })).toHaveCount(0);
-
-    await page.goto(`/${topic}`);
     await expect(dialog.getByText("Login required")).toBeVisible();
     await dialog.getByRole("textbox", { name: "Username, e.g. phil", exact: true }).fill(owner);
     await dialog.getByLabel("Password", { exact: true }).fill(password);
@@ -141,6 +134,55 @@ test.describe("visiting a protected topic URL", () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("button", { name: topic, exact: true })).toBeVisible();
     await live;
+  });
+
+  test("backing out leaves the topic unsubscribed", async ({ page }) => {
+    await page.goto(`/${topic}`);
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Back" }).click();
+    await expect(page).not.toHaveURL(new RegExp(topic));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: topic })).toHaveCount(0);
+  });
+
+  test("asks for a login if anyone can publish, but not read", async ({ page, request }) => {
+    const headers = { Authorization: `Bearer ${await apiToken(request, owner)}` };
+    expect((await request.post("/v1/account/reservation", { headers, data: { topic, everyone: "write-only" } })).ok()).toBeTruthy();
+    await page.goto(`/${topic}`);
+    await expect(page.getByRole("dialog").getByText("Login required")).toBeVisible();
+  });
+
+  test("shows an error if the logged-in user has no access", async ({ page, users }) => {
+    // There is nobody else to log in as, so this must not subscribe (and then spin forever) either
+    const other = await users.create();
+    await login(page, other);
+    await page.goto(`/${topic}`);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(`User ${other} not authorized`)).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page).not.toHaveURL(new RegExp(topic));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: topic })).toHaveCount(0);
+  });
+
+  test("shows an error if the saved user has no access", async ({ page, users }) => {
+    // Log in to another protected topic through the dialog, which saves the user for this server
+    const other = await users.create({ paid: true });
+    const otherTopic = unique("protected");
+    const headers = { Authorization: `Bearer ${await apiToken(page.request, other)}` };
+    expect(
+      (await page.request.post("/v1/account/reservation", { headers, data: { topic: otherTopic, everyone: "deny-all" } })).ok(),
+    ).toBeTruthy();
+    await page.goto(`/${otherTopic}`);
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox", { name: "Username, e.g. phil", exact: true }).fill(other);
+    await dialog.getByLabel("Password", { exact: true }).fill(password);
+    await dialog.getByRole("button", { name: "Login" }).click();
+    await expect(page.getByRole("button", { name: otherTopic, exact: true })).toBeVisible();
+
+    await page.goto(`/${topic}`);
+    await expect(dialog.getByText(`User ${other} not authorized`)).toBeVisible();
+    await expect(page.getByRole("button", { name: topic, exact: true })).toHaveCount(0);
   });
 
   test("does not ask for a login if already logged in", async ({ page }) => {

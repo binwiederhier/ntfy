@@ -119,28 +119,32 @@ export const useConnectionListeners = (account, subscriptions, users, webPushTop
   }, [wsSubscriptions, users]);
 };
 
-const requiresLogin = async (topic) => {
-  if (await userManager.get(config.base_url)) {
-    return false; // Same as in the subscribe dialog, only ask if there are no credentials yet
-  }
+// Checks read access to a topic on this server, with the saved user if there is one. Returns null if access is
+// granted, or the topic and the user that was denied (no username means nobody is logged in).
+const checkAccess = async (topic) => {
+  const user = await userManager.get(config.base_url); // May be undefined
   try {
-    return !(await api.topicAuth(config.base_url, topic));
+    if (await api.topicAuth(config.base_url, topic, user)) {
+      return null;
+    }
   } catch (e) {
     console.log(`[Hooks] Checking access to ${topicUrl(config.base_url, topic)} failed`, e);
-    return false; // Subscribe anyway, the connection retries
+    return null; // Subscribe anyway, the connection retries
   }
+  return { topic, username: user?.username };
 };
 
 /**
  * Automatically adds a subscription if we navigate to a page that has not been subscribed to.
  * This will only be run once after the initial page load.
  *
- * If the topic needs a login first, it is returned as loginTopic instead, for the caller to ask for one. This is only
- * done for topics on this server, so that a link cannot ask for a password to another server.
+ * If the topic cannot be read, it is returned as accessDenied (topic and username) instead, for the caller to ask for
+ * a login, or to show an error if a user is logged in already. This is only done for topics on this server, so that
+ * a link cannot ask for a password to another server.
  */
 export const useAutoSubscribe = (subscriptions, selected) => {
   const [hasRun, setHasRun] = useState(false);
-  const [loginTopic, setLoginTopic] = useState(null);
+  const [accessDenied, setAccessDenied] = useState(null);
   const params = useParams();
   const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
 
@@ -154,8 +158,9 @@ export const useAutoSubscribe = (subscriptions, selected) => {
     if (eligible) {
       console.log(`[Hooks] Auto-subscribing to ${topicUrl(baseUrl, params.topic)}`);
       (async () => {
-        if (baseUrl === config.base_url && (await requiresLogin(params.topic))) {
-          setLoginTopic(params.topic);
+        const denied = baseUrl === config.base_url ? await checkAccess(params.topic) : null;
+        if (denied) {
+          setAccessDenied(denied);
           return;
         }
         const subscription = await subscriptionManager.upsert(baseUrl, params.topic);
@@ -175,10 +180,10 @@ export const useAutoSubscribe = (subscriptions, selected) => {
   }, [params, baseUrl, subscriptions, selected, hasRun]);
 
   // The user may have moved on to another topic during the check
-  const loginPending = baseUrl === config.base_url && loginTopic === params.topic;
+  const pending = baseUrl === config.base_url && accessDenied?.topic === params.topic;
   return {
-    loginTopic: loginPending ? loginTopic : null,
-    clearLoginTopic: () => setLoginTopic(null),
+    accessDenied: pending ? accessDenied : null,
+    clearAccessDenied: () => setAccessDenied(null),
   };
 };
 

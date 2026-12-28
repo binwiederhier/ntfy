@@ -59,9 +59,22 @@ export const AllSubscriptions = () => {
 export const SingleSubscription = () => {
   const { subscriptions, selected, allNotifications } = useOutletContext();
   const navigate = useNavigate();
-  const { loginTopic, clearLoginTopic } = useAutoSubscribe(subscriptions, selected);
-  if (!selected && loginTopic) {
-    return <SubscribeDialog open loginTopic={loginTopic} onCancel={() => navigate(routes.app)} onSuccess={clearLoginTopic} />;
+  const { accessDenied, clearAccessDenied } = useAutoSubscribe(subscriptions, selected);
+  if (!selected && accessDenied) {
+    // The user may subscribe to a different topic from the dialog, so go where the new subscription is
+    const handleSuccess = (subscription) => {
+      clearAccessDenied();
+      navigate(routes.forSubscription(subscription));
+    };
+    return (
+      <SubscribeDialog
+        open
+        accessDenied={accessDenied}
+        subscriptions={subscriptions}
+        onCancel={() => navigate(routes.app)}
+        onSuccess={handleSuccess}
+      />
+    );
   }
   if (!selected || allNotifications === null || allNotifications === undefined) {
     return <DeferredLoading />;

@@ -116,12 +116,7 @@ const ActionBar = (props) => {
             height: "28px",
           }}
         />
-        <Typography
-          variant="h6"
-          noWrap
-          component="div"
-          sx={{ flexGrow: 1, display: { xs: searchOpen ? "none" : "block", sm: "block" } }}
-        >
+        <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1, display: { xs: searchOpen ? "none" : "block", sm: "block" } }}>
           {title}
         </Typography>
         {props.showNotificationSearch && (
@@ -176,7 +171,7 @@ const NotificationSearch = ({ open, inputRef, value, onChange, onOpen, onClose }
           close();
         }
       }}
-      inputProps={{ "aria-label": t("notifications_search") }}
+      slotProps={{ input: { "aria-label": t("notifications_search") } }}
       startAdornment={<SearchIcon fontSize="small" sx={{ mr: 1, opacity: 0.7 }} />}
       endAdornment={
         <IconButton

@@ -3,6 +3,8 @@
 package server
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,14 +14,23 @@ import (
 	"heckel.io/ntfy/v2/user"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	fbapp "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/api/option"
+)
+
+const (
+	firebaseRequestsGoldenFile = "testdata/firebase_requests.golden.json"
 )
 
 type testAuther struct {
@@ -388,4 +399,191 @@ func TestToFirebaseMessage_APNSCollapseIDMatchesTokenPath(t *testing.T) {
 	require.Equal(t, "poll_request", fbm.Data["event"])
 	require.Equal(t, firebase.APNSCollapseID(m), fbm.APNS.Headers["apns-collapse-id"])
 	require.NotContains(t, fbm.APNS.Headers["apns-collapse-id"], "seq1")
+}
+
+// TestFirebaseSender_RequestsGolden pins the exact bytes of every request sent to FCM for a topic: every event,
+// priority and optional field, long bodies, and the poll request that a protected topic gets instead. The golden
+// file was captured from the Firebase Admin SDK (v4.23.0), so the requests stay what FCM got from it. To accept
+// an intended change, run with NTFY_UPDATE_GOLDEN=1 and review the diff of the golden file.
+func TestFirebaseSender_RequestsGolden(t *testing.T) {
+	var request, body string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		require.Nil(t, err)
+		request = fmt.Sprintf("%s %s %s", r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"))
+		body = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"name":"projects/test/messages/1"}`)
+	}))
+	t.Cleanup(server.Close)
+	sender := newTestFirebaseSenderImpl(t, server.URL)
+	authers := map[string]user.Auther{
+		"noauth":    nil,
+		"allowed":   &testAuther{Allow: true},
+		"protected": &testAuther{Allow: false},
+	}
+	actual := make(map[string]string)
+	for name, newMessage := range firebaseGoldenMessages() {
+		for autherName, auther := range authers {
+			key := fmt.Sprintf("%s/%s", name, autherName)
+			fbm, err := toFirebaseMessage(newMessage(), auther)
+			require.Nil(t, err, key)
+			require.Nil(t, sender.Send(fbm), key)
+			require.Equal(t, "POST /projects/test/messages:send application/json", request, key)
+			if len(body) > 1500 {
+				body = fmt.Sprintf("%d bytes, sha256 %x", len(body), sha256.Sum256([]byte(body)))
+			}
+			actual[key] = body
+		}
+	}
+	b, err := json.MarshalIndent(actual, "", "  ")
+	require.Nil(t, err)
+	if os.Getenv("NTFY_UPDATE_GOLDEN") != "" {
+		require.Nil(t, os.MkdirAll(filepath.Dir(firebaseRequestsGoldenFile), 0755))
+		require.Nil(t, os.WriteFile(firebaseRequestsGoldenFile, append(b, '\n'), 0644))
+	}
+	expected, err := os.ReadFile(firebaseRequestsGoldenFile)
+	require.Nil(t, err)
+	require.Equal(t, strings.TrimSpace(string(expected)), string(b))
+}
+
+// firebaseGoldenMessages returns one message (a new one per call) per case worth pinning
+func firebaseGoldenMessages() map[string]func() *model.Message {
+	newMessage := func(event string, change func(m *model.Message)) func() *model.Message {
+		return func() *model.Message {
+			m := &model.Message{
+				ID:    "msgid0000001",
+				Time:  1700000000,
+				Event: event,
+				Topic: "mytopic",
+			}
+			change(m)
+			return m
+		}
+	}
+	full := func(m *model.Message) {
+		m.SequenceID = "seq-1"
+		m.Title = "A \"quoted\" title <&> ü"
+		m.Message = "Line 1\nLine 2 with \"quotes\", <tags> & äöü \U0001F600"
+		m.Priority = 5
+		m.Tags = []string{"warning", "skull"}
+		m.Click = "https://example.com/click?a=1&b=2"
+		m.Icon = "https://example.com/icon.png"
+		m.ContentType = "text/markdown"
+		m.Encoding = "base64"
+		m.PollID = "poll1"
+		m.Expires = 1700003600
+		m.Actions = []*model.Action{
+			{
+				ID:      "a1",
+				Action:  "http",
+				Label:   "Do it",
+				Clear:   true,
+				URL:     "https://example.com/do",
+				Method:  "PUT",
+				Headers: map[string]string{"X-A": "b"},
+				Body:    "{\"a\":1}",
+			},
+			{
+				ID:     "a2",
+				Action: "view",
+				Label:  "Open",
+				URL:    "https://example.com",
+			},
+		}
+		m.Attachment = &model.Attachment{
+			Name:    "file \"1\".jpg",
+			Type:    "image/jpeg",
+			Size:    12345,
+			Expires: 1700007200,
+			URL:     "https://example.com/file/abc.jpg",
+		}
+	}
+	nothing := func(m *model.Message) {
+		// The message as it is
+	}
+	messages := map[string]func() *model.Message{
+		"message_empty": newMessage(model.MessageEvent, nothing),
+		"message_full":  newMessage(model.MessageEvent, full),
+		"message_title_only": newMessage(model.MessageEvent, func(m *model.Message) {
+			m.Title = "Only a title"
+		}),
+		"poll_request": newMessage(model.PollRequestEvent, func(m *model.Message) {
+			m.Topic = fmt.Sprintf("%x", sha256.Sum256([]byte("https://ntfy.example.com/mytopic")))
+			m.Message = "New message"
+			m.PollID = "poll1"
+		}),
+		"poll_request_full": newMessage(model.PollRequestEvent, full),
+		"delete": newMessage(model.MessageDeleteEvent, func(m *model.Message) {
+			m.SequenceID = "seq-1"
+		}),
+		"delete_full": newMessage(model.MessageDeleteEvent, full),
+		"clear": newMessage(model.MessageClearEvent, func(m *model.Message) {
+			m.SequenceID = "seq-1"
+		}),
+		"clear_full": newMessage(model.MessageClearEvent, full),
+		"keepalive_control": newMessage(model.KeepaliveEvent, func(m *model.Message) {
+			m.Topic = firebaseControlTopic
+		}),
+		"keepalive_poll": newMessage(model.KeepaliveEvent, func(m *model.Message) {
+			m.Topic = firebasePollTopic
+		}),
+		"keepalive_full": newMessage(model.KeepaliveEvent, full),
+		"open":           newMessage(model.OpenEvent, nothing),
+		"unknown_event":  newMessage("something_else", full),
+	}
+	for priority := -1; priority <= 6; priority++ {
+		messages[fmt.Sprintf("message_priority_%d", priority)] = newMessage(model.MessageEvent, func(m *model.Message) {
+			m.Message = "hi"
+			m.Priority = priority
+		})
+		messages[fmt.Sprintf("poll_request_priority_%d", priority)] = newMessage(model.PollRequestEvent, func(m *model.Message) {
+			m.Message = "New message"
+			m.Priority = priority
+		})
+	}
+	bodies := map[string]string{
+		"ascii":   "a",
+		"quotes":  "\"",         // Escaped in JSON: two bytes for one
+		"html":    "<",          // Escaped in JSON: six bytes for one
+		"umlaut":  "ü",          // Two bytes
+		"emoji":   "\U0001F600", // Four bytes, cut in the middle by a byte cut
+		"newline": "line\n",     // Mixed
+	}
+	for bodyName, unit := range bodies {
+		for _, length := range []int{50, 97, 98, 99, 100, 101, 104, 500, 1800, 1900, 2000, 3000, 3900, 4000, 4100, 5000, 10000} {
+			body := strings.Repeat(unit, length/len(unit)+1)[:length/len(unit)*len(unit)]
+			name := fmt.Sprintf("message_long_%s_%d", bodyName, length)
+			messages[name] = newMessage(model.MessageEvent, func(m *model.Message) {
+				m.Message = body
+			})
+			messages[name+"_full"] = newMessage(model.MessageEvent, func(m *model.Message) {
+				full(m)
+				m.Message = body
+			})
+		}
+	}
+	messages["message_long_title"] = newMessage(model.MessageEvent, func(m *model.Message) {
+		m.Title = strings.Repeat("t", 5000)
+		m.Message = "short"
+	})
+	messages["message_long_click"] = newMessage(model.MessageEvent, func(m *model.Message) {
+		m.Click = "https://example.com/" + strings.Repeat("c", 5000)
+		m.Message = "short"
+	})
+	return messages
+}
+
+// newTestFirebaseSenderImpl returns a firebaseSenderImpl talking to the FCM endpoint at the given URL
+func newTestFirebaseSenderImpl(t *testing.T, url string) *firebaseSenderImpl {
+	conf := &fbapp.Config{
+		ProjectID: "test",
+	}
+	app, err := fbapp.NewApp(context.Background(), conf, option.WithEndpoint(url), option.WithoutAuthentication())
+	require.Nil(t, err)
+	client, err := app.Messaging(context.Background())
+	require.Nil(t, err)
+	return &firebaseSenderImpl{
+		client: client,
+	}
 }

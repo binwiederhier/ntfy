@@ -24,12 +24,13 @@ import (
 	"time"
 )
 
-// Values of the service account key that the fake accepts
+// ProjectID is the project of the service account key that the fake accepts
+const ProjectID = "test"
+
 const (
-	ProjectID   = "test"
-	ClientEmail = "ntfy@test.iam.gserviceaccount.com"
-	KeyID       = "key1"
-	Scope       = "https://www.googleapis.com/auth/firebase.messaging"
+	clientEmail = "ntfy@test.iam.gserviceaccount.com"
+	keyID       = "key1"
+	scope       = "https://www.googleapis.com/auth/firebase.messaging"
 
 	sendPath      = "/v1/projects/" + ProjectID + "/messages:send"
 	tokenPath     = "/token"
@@ -50,16 +51,15 @@ type Request struct {
 	Body   string
 }
 
-// Server is a fake FCM endpoint, along with the token endpoint and the service account key file to use it.
-// It only accepts sends that carry an access token it issued, and only issues one for an assertion that
-// is signed with the key file's key.
+// Server is a fake FCM endpoint, with a token endpoint and the service account key file to use it. It only
+// accepts sends with an access token it issued, and only issues one for an assertion signed with that key.
 type Server struct {
 	URL           string // Of the FCM API, for fcm.WithEndpoint
 	KeyFile       string // Service account key file, its token_uri is the fake token endpoint
 	server        *httptest.Server
 	handler       http.HandlerFunc     // Answers sends, see Handle
 	tokenStatus   int                  // If set, the token endpoint fails with this status
-	tokenDelay    time.Duration        // The token endpoint waits this long before it answers
+	tokenBlock    chan struct{}        // If set, the token endpoint waits for it to be closed before it answers
 	tokenLifetime time.Duration        // Of the access tokens, as told to the client
 	tokens        map[string]time.Time // Issued access tokens and when they expire
 	tokenRequests int
@@ -82,12 +82,12 @@ func NewServer(t *testing.T) *Server {
 	s.server.Start()
 	t.Cleanup(s.server.Close)
 	s.URL = s.server.URL + "/v1"
-	s.KeyFile = WriteKeyFile(t, s.server.URL+tokenPath)
+	s.KeyFile = writeKeyFile(t, s.server.URL+tokenPath)
 	return s
 }
 
-// WriteKeyFile writes a service account key file with the given token endpoint, and returns its name
-func WriteKeyFile(t *testing.T, tokenURL string) string {
+// writeKeyFile writes a service account key file with the given token endpoint, and returns its name
+func writeKeyFile(t *testing.T, tokenURL string) string {
 	der, err := x509.MarshalPKCS8PrivateKey(privateKey())
 	if err != nil {
 		t.Fatal(err)
@@ -99,9 +99,9 @@ func WriteKeyFile(t *testing.T, tokenURL string) string {
 	key, err := json.Marshal(map[string]string{
 		"type":           "service_account",
 		"project_id":     ProjectID,
-		"private_key_id": KeyID,
+		"private_key_id": keyID,
 		"private_key":    string(pem.EncodeToMemory(block)),
-		"client_email":   ClientEmail,
+		"client_email":   clientEmail,
 		"token_uri":      tokenURL,
 	})
 	if err != nil {
@@ -128,11 +128,18 @@ func (s *Server) FailTokens(status int) {
 	s.tokenStatus = status
 }
 
-// SetTokenDelay makes the token endpoint wait before it answers, like a slow or stalled one
-func (s *Server) SetTokenDelay(delay time.Duration) {
+// BlockTokens makes the token endpoint wait before it answers, like a stalled one, until release is called
+func (s *Server) BlockTokens() (release func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tokenDelay = delay
+	block := make(chan struct{})
+	s.tokenBlock = block
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.tokenBlock = nil
+		close(block)
+	}
 }
 
 // SetTokenLifetime sets how long the access tokens issued from now on are valid
@@ -175,9 +182,11 @@ func (s *Server) countConnection(_ net.Conn, state http.ConnState) {
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.tokenRequests++
-	delay := s.tokenDelay
+	block := s.tokenBlock
 	s.mu.Unlock()
-	time.Sleep(delay)
+	if block != nil {
+		<-block
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -268,9 +277,9 @@ func verifyTokenRequest(r *http.Request, audience string) error {
 	}
 	now := time.Now().Unix()
 	switch {
-	case header.Algorithm != "RS256" || header.Type != "JWT" || header.KeyID != KeyID:
+	case header.Algorithm != "RS256" || header.Type != "JWT" || header.KeyID != keyID:
 		return fmt.Errorf("unexpected header %+v", header)
-	case claims.Issuer != ClientEmail || claims.Scope != Scope || claims.Audience != audience:
+	case claims.Issuer != clientEmail || claims.Scope != scope || claims.Audience != audience:
 		return fmt.Errorf("unexpected claims %+v", claims)
 	case claims.IssuedAt > now || claims.Expires <= now || claims.Expires-claims.IssuedAt > 3600:
 		return fmt.Errorf("unexpected validity %+v", claims)

@@ -115,8 +115,8 @@ type errorResponse struct {
 }
 
 type errorResponseError struct {
-	Message string                 `json:"message"`
-	Details []*errorResponseDetail `json:"details"`
+	Message string                `json:"message"`
+	Details []errorResponseDetail `json:"details"`
 }
 
 type errorResponseDetail struct {

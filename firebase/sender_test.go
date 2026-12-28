@@ -41,7 +41,7 @@ func TestSender_ClassifiesErrors(t *testing.T) {
 		{"device quota", http.StatusTooManyRequests, "QUOTA_EXCEEDED", "Message rate exceeded for this device", ResultQuotaExceeded},
 		{"apns auth", http.StatusUnauthorized, "THIRD_PARTY_AUTH_ERROR", "Auth error from APNS or Web Push Service", ResultThirdPartyAuth},
 		{"apns auth, old code", http.StatusUnauthorized, "APNS_AUTH_ERROR", "Auth error from APNS or Web Push Service", ResultThirdPartyAuth},
-		{"unavailable", http.StatusServiceUnavailable, "UNAVAILABLE", "The service is currently unavailable.", ResultUnavailable},
+		{"unavailable", http.StatusInternalServerError, "UNAVAILABLE", "The service is currently unavailable.", ResultUnavailable},
 		{"internal", http.StatusInternalServerError, "INTERNAL", "Internal error encountered.", ResultInternal},
 		{"not found without an FCM error code", http.StatusNotFound, "", "Requested entity was not found.", ResultOther},
 		{"overloaded, a 429 without an FCM error code", http.StatusTooManyRequests, "", "Resource has been exhausted (e.g. check quota).", ResultOther},
@@ -90,10 +90,8 @@ func TestSender_TimesOut(t *testing.T) {
 	require.Less(t, time.Since(start), 5*time.Second)
 }
 
-// TestSender_RequestsGolden pins the exact bytes of every request sent to FCM for a device: the body of a send and
-// of a dry run for every kind of message on both platforms. The golden file was captured from the Firebase Admin
-// SDK (v4.23.0), so the requests stay what FCM got from it. To accept an intended change, run with
-// NTFY_UPDATE_GOLDEN=1 and review the diff of the golden file.
+// TestSender_RequestsGolden pins the exact bytes of every send and dry run to a device, as captured from the
+// Firebase Admin SDK (v4.23.0). To accept an intended change, run with NTFY_UPDATE_GOLDEN=1 and review the diff.
 func TestSender_RequestsGolden(t *testing.T) {
 	server, sender := newTestFCMSender(t)
 	lastBody := func() string {

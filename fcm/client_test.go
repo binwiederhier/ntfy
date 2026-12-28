@@ -233,17 +233,72 @@ func TestClient_Send_RetryDelays(t *testing.T) {
 		delay      time.Duration
 		retry      bool
 	}{
-		{0, "", 0, true}, // The delays of the Firebase Admin SDK
-		{1, "", time.Second, true},
-		{2, "", 2 * time.Second, true},
-		{3, "", 4 * time.Second, true},
-		{4, "", 0, false},
-		{0, "3", 3 * time.Second, true}, // FCM asks for more than the backoff
-		{3, "3", 4 * time.Second, true},
-		{0, "120", 2 * time.Minute, true},
-		{0, "121", 0, false}, // Too long to wait for
-		{0, "soon", 0, true},
-		{0, time.Now().Add(time.Hour).UTC().Format(http.TimeFormat), 0, false},
+		{ // The delays of the Firebase Admin SDK
+			retries:    0,
+			retryAfter: "",
+			delay:      0,
+			retry:      true,
+		},
+		{
+			retries:    1,
+			retryAfter: "",
+			delay:      time.Second,
+			retry:      true,
+		},
+		{
+			retries:    2,
+			retryAfter: "",
+			delay:      2 * time.Second,
+			retry:      true,
+		},
+		{
+			retries:    3,
+			retryAfter: "",
+			delay:      4 * time.Second,
+			retry:      true,
+		},
+		{
+			retries:    4,
+			retryAfter: "",
+			delay:      0,
+			retry:      false,
+		},
+		{ // FCM asks for more than the backoff
+			retries:    0,
+			retryAfter: "3",
+			delay:      3 * time.Second,
+			retry:      true,
+		},
+		{
+			retries:    3,
+			retryAfter: "3",
+			delay:      4 * time.Second,
+			retry:      true,
+		},
+		{
+			retries:    0,
+			retryAfter: "120",
+			delay:      2 * time.Minute,
+			retry:      true,
+		},
+		{ // Too long to wait for
+			retries:    0,
+			retryAfter: "121",
+			delay:      0,
+			retry:      false,
+		},
+		{
+			retries:    0,
+			retryAfter: "soon",
+			delay:      0,
+			retry:      true,
+		},
+		{
+			retries:    0,
+			retryAfter: time.Now().Add(time.Hour).UTC().Format(http.TimeFormat),
+			delay:      0,
+			retry:      false,
+		},
 	}
 	for _, tt := range tests {
 		delay, retry := client.retryDelay(tt.retries, header(tt.retryAfter))
@@ -274,23 +329,12 @@ func TestClient_Send_WaitsForRetryAfter(t *testing.T) {
 	}))
 	require.GreaterOrEqual(t, time.Since(start), time.Second)
 	require.Equal(t, 2, len(server.Requests()))
-
-	// Not retried if FCM asks to wait for longer than we are willing to
-	server.Handle(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "3600")
-		w.WriteHeader(http.StatusServiceUnavailable)
-	})
-	err := client.Send(context.Background(), &Message{
-		Topic: "mytopic",
-	})
-	var fcmErr *Error
-	require.ErrorAs(t, err, &fcmErr)
-	require.Equal(t, "3600", fcmErr.RetryAfter)
-	require.Equal(t, 3, len(server.Requests()))
 }
 
 func TestClient_Send_ContextDeadline(t *testing.T) {
 	server, client := newTestClient(t)
+	_, err := client.tokens.Token(context.Background()) // Getting the token is not what is timed here
+	require.Nil(t, err)
 	stall := make(chan struct{})
 	t.Cleanup(func() {
 		close(stall)
@@ -301,7 +345,7 @@ func TestClient_Send_ContextDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	err := client.Send(ctx, &Message{
+	err = client.Send(ctx, &Message{
 		Topic: "mytopic",
 	})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
@@ -311,6 +355,8 @@ func TestClient_Send_ContextDeadline(t *testing.T) {
 
 func TestClient_Send_ContextDeadlineWhileWaitingToRetry(t *testing.T) {
 	server, client := newTestClient(t)
+	_, err := client.tokens.Token(context.Background()) // Getting the token is not what is timed here
+	require.Nil(t, err)
 	client.backoff = time.Minute
 	server.Handle(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -318,12 +364,26 @@ func TestClient_Send_ContextDeadlineWhileWaitingToRetry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	err := client.Send(ctx, &Message{
+	err = client.Send(ctx, &Message{
 		Topic: "mytopic",
 	})
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Less(t, time.Since(start), 5*time.Second)
 	require.Equal(t, 2, len(server.Requests())) // The first retry is immediate
+}
+
+func TestClient_Send_ErrorWithNullDetail(t *testing.T) {
+	server, client := newTestClient(t)
+	server.Handle(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"code":400,"message":"Bad","details":[null,{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"INVALID_ARGUMENT"}]}}`)
+	})
+	err := client.Send(context.Background(), &Message{
+		FID: "fid1",
+	})
+	var fcmErr *Error
+	require.ErrorAs(t, err, &fcmErr)
+	require.Equal(t, CodeInvalidArgument, fcmErr.Code)
 }
 
 func TestClient_Send_ErrorResponseWinsOverContext(t *testing.T) {
@@ -349,6 +409,8 @@ func TestClient_Send_ErrorResponseWinsOverContext(t *testing.T) {
 
 func TestClient_Send_RequestTimeout(t *testing.T) {
 	server, client := newTestClient(t)
+	_, err := client.tokens.Token(context.Background()) // Getting the token is not what is timed here
+	require.Nil(t, err)
 	client.http.Timeout = 100 * time.Millisecond
 	stall := make(chan struct{})
 	t.Cleanup(func() {
@@ -358,7 +420,7 @@ func TestClient_Send_RequestTimeout(t *testing.T) {
 		<-stall
 	})
 	start := time.Now()
-	err := client.Send(context.Background(), &Message{
+	err = client.Send(context.Background(), &Message{
 		Topic: "mytopic",
 	})
 	require.NotNil(t, err)

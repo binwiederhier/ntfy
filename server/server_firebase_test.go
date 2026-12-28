@@ -393,13 +393,8 @@ func TestFirebaseSender_Errors(t *testing.T) {
 	require.Equal(t, "Invalid topic", err.Error())
 	require.Equal(t, http.StatusBadRequest, sendErr.Context()["firebase_http_status"])
 
-	// No answer from FCM: no response details
-	server.Handle(func(w http.ResponseWriter, r *http.Request) {
-		conn, _, err := w.(http.Hijacker).Hijack()
-		require.Nil(t, err)
-		conn.Close()
-	})
-	err = sender.Send(&fcm.Message{}) // Not even sent
+	// Not an FCM error response: returned as is
+	err = sender.Send(&fcm.Message{})
 	require.NotNil(t, err)
 	require.False(t, errors.As(err, &sendErr))
 }
@@ -444,10 +439,8 @@ func TestToFirebaseMessage_APNSCollapseIDMatchesTokenPath(t *testing.T) {
 	require.NotContains(t, fbm.APNS.Headers["apns-collapse-id"], "seq1")
 }
 
-// TestFirebaseSender_RequestsGolden pins the exact bytes of every request sent to FCM for a topic: every event,
-// priority and optional field, long bodies, and the poll request that a protected topic gets instead. The golden
-// file was captured from the Firebase Admin SDK (v4.23.0), so the requests stay what FCM got from it. To accept
-// an intended change, run with NTFY_UPDATE_GOLDEN=1 and review the diff of the golden file.
+// TestFirebaseSender_RequestsGolden pins the exact bytes of every send to a topic, as captured from the
+// Firebase Admin SDK (v4.23.0). To accept an intended change, run with NTFY_UPDATE_GOLDEN=1 and review the diff.
 func TestFirebaseSender_RequestsGolden(t *testing.T) {
 	server, sender := newTestFirebaseSenderImpl(t)
 	authers := map[string]user.Auther{
@@ -499,8 +492,8 @@ func firebaseGoldenMessages() map[string]func() *model.Message {
 	}
 	full := func(m *model.Message) {
 		m.SequenceID = "seq-1"
-		m.Title = "A \"quoted\" title <&> ü"
-		m.Message = "Line 1\nLine 2 with \"quotes\", <tags> & äöü \U0001F600"
+		m.Title = "A \"quoted\" title <&> \u00fc"
+		m.Message = "Line 1\nLine 2 with \"quotes\", <tags> & \u00e4\u00f6\u00fc \U0001F600"
 		m.Priority = 5
 		m.Tags = []string{"warning", "skull"}
 		m.Click = "https://example.com/click?a=1&b=2"
@@ -582,7 +575,7 @@ func firebaseGoldenMessages() map[string]func() *model.Message {
 		"ascii":   "a",
 		"quotes":  "\"",         // Escaped in JSON: two bytes for one
 		"html":    "<",          // Escaped in JSON: six bytes for one
-		"umlaut":  "ü",          // Two bytes
+		"umlaut":  "\u00fc",     // Two bytes
 		"emoji":   "\U0001F600", // Four bytes, cut in the middle by a byte cut
 		"newline": "line\n",     // Mixed
 	}

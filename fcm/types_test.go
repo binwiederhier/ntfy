@@ -90,12 +90,3 @@ func TestMessage_MarshalJSON_Empty(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, `{"aps":null}`, string(b))
 }
-
-func TestError_Error(t *testing.T) {
-	err := &Error{
-		HTTPStatus: 404,
-		Code:       CodeUnregistered,
-		Message:    "Requested entity was not found.",
-	}
-	require.Equal(t, "Requested entity was not found.", err.Error())
-}

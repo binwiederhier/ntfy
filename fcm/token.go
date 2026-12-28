@@ -39,25 +39,24 @@ const (
 // tokenSource provides the access tokens of a service account for FCM: it signs a JWT with the account's
 // key, exchanges it for an access token (RFC 7523), and keeps that until shortly before it expires
 type tokenSource struct {
-	projectID  string
-	email      string
-	keyID      string
-	keyPEM     string
-	tokenURL   string
-	http       *http.Client
-	key        *rsa.PrivateKey // Parsed from keyPEM when first used, see privateKey
-	keyErr     error
-	keyOnce    sync.Once
-	token      string
-	expires    time.Time
-	refreshing bool       // Set while a caller replaces a token that is still valid
-	retry      time.Time  // Earliest next refresh of a token that is still valid
-	mu         sync.Mutex // Protects token, expires, refreshing and retry
+	projectID string
+	email     string
+	keyID     string
+	keyPEM    string
+	tokenURL  string
+	http      *http.Client
+	key       *rsa.PrivateKey // Parsed from keyPEM when first used, see privateKey
+	keyErr    error
+	keyOnce   sync.Once
+	token     string
+	expires   time.Time
+	retry     time.Time     // Earliest next refresh of a token that is still valid
+	fetching  chan struct{} // Holds an element while a caller fetches a token, so there is one fetch at a time
+	mu        sync.Mutex    // Protects token, expires and retry
 }
 
-// newTokenSource reads the service account key file; it does not get a token yet. Like the Firebase Admin SDK
-// before it, it only fails if the file is not that of a service account with a project: a bad key or client
-// email fails the sends, not the start of the server.
+// newTokenSource reads the service account key file. A bad key or client email in it fails the sends,
+// not the start of the server, as with the Firebase Admin SDK before.
 func newTokenSource(keyFile string, httpClient *http.Client) (*tokenSource, error) {
 	b, err := os.ReadFile(keyFile)
 	if err != nil {
@@ -82,40 +81,57 @@ func newTokenSource(keyFile string, httpClient *http.Client) (*tokenSource, erro
 		keyPEM:    account.PrivateKey,
 		tokenURL:  tokenURL,
 		http:      httpClient,
+		fetching:  make(chan struct{}, 1),
 	}, nil
 }
 
 // Token returns a valid access token, a new one if the last one expires soon. While the last one is still
 // valid, one caller gets the new one and the others keep using the last one, also if that fails.
 func (s *tokenSource) Token(ctx context.Context) (string, error) {
-	s.mu.Lock()
-	now := time.Now()
-	if s.token == "" || !now.Before(s.expires) {
-		defer s.mu.Unlock() // Nobody can send without a token, so everybody waits for it
-		token, expires, err := s.fetch(ctx, now)
-		if err != nil {
-			return "", err
+	token, valid, fresh := s.cached()
+	if fresh {
+		return token, nil
+	} else if valid {
+		select {
+		case s.fetching <- struct{}{}:
+		default:
+			return token, nil
 		}
-		s.token, s.expires = token, expires
-		return s.token, nil
+	} else {
+		select {
+		case s.fetching <- struct{}{}: // Nobody can send without a token, so everybody waits for it
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
 	}
-	last := s.token
-	if s.refreshing || now.Before(s.expires.Add(-tokenRefreshBefore)) || now.Before(s.retry) {
-		s.mu.Unlock()
-		return last, nil
+	defer func() {
+		<-s.fetching
+	}()
+	if token, _, fresh := s.cached(); fresh {
+		return token, nil // Somebody else got it while we waited
 	}
-	s.refreshing = true
-	s.mu.Unlock()
-	token, expires, err := s.fetch(ctx, now)
+	token, expires, err := s.fetch(ctx, time.Now())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.refreshing = false
-	if err != nil {
+	now := time.Now()
+	if err != nil && now.Before(s.expires) {
 		s.retry = now.Add(tokenRefreshPause)
-		return last, nil
+		return s.token, nil
+	} else if err != nil {
+		return "", err
 	}
 	s.token, s.expires = token, expires
 	return s.token, nil
+}
+
+// cached returns the last token, whether it is still valid, and whether it is fresh, i.e. not due for a refresh
+func (s *tokenSource) cached() (token string, valid bool, fresh bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	valid = s.token != "" && now.Before(s.expires)
+	fresh = valid && (now.Before(s.expires.Add(-tokenRefreshBefore)) || now.Before(s.retry))
+	return s.token, valid, fresh
 }
 
 // fetch exchanges a newly signed assertion for an access token
@@ -132,7 +148,7 @@ func (s *tokenSource) fetch(ctx context.Context, now time.Time) (string, time.Ti
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(headerContentType, "application/x-www-form-urlencoded")
 	resp, err := s.http.Do(req)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("unable to get access token: %w", err)

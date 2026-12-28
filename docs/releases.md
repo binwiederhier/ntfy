@@ -2565,6 +2565,7 @@ or per subscription from the topic's menu.
 **Features:**
 
 * Include the message title when copying selected messages ([ntfy-android#213](https://github.com/binwiederhier/ntfy-android/pull/213), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
+* Add "Select all" when selecting messages in a topic ([#2051](https://github.com/binwiederhier/ntfy/issues/2051), [ntfy-android#217](https://github.com/binwiederhier/ntfy-android/pull/217), thanks to [@mamasch19](https://github.com/mamasch19) for reporting, and [@oloubani](https://github.com/oloubani) for the contribution)
 
 **Bug fixes + maintenance:**
 

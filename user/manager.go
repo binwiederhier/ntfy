@@ -302,13 +302,10 @@ func (a *Manager) ChangePassword(username, password string, hashed bool) error {
 	})
 }
 
-// changePasswordHashTx changes a user's password hash in the database, and in the same transaction
-// invalidates any outstanding password-reset link for that account: a link mailed out before the
-// new password was chosen must not be redeemable afterwards (GHSA-m9m8-2vc6-xgv4). Every password
-// write funnels through here -- the account API, the admin API, the CLI, provisioned-user sync, and
-// reset redemption itself -- so no caller can forget to do it. Email-verification links are a
-// different kind and are deliberately left alone: changing a password is no reason to make a
-// pending address unverifiable.
+// changePasswordHashTx changes a user's password hash, and drops any outstanding password-reset
+// link: a link mailed before the new password was chosen must not outrank it (GHSA-m9m8-2vc6-xgv4).
+// Every password write goes through here, so no caller can forget. Email-verify links are a
+// different kind and survive, so a password change does not strand a pending address.
 func (a *Manager) changePasswordHashTx(tx *sql.Tx, username, hash string) error {
 	if _, err := tx.Exec(a.queries.updateUserPass, hash, username); err != nil {
 		return err
@@ -1518,16 +1515,11 @@ func (a *Manager) AddEmail(userID, email string) error {
 // Removing the primary email leaves the account with no primary -- there is deliberately
 // no auto-promotion of another verified address; the user is nudged to pick a new one.
 //
-// It also invalidates any outstanding password-reset link for the account, in the same transaction
-// (GHSA-m9m8-2vc6-xgv4), but only if an address was actually removed. The caller
-// (handleAccountEmailDelete) doubles as "cancel a pending verification", and a pending address is a
-// magic link rather than a row here, so a cancel -- or an address that is not on the account at all
-// -- deletes nothing and must leave an outstanding reset link alone.
-//
-// When a row was removed, the link is dropped whether or not that address was the primary one. That
-// is deliberate: narrowing it to the primary would need an extra read, and reaching this call
-// requires the current password, so a user who is actually mid-reset cannot trip it. Re-requesting
-// a reset after removing a recovery address is the safe default.
+// Removing an address also drops any outstanding password-reset link (GHSA-m9m8-2vc6-xgv4), but
+// only when a row actually went away: the caller doubles as "cancel a pending verification", and
+// pending addresses live in user_magic_link, so a cancel must not take a good link with it.
+// Not narrowed to the primary address, which would cost a read; reaching this call needs the
+// current password, so a locked-out user cannot trip it.
 func (a *Manager) RemoveEmail(userID, email string) error {
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
 		res, err := tx.Exec(a.queries.deleteEmail, userID, email)
@@ -1641,16 +1633,10 @@ func (a *Manager) setPrimaryEmailTx(tx *sql.Tx, userID, email string) error {
 	if affected == 0 {
 		return ErrEmailNotFound // Address not verified on this account
 	}
-	// The recovery address has moved, so any reset link already mailed to the old one is no longer
-	// the account owner's to receive and must not stay redeemable (GHSA-m9m8-2vc6-xgv4). Done after
-	// the checks above, so a rejected set-primary leaves an outstanding link alone.
-	//
-	// This also covers SetPrimaryEmailAllowUnverified, i.e. the admin endpoints, which do not
-	// re-authenticate a password. An admin who mints a link with "ntfy user reset-pass" (which only
-	// prints it) and then sets that user's primary address invalidates the link they just handed
-	// over, and the set-primary response says nothing about it; they have to mint a new one.
-	// Invalidating is the right way round -- the link outranks the password -- but the ordering
-	// matters if the two are done together, so set the address first, then mint the link.
+	// A reset link mailed to the old address is no longer the owner's to receive
+	// (GHSA-m9m8-2vc6-xgv4). After the checks above, so a rejected set-primary keeps the link.
+	// Also covers the admin path, which mints links without re-authenticating: set the address
+	// first, then mint, or the link is invalidated as soon as it is handed over.
 	if _, err := tx.Exec(a.queries.deleteMagicLinkResetPassword, string(MagicLinkKindPasswordReset), userID); err != nil {
 		return err
 	}
@@ -1796,7 +1782,7 @@ func (a *Manager) VerifyEmail(rawToken string) (*MagicLink, error) {
 // validating the token (kind + expiry), it deletes the link and sets the user's password in one
 // transaction. Existing access tokens are intentionally left valid (only the password changes).
 // Returns ErrMagicLinkNotFound if the token is invalid, expired, not a reset token, or was
-// invalidated between the validating read below and the write.
+// invalidated before the write.
 func (a *Manager) ResetPassword(rawToken, newPassword string) error {
 	m, err := a.MagicLinkByHash(hashToken(rawToken))
 	if err != nil {
@@ -1817,12 +1803,9 @@ func (a *Manager) ResetPassword(rawToken, newPassword string) error {
 		return err
 	}
 	return db.ExecTx(a.db, func(tx *sql.Tx) error {
-		// Consume the link first, and insist it was still there. The validating read above goes
-		// through MagicLinkByHash, i.e. db.ReadOnly() -- a replica when replicas are configured --
-		// and bcrypt hashing sits between that read and this write, so the row may have been
-		// deleted meanwhile: by the owner changing their password or moving their recovery address
-		// (GHSA-m9m8-2vc6-xgv4), or by a concurrent redemption of the same link. Doing the delete
-		// before the password write makes "still valid" an atomic check instead of a stale one.
+		// Consume before writing, and insist the row was still there: the check above read from
+		// db.ReadOnly() (a replica, when configured) with bcrypt hashing since, so the link may
+		// have been invalidated or already redeemed in between (GHSA-m9m8-2vc6-xgv4).
 		res, err := tx.Exec(a.queries.deleteMagicLinkByHash, m.TokenHash)
 		if err != nil {
 			return err

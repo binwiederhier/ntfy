@@ -3912,9 +3912,8 @@ func newTestSQLiteManager(filename, startupQueries string, config *Config) (*Man
 	return NewSQLiteManager(d, startupQueries, config)
 }
 
-// TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword covers the CLI and admin-API paths
-// (`ntfy user change-pass` and PUT /v1/users both call ChangePassword), which never go through the
-// account HTTP handlers. See GHSA-m9m8-2vc6-xgv4.
+// Covers the CLI and admin-API paths, which call ChangePassword without going through the account
+// handlers (GHSA-m9m8-2vc6-xgv4).
 func TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
@@ -3945,8 +3944,7 @@ func TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword(t *testing.T) 
 	})
 }
 
-// TestUser_MagicLink_EmailVerifySurvivesPasswordChange is the cross-kind sentinel: changing a
-// password must not make a pending address unverifiable. Only password_reset links are dropped.
+// Cross-kind sentinel: only password_reset links are dropped, so a pending address stays verifiable.
 func TestUser_MagicLink_EmailVerifySurvivesPasswordChange(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		a := newTestManager(t, newManager, PermissionDenyAll)
@@ -3970,15 +3968,10 @@ func TestUser_MagicLink_EmailVerifySurvivesPasswordChange(t *testing.T) {
 	})
 }
 
-// TestUser_MagicLink_PasswordReset_LosesRaceWithPasswordChange pins the atomicity of redemption.
-// ResetPassword validates the link with a read through db.ReadOnly() -- a replica when replicas are
-// configured -- and then spends bcrypt time hashing before it writes, so the row it validated can
-// be deleted in between by the owner securing their account. The redemption must lose that race,
-// not overwrite the password the owner just chose (GHSA-m9m8-2vc6-xgv4).
-//
-// The interleaving is made deterministic rather than lucky: a high bcrypt cost stretches the
-// redemption's hashing to roughly a second, while the owner's password change is handed a
-// pre-computed hash so it commits immediately.
+// A redemption validated against a stale read must lose to the owner's password change, not
+// overwrite it (GHSA-m9m8-2vc6-xgv4). The interleaving is deterministic rather than lucky: the high
+// bcrypt cost stretches the redemption's hashing to about a second, while the owner's change is
+// handed a pre-computed hash so it commits inside that window.
 func TestUser_MagicLink_PasswordReset_LosesRaceWithPasswordChange(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
 		const slowCost = 14
@@ -3993,19 +3986,15 @@ func TestUser_MagicLink_PasswordReset_LosesRaceWithPasswordChange(t *testing.T) 
 		token, err := a.AddMagicLink(MagicLinkKindPasswordReset, phil.ID, "", time.Hour)
 		require.Nil(t, err)
 
-		// Pre-compute the owner's hash so their change costs no bcrypt time once the race is on
 		ownerHash, err := HashPassword("owner-chosen", slowCost)
 		require.Nil(t, err)
 
-		// The attacker's redemption goes in flight: past its lookup, still hashing
 		resetErr := make(chan error, 1)
 		go func() { resetErr <- a.ResetPassword(token, "attacker-chosen") }()
 		time.Sleep(250 * time.Millisecond)
 
-		// The owner changes their password while that redemption is still hashing
 		require.Nil(t, a.ChangePassword("phil", ownerHash, true))
 
-		// The in-flight redemption must not land on top of it
 		require.ErrorIs(t, <-resetErr, ErrMagicLinkNotFound)
 		_, err = a.Authenticate("phil", "owner-chosen")
 		require.Nil(t, err, "the owner's password must stand")

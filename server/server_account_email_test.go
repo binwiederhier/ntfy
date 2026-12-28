@@ -469,27 +469,21 @@ func TestAccount_Email_AddDuplicateVerified(t *testing.T) {
 
 // --- Password-reset link invalidation (GHSA-m9m8-2vc6-xgv4) ----------------------------------
 //
-// A reset link is a bearer credential for the account, mailed to the recovery address that was
-// primary when it was issued. It must stop working once the owner has moved that address away or
-// has chosen a new password themselves; otherwise whoever still reads the old mailbox can take the
-// account over for the rest of the link's hour.
+// A reset link is a bearer credential, so it has to stop working once the owner has moved the
+// address it was mailed to or chosen a new password.
 
-// requestResetToken asks for a reset link for the given identifier and returns the raw token that
-// was mailed to sentTo.
 func requestResetToken(t *testing.T, s *Server, mailer *captureMailer, identifier, sentTo string) string {
 	rr := request(t, s, "POST", "/v1/account/password/reset/request", fmt.Sprintf(`{"identifier":"%s"}`, identifier), nil)
 	require.Equal(t, 200, rr.Code)
 	return tokenFromLink(t, mailer.resetLinks[sentTo], "https://ntfy.example.com/account/password/reset/")
 }
 
-// redeemResetToken submits a reset token with a new password and returns the HTTP status.
 func redeemResetToken(t *testing.T, s *Server, token, newPassword string) int {
 	return request(t, s, "POST", "/v1/account/password/reset", fmt.Sprintf(`{"token":"%s","password":"%s"}`, token, newPassword), nil).Code
 }
 
-// TestAccount_PasswordReset_StaleLinkRejectedAfterRecoveryEmailAndPasswordChange is the advisory's
-// own reproduction, end to end: a link mailed to the old recovery address must not still reset the
-// password after the owner has moved the address and picked a new password.
+// The advisory's own reproduction. Note it does not pin any single trigger -- the owner's three
+// actions are redundant here, so the isolated tests below are what hold each one.
 func TestAccount_PasswordReset_StaleLinkRejectedAfterRecoveryEmailAndPasswordChange(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)
@@ -512,8 +506,6 @@ func TestAccount_PasswordReset_StaleLinkRejectedAfterRecoveryEmailAndPasswordCha
 	})
 }
 
-// TestAccount_PasswordReset_StaleLinkRejectedAfterPasswordChange isolates the password-change
-// trigger: the recovery address never moves, so only the owner's own password change can kill it.
 func TestAccount_PasswordReset_StaleLinkRejectedAfterPasswordChange(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)
@@ -529,8 +521,6 @@ func TestAccount_PasswordReset_StaleLinkRejectedAfterPasswordChange(t *testing.T
 	})
 }
 
-// TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryMoved isolates the primary-address
-// trigger: the password never changes, so only the move can kill the link.
 func TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryMoved(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)
@@ -547,9 +537,6 @@ func TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryMoved(t *testing.T) 
 	})
 }
 
-// TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryRemoved isolates the address-removal
-// trigger: the account is left with no recovery address at all, which is the state in which a
-// reset link is most clearly meaningless.
 func TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryRemoved(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)
@@ -566,8 +553,6 @@ func TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryRemoved(t *testing.T
 	})
 }
 
-// TestAccount_PasswordReset_InvalidationIsPerUser is the second-subject check: invalidating one
-// account's link must not touch another account's outstanding link.
 func TestAccount_PasswordReset_InvalidationIsPerUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, benAuth := newEmailTestServer(t, databaseURL)
@@ -590,10 +575,7 @@ func TestAccount_PasswordReset_InvalidationIsPerUser(t *testing.T) {
 	})
 }
 
-// TestAccount_PasswordReset_LinkSurvivesUnrelatedAccountActivity is the sentinel: the guard must
-// not invalidate a link that nothing relevant has happened to. A pending (unverified) second
-// address and a settings change leave the recovery address and the password untouched, so the
-// link has to keep working -- otherwise the reset flow is broken rather than secured.
+// Sentinel against over-invalidating: nothing relevant changed, so the link must still redeem.
 func TestAccount_PasswordReset_LinkSurvivesUnrelatedAccountActivity(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)
@@ -612,10 +594,8 @@ func TestAccount_PasswordReset_LinkSurvivesUnrelatedAccountActivity(t *testing.T
 	})
 }
 
-// TestAccount_PasswordReset_LinkSurvivesCancellingPendingAddress is the second sentinel on the
-// removal seam. DELETE /v1/account/email doubles as "cancel a pending verification", and cancelling
-// an address that was never verified removes nothing from the account's recovery addresses -- so it
-// must not take an outstanding reset link with it.
+// DELETE /v1/account/email doubles as "cancel a pending verification", which removes no recovery
+// address and so must leave the link alone.
 func TestAccount_PasswordReset_LinkSurvivesCancellingPendingAddress(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s, mailer, auth := newEmailTestServer(t, databaseURL)

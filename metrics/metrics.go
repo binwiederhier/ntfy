@@ -101,18 +101,6 @@ var (
 	Devices = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_devices_total", // Devices in the Firebase device registry; set by the cluster leader only
 	})
-	DevicesByDelivery = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_devices_by_delivery_total", // ntfy_devices_total split up; delivery follows requested_delivery as apps switch
-	}, []string{"platform", "requested_delivery", "delivery"})
-	DevicesDeliveryMismatch = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_devices_delivery_mismatch_total", // Older than a day and registered in the last day, yet not on their requested delivery (a failed switch, or the app setting)
-	}, []string{"platform", "requested_delivery", "delivery"})
-	DevicesReceived = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_devices_received_total", // Devices registered in the last day, by what FCM path they got messages on (none, topic, device, both, unreported)
-	}, []string{"platform", "delivery", "received"})
-	DevicesByVersion = prometheus.NewGaugeVec(prometheus.GaugeOpts{
-		Name: "ntfy_devices_by_version_total", // By app version; the most common ones per platform, the rest as "other"
-	}, []string{"platform", "version"})
 	Subscribers = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_subscribers_total",
 	})
@@ -212,10 +200,6 @@ func init() {
 		Visitors,
 		Users,
 		Devices,
-		DevicesByDelivery,
-		DevicesDeliveryMismatch,
-		DevicesReceived,
-		DevicesByVersion,
 		Subscribers,
 		Topics,
 		TopicsUnifiedPush,

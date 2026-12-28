@@ -34,7 +34,6 @@ type queries struct {
 	selectDeviceByID           string
 	selectDeviceByFID          string
 	selectDeviceCount          string
-	selectDeviceCountGroups    string
 	selectTargetsForTopic      string
 	selectExpiredTopicDelivery string
 	selectStaleDeviceDelivery  string
@@ -229,26 +228,6 @@ func (s *Store) Count() (int, error) {
 		return 0, err
 	}
 	return count, nil
-}
-
-// CountGroups counts the devices by the fields of GroupCount, for the metrics; since is the cutoff for
-// Active and New. It reads every row, once.
-func (s *Store) CountGroups(since time.Time) ([]*GroupCount, error) {
-	cutoff := since.Unix()
-	rows, err := s.db.Query(s.queries.selectDeviceCountGroups, cutoff, cutoff)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	counts := make([]*GroupCount, 0)
-	for rows.Next() {
-		c := &GroupCount{}
-		if err := rows.Scan(&c.Platform, &c.Version, &c.RequestedDelivery, &c.Delivery, &c.Active, &c.New, &c.Received, &c.Count); err != nil {
-			return nil, err
-		}
-		counts = append(counts, c)
-	}
-	return counts, rows.Err()
 }
 
 // receivedColumns returns the received_topic and received_device columns for the app's counts; -1 if the app

@@ -7,23 +7,9 @@ import (
 
 // Queries on the device tables, which are part of the user schema (see package user)
 const (
-	sqliteSelectDeviceByIDQuery  = `SELECT id, fid FROM device WHERE id = ?`
-	sqliteSelectDeviceByFIDQuery = `SELECT id, fid FROM device WHERE fid = ?`
-	sqliteSelectDeviceCountQuery = `SELECT COUNT(*) FROM device`
-	// One scan, grouped by everything the metrics need; the parameter is the cutoff for Active and New
-	sqliteSelectDeviceCountGroupsQuery = `
-		SELECT platform, version, requested_delivery, delivery, updated_at >= ?, created_at >= ?,
-			CASE
-				WHEN received_topic < 0 THEN '` + ReceivedUnreported + `'
-				WHEN received_topic > 0 AND received_device > 0 THEN '` + ReceivedBoth + `'
-				WHEN received_topic > 0 THEN '` + ReceivedTopic + `'
-				WHEN received_device > 0 THEN '` + ReceivedDevice + `'
-				ELSE '` + ReceivedNone + `'
-			END,
-			COUNT(*)
-		FROM device
-		GROUP BY 1, 2, 3, 4, 5, 6, 7
-	`
+	sqliteSelectDeviceByIDQuery      = `SELECT id, fid FROM device WHERE id = ?`
+	sqliteSelectDeviceByFIDQuery     = `SELECT id, fid FROM device WHERE fid = ?`
+	sqliteSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
 	sqliteSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
 		FROM device_topic t
@@ -71,7 +57,6 @@ func NewSQLiteStore(d *db.DB) *Store {
 			selectDeviceByID:           sqliteSelectDeviceByIDQuery,
 			selectDeviceByFID:          sqliteSelectDeviceByFIDQuery,
 			selectDeviceCount:          sqliteSelectDeviceCountQuery,
-			selectDeviceCountGroups:    sqliteSelectDeviceCountGroupsQuery,
 			selectTargetsForTopic:      sqliteSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: sqliteSelectExpiredTopicDeliveryQuery,
 			selectStaleDeviceDelivery:  sqliteSelectStaleDeviceDeliveryQuery,

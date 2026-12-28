@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -164,105 +163,19 @@ func TestStoreCreate(t *testing.T) {
 	})
 }
 
-func TestStoreCountGroups(t *testing.T) {
+func TestStoreSavesUnreportedCounts(t *testing.T) {
 	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
-		counts, err := store.CountGroups(time.Now().Add(-24 * time.Hour))
-		require.Nil(t, err)
-		require.Empty(t, counts)
+		// An app that sends no counts (e.g. an old version) is stored as -1, unlike one that got nothing
+		id := register(t, store, newTestDevice("fid1"))
+		require.Equal(t, device.Received{Topic: -1, Device: -1}, receivedCounts(t, d, id))
 
-		// Two iOS devices on device delivery that got messages to their FID, registered just now
-		for _, fid := range []string{"fid1", "fid2"} {
-			dev := newTestDevice(fid, "alerts")
-			dev.Received = &device.Received{Device: 3}
-			register(t, store, dev)
-		}
-
-		// An iOS device asked for device delivery, created two days ago and registered an hour ago, still on topics
-		stuck := newTestDevice("fid3", "alerts")
-		stuck.Delivery = device.DeliveryTopic
-		stuck.Received = &device.Received{Topic: 2, Device: 1}
-		stuckID := register(t, store, stuck)
-		setTimes(t, d, stuckID, 48*time.Hour, time.Hour)
-
-		// An Android device on topics that reports no counts, last seen three days ago
-		android := newTestDevice("fid4")
-		android.Platform = device.PlatformAndroid
-		android.Version = "1.26.0"
-		android.RequestedDelivery = device.DeliveryTopic
-		android.Delivery = device.DeliveryTopic
-		androidID := register(t, store, android)
-		setTimes(t, d, androidID, 72*time.Hour, 72*time.Hour)
-
-		counts, err = store.CountGroups(time.Now().Add(-24 * time.Hour))
-		require.Nil(t, err)
-		sort.Slice(counts, func(i, j int) bool {
-			return counts[i].Count > counts[j].Count || (counts[i].Count == counts[j].Count && counts[i].Delivery+counts[i].Platform < counts[j].Delivery+counts[j].Platform)
-		})
-		require.Equal(t, []*device.GroupCount{
-			{
-				Platform:          device.PlatformIOS,
-				Version:           "1.9.0",
-				RequestedDelivery: device.DeliveryDevice,
-				Delivery:          device.DeliveryDevice,
-				Active:            true,
-				New:               true,
-				Received:          device.ReceivedDevice,
-				Count:             2,
-			},
-			{
-				Platform:          device.PlatformAndroid,
-				Version:           "1.26.0",
-				RequestedDelivery: device.DeliveryTopic,
-				Delivery:          device.DeliveryTopic,
-				Active:            false,
-				New:               false,
-				Received:          device.ReceivedUnreported,
-				Count:             1,
-			},
-			{
-				Platform:          device.PlatformIOS,
-				Version:           "1.9.0",
-				RequestedDelivery: device.DeliveryDevice,
-				Delivery:          device.DeliveryTopic,
-				Active:            true,
-				New:               false,
-				Received:          device.ReceivedBoth,
-				Count:             1,
-			},
-		}, counts)
-	})
-}
-
-func TestStoreCountGroupsUnreported(t *testing.T) {
-	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
-		// An app that sends no counts, e.g. an old version
-		register(t, store, newTestDevice("fid1"))
-
-		// An app that reported counts a month ago, and was then probed: the probe makes it registered now, but
-		// its counts are not current
+		// A probe makes a device registered now, but does not make its old counts current
 		probed := newTestDevice("fid2")
 		probed.Received = &device.Received{Topic: 5}
 		probedID := register(t, store, probed)
-		setTimes(t, d, probedID, 60*24*time.Hour, 30*24*time.Hour)
 		require.Nil(t, store.Touch(context.Background(), probedID, "fid2", time.Now()))
-
-		counts, err := store.CountGroups(time.Now().Add(-24 * time.Hour))
-		require.Nil(t, err)
-		received := make(map[string]int)
-		for _, c := range counts {
-			require.True(t, c.Active)
-			received[c.Received] += c.Count
-		}
-		require.Equal(t, map[string]int{device.ReceivedUnreported: 2}, received)
+		require.Equal(t, device.Received{Topic: -1, Device: -1}, receivedCounts(t, d, probedID))
 	})
-}
-
-// setTimes moves the device's creation and last registration into the past
-func setTimes(t *testing.T, d *db.DB, id string, createdAgo, updatedAgo time.Duration) {
-	t.Helper()
-	now := time.Now()
-	_, err := d.Exec(fmt.Sprintf("UPDATE device SET created_at = %d, updated_at = %d WHERE id = '%s'", now.Add(-createdAgo).Unix(), now.Add(-updatedAgo).Unix(), id))
-	require.Nil(t, err)
 }
 
 func TestStoreTargetsCarryUser(t *testing.T) {

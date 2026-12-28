@@ -18,15 +18,6 @@ const (
 	DeliveryDevice = "device"
 )
 
-// What a device received over the last 24 hours, by FCM path, as counted by CountGroups
-const (
-	ReceivedNone       = "none"
-	ReceivedTopic      = "topic"  // Only FCM topic messages
-	ReceivedDevice     = "device" // Only messages to the device's FID
-	ReceivedBoth       = "both"
-	ReceivedUnreported = "unreported" // The app sent no counts (e.g. an old version), or only a probe touched the row
-)
-
 // Errors returned by the store
 var (
 	ErrNotFound = errors.New("device not found")      // Update: the device was deleted since the caller's Lookup
@@ -64,18 +55,6 @@ type Target struct {
 	UserName      string
 	UserRole      string
 	UserSyncTopic string
-}
-
-// GroupCount is the number of devices that share all of these fields, as counted by CountGroups
-type GroupCount struct {
-	Platform          string
-	Version           string
-	RequestedDelivery string
-	Delivery          string
-	Active            bool   // Registered since the given time, so Received is current
-	New               bool   // Created since the given time
-	Received          string // ReceivedNone, ReceivedTopic, ReceivedDevice, ReceivedBoth or ReceivedUnreported
-	Count             int
 }
 
 // Context returns the logging context for the device; the ID and FID are secrets, so only prefixes are logged

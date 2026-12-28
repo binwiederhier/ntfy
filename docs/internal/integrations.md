@@ -270,7 +270,8 @@ default is, and sends to every device that reports `delivery = device`.
 **Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
 the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
 by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
-are at most that old.
+are at most that old. Both are -1 if the app sent no `received` (older apps), and a probe (`Store.Touch`) sets them to
+-1 as well, since it makes the row look registered now without making the counts current.
 
 **Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
@@ -344,19 +345,16 @@ sequenceDiagram
   are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
-- **Metrics:** see the table below. The `ntfy_devices_*` gauges come from one grouped count by the leader
-  (`countDevices`, `Store.CountGroups`); the other nodes clear them (`clearDeviceGauges`, also after losing
-  leadership), so `max` or `sum` across nodes is the leader's count. The rest are per node, and durations are
-  histograms in seconds.
+- **Metrics:** see the table below. Apart from `ntfy_devices_total`, they cover what the database never sees. It is set by the
+  leader (`countDevices`) and cleared by the other nodes (`clearDeviceGauges`), so `max` or `sum` across nodes is the
+  leader's count; the rest are per node, and durations are histograms in seconds. The rollout and correctness
+  breakdowns (by delivery, by version, delivery mismatches, received counts) are queries on the `device` table,
+  collected into Prometheus by the stats host's SQL exporter (private devops repo), not by ntfy.
 
 | Metric | Type | Meaning |
 |---|---|---|
 | `ntfy_firebase_device_sends_total{platform, result}` | counter | Sends by result: `ok`, `unregistered`, `invalid_argument`, `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the unsent `dropped`, `expired` and `limited` |
 | `ntfy_devices_total` | gauge | Registered devices, the registry size the growth alert watches |
-| `ntfy_devices_by_delivery_total{platform, requested_delivery, delivery}` | gauge | The same devices, split up; rollout progress is `delivery="device"` against `requested_delivery="device"` |
-| `ntfy_devices_delivery_mismatch_total{platform, requested_delivery, delivery}` | gauge | Devices older than a day that registered in the last day, yet are not on their requested delivery (`deviceActiveWindow`). The app switches within two registrations, so this is mostly failed switches, plus Android users who picked a delivery in the app's settings (the server can't tell them apart); it should stay small and flat |
-| `ntfy_devices_received_total{platform, delivery, received}` | gauge | Devices that registered in the last day, by the FCM paths their app got messages on over the last 24 hours (`none`, `topic`, `device`, `both`), or `unreported` if the app sent no counts (older apps) or a probe was its last sign of life (`Touch` resets the counts). On `device` delivery, `topic` means device sends don't arrive; `both` right after a switch is expected, and `topic` can be pre-switch traffic for a day. `none` also covers devices whose topics were quiet |
-| `ntfy_devices_by_version_total{platform, version}` | gauge | By app version: the 20 most common per platform (`deviceVersionMetricMax`), the rest as `other`, since anyone can register any version |
 | `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices`: `created`, `updated`, `fid_changed` (an update that replaced the FID), `conflict` (409), `invalid` (400; platform `unknown` if it isn't one), `limited` (429, the creation or change limit) and `error` (500, the database failed) |
 | `ntfy_firebase_device_lookup_duration_seconds` | histogram | `TargetsForTopic`, once per publish; its count is the number of publishes looked up |
 | `ntfy_firebase_devices_per_message` | histogram | Devices a message may go to (they get the event and may read the topic), only for messages whose topic has devices; its sum is the sends asked for, before the budget and the queues |

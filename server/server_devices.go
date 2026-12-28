@@ -5,10 +5,8 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
-	"sort"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/limit"
@@ -42,13 +40,6 @@ const (
 	deviceRegistrationLimited    = "limited"     // 429: the device creation or change limit
 	deviceRegistrationError      = "error"       // 500: the database failed
 	devicePlatformUnknown        = "unknown"     // Platform label of a registration without a valid platform
-
-	// Device gauges: a device is stuck in a switch if it is older than this and registered within it, yet not on
-	// its requested delivery (the app switches within two registrations). The versions gauge has the most common
-	// versions per platform, and the rest as "other", since anyone can register any version.
-	deviceActiveWindow      = 24 * time.Hour
-	deviceVersionMetricMax  = 20
-	deviceVersionMetricRest = "other"
 
 	// Device send limit = daily message limit x this, so a topic with many devices can't turn each publish into
 	// thousands of FCM sends (see visitor.deviceSendRule). A message to more devices than the publisher has left
@@ -237,82 +228,23 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	return nil
 }
 
-// countDevices exports the registry size and the device gauges, from one grouped count. Only the leader counts,
-// since the registry is shared and a count over every row is not free.
+// countDevices exports the registry size; only the leader counts, since the registry is shared
 func (s *Server) countDevices() {
 	if s.devices == nil {
 		return
 	}
-	groups, err := s.devices.CountGroups(time.Now().Add(-deviceActiveWindow))
+	count, err := s.devices.Count()
 	if err != nil {
 		log.Tag(tagManager).Err(err).Warn("Error counting devices")
 		return
 	}
-	total := 0
-	byDelivery := make(map[[3]string]int)
-	stuck := make(map[[3]string]int)
-	received := make(map[[3]string]int)
-	versions := make(map[[2]string]int)
-	for _, g := range groups {
-		total += g.Count
-		byDelivery[[3]string{g.Platform, g.RequestedDelivery, g.Delivery}] += g.Count
-		if g.Active && !g.New && g.Delivery != g.RequestedDelivery {
-			stuck[[3]string{g.Platform, g.RequestedDelivery, g.Delivery}] += g.Count
-		}
-		if g.Active {
-			received[[3]string{g.Platform, g.Delivery, g.Received}] += g.Count // Inactive devices' counts are stale
-		}
-		versions[[2]string{g.Platform, g.Version}] += g.Count
-	}
-	metrics.Devices.Set(float64(total))
-	setDeviceGauge(metrics.DevicesByDelivery, byDelivery)
-	setDeviceGauge(metrics.DevicesDeliveryMismatch, stuck)
-	setDeviceGauge(metrics.DevicesReceived, received)
-	metrics.DevicesByVersion.Reset()
-	for key, count := range topDeviceVersions(versions) {
-		metrics.DevicesByVersion.WithLabelValues(key[0], key[1]).Set(float64(count))
-	}
+	metrics.Devices.Set(float64(count))
 }
 
-// clearDeviceGauges removes the device counts of a node that is not the leader (anymore), so that max() over
+// clearDeviceGauges removes the device count of a node that is not the leader (anymore), so that max() over
 // the nodes is the leader's count, not a stale one
 func clearDeviceGauges() {
 	metrics.Devices.Set(0)
-	metrics.DevicesByDelivery.Reset()
-	metrics.DevicesDeliveryMismatch.Reset()
-	metrics.DevicesReceived.Reset()
-	metrics.DevicesByVersion.Reset()
-}
-
-// setDeviceGauge replaces all series of the gauge, so series without devices go away
-func setDeviceGauge(gauge *prometheus.GaugeVec, counts map[[3]string]int) {
-	gauge.Reset()
-	for labels, count := range counts {
-		gauge.WithLabelValues(labels[0], labels[1], labels[2]).Set(float64(count))
-	}
-}
-
-// topDeviceVersions keeps the deviceVersionMetricMax most common versions per platform, and adds up the rest
-// as deviceVersionMetricRest, so that made-up versions can't blow up the number of series
-func topDeviceVersions(versions map[[2]string]int) map[[2]string]int {
-	byPlatform := make(map[string][][2]string)
-	for key := range versions {
-		byPlatform[key[0]] = append(byPlatform[key[0]], key)
-	}
-	top := make(map[[2]string]int)
-	for platform, keys := range byPlatform {
-		sort.Slice(keys, func(i, j int) bool {
-			return versions[keys[i]] > versions[keys[j]] || (versions[keys[i]] == versions[keys[j]] && keys[i][1] < keys[j][1])
-		})
-		for i, key := range keys {
-			if i < deviceVersionMetricMax {
-				top[key] = versions[key]
-			} else {
-				top[[2]string{platform, deviceVersionMetricRest}] += versions[key]
-			}
-		}
-	}
-	return top
 }
 
 // pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry), and

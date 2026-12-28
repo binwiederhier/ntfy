@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
@@ -216,66 +215,6 @@ func TestServer_Devices_RegistrationMetrics(t *testing.T) {
 	})
 }
 
-func TestServer_Devices_CountMetrics(t *testing.T) {
-	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		conf := newTestConfig(t, databaseURL)
-		conf.FirebaseDefaultDelivery = device.DeliveryDevice
-		s := newTestServerWithDevices(t, conf)
-		register := func(body string) string {
-			t.Helper()
-			rr := request(t, s, "POST", "/v1/devices", body, nil)
-			require.Equal(t, 200, rr.Code)
-			return toDeviceResponse(t, rr.Body.String()).ID
-		}
-
-		// iOS: one device that switched and gets messages to its FID; one that should have, and still gets them
-		// on FCM topics, registered an hour ago and created two days ago
-		register(`{"fid":"t1","platform":"ios","version":"1.9.0","delivery":"device","topics":[],"received":{"device":4}}`)
-		stuck := register(`{"fid":"t2","platform":"ios","version":"1.9.0","topics":[],"received":{"topic":3}}`)
-		setDeviceTimes(t, s, conf, stuck, 48*time.Hour, time.Hour)
-
-		// Android: one that just registered and has not switched yet (not stuck), one on device delivery that
-		// got nothing over FCM at all, and one last seen three days ago (not stuck: not active)
-		register(`{"fid":"t3","platform":"android","version":"1.27.0","topics":[]}`)
-		register(`{"fid":"t4","platform":"android","version":"1.27.0","delivery":"device","topics":[]}`)
-		gone := register(`{"fid":"t5","platform":"android","version":"1.26.0","topics":[],"received":{"topic":1}}`)
-		setDeviceTimes(t, s, conf, gone, 72*time.Hour, 72*time.Hour)
-
-		s.execManager()
-		require.Equal(t, float64(5), testutil.ToFloat64(metrics.Devices))
-		requireGauges(t, metrics.DevicesByDelivery, map[string]float64{
-			"ios/device/device":     1,
-			"ios/device/topic":      1,
-			"android/device/topic":  2,
-			"android/device/device": 1,
-		})
-		requireGauges(t, metrics.DevicesDeliveryMismatch, map[string]float64{
-			"ios/device/topic": 1,
-		})
-		requireGauges(t, metrics.DevicesReceived, map[string]float64{
-			"ios/device/device":         1,
-			"ios/topic/topic":           1,
-			"android/topic/unreported":  1,
-			"android/device/unreported": 1,
-		})
-		requireGauges(t, metrics.DevicesByVersion, map[string]float64{
-			"ios/1.9.0":      2,
-			"android/1.27.0": 2,
-			"android/1.26.0": 1,
-		})
-
-		// The stuck device switches: it leaves the stuck gauge, and series without devices go away
-		register(`{"id":"` + stuck + `","fid":"t2","platform":"ios","version":"1.9.0","delivery":"device","topics":[],"received":{"device":1}}`)
-		s.execManager()
-		requireGauges(t, metrics.DevicesDeliveryMismatch, map[string]float64{})
-		requireGauges(t, metrics.DevicesReceived, map[string]float64{
-			"ios/device/device":         2,
-			"android/topic/unreported":  1,
-			"android/device/unreported": 1,
-		})
-	})
-}
-
 func TestServer_Devices_RegistrationErrorMetric(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		// A registration the database fails is counted, or the apps would fall back to FCM topics unnoticed
@@ -290,10 +229,10 @@ func TestServer_Devices_RegistrationErrorMetric(t *testing.T) {
 	})
 }
 
-func TestServer_Devices_CountMetricsClearedOnLeadershipLoss(t *testing.T) {
+func TestServer_Devices_CountGaugeClearedOnLeadershipLoss(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// A node that is no longer the leader must not keep exporting its last counts, or max() over the
-		// nodes would keep counts that went down on the new leader
+		// A node that is no longer the leader must not keep exporting its last count, or max() over the nodes
+		// would keep a count that went down on the new leader
 		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
 		b := &fakeCluster{}
 		s.cluster = b
@@ -301,46 +240,11 @@ func TestServer_Devices_CountMetricsClearedOnLeadershipLoss(t *testing.T) {
 		require.Equal(t, 200, rr.Code)
 		s.execManager()
 		require.Equal(t, float64(1), testutil.ToFloat64(metrics.Devices))
-		require.Equal(t, 1, testutil.CollectAndCount(metrics.DevicesByDelivery))
 
 		b.setLeader(false)
 		s.execManager()
 		require.Equal(t, float64(0), testutil.ToFloat64(metrics.Devices))
-		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesByDelivery))
-		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesDeliveryMismatch))
-		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesReceived))
-		require.Equal(t, 0, testutil.CollectAndCount(metrics.DevicesByVersion))
 	})
-}
-
-func TestServer_Devices_VersionMetricCapped(t *testing.T) {
-	forEachBackend(t, func(t *testing.T, databaseURL string) {
-		// Anyone can register any version, so only the most common ones get their own series
-		s := newTestServerWithDevices(t, newTestConfig(t, databaseURL))
-		for i := 0; i < deviceVersionMetricMax+3; i++ {
-			d := &device.Device{FID: "t" + strconv.Itoa(i), Platform: device.PlatformIOS, Version: "junk" + strconv.Itoa(i), RequestedDelivery: device.DeliveryTopic, Delivery: device.DeliveryTopic}
-			_, _, err := s.devices.Create(d)
-			require.Nil(t, err)
-		}
-		for i := 0; i < 2; i++ {
-			d := &device.Device{FID: "common" + strconv.Itoa(i), Platform: device.PlatformIOS, Version: "1.9.0", RequestedDelivery: device.DeliveryTopic, Delivery: device.DeliveryTopic}
-			_, _, err := s.devices.Create(d)
-			require.Nil(t, err)
-		}
-		s.execManager()
-		require.Equal(t, deviceVersionMetricMax+1, testutil.CollectAndCount(metrics.DevicesByVersion))
-		require.Equal(t, float64(2), testutil.ToFloat64(metrics.DevicesByVersion.WithLabelValues(device.PlatformIOS, "1.9.0")))
-		require.Equal(t, float64(4), testutil.ToFloat64(metrics.DevicesByVersion.WithLabelValues(device.PlatformIOS, deviceVersionMetricRest)))
-	})
-}
-
-// requireGauges checks that the gauge has exactly the expected series, keyed by their label values joined with "/"
-func requireGauges(t *testing.T, gauge *prometheus.GaugeVec, expected map[string]float64) {
-	t.Helper()
-	require.Equal(t, len(expected), testutil.CollectAndCount(gauge))
-	for key, value := range expected {
-		require.Equal(t, value, testutil.ToFloat64(gauge.WithLabelValues(strings.Split(key, "/")...)), key)
-	}
 }
 
 func TestServer_Devices_TooManyTopics(t *testing.T) {
@@ -444,12 +348,6 @@ func newTestServerWithDevices(t *testing.T, conf *Config) *Server {
 		s.devices = device.NewSQLiteStore(userDB)
 	}
 	return s
-}
-
-// setDeviceTimes moves the device's creation and last registration into the past
-func setDeviceTimes(t *testing.T, s *Server, conf *Config, id string, createdAgo, updatedAgo time.Duration) {
-	now := time.Now()
-	execDeviceQuery(t, s, conf, fmt.Sprintf("UPDATE device SET created_at = %d, updated_at = %d WHERE id = '%s'", now.Add(-createdAgo).Unix(), now.Add(-updatedAgo).Unix(), id))
 }
 
 // execDeviceQuery runs the query on the database that has the device tables

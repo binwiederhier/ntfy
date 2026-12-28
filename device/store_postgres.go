@@ -9,20 +9,6 @@ const (
 	postgresSelectDeviceByIDQuery  = `SELECT id, fid FROM device WHERE id = $1`
 	postgresSelectDeviceByFIDQuery = `SELECT id, fid FROM device WHERE fid = $1`
 	postgresSelectDeviceCountQuery = `SELECT COUNT(*) FROM device`
-	// One scan, grouped by everything the metrics need; the parameter is the cutoff for Active and New
-	postgresSelectDeviceCountGroupsQuery = `
-		SELECT platform, version, requested_delivery, delivery, updated_at >= $1, created_at >= $2,
-			CASE
-				WHEN received_topic < 0 THEN '` + ReceivedUnreported + `'
-				WHEN received_topic > 0 AND received_device > 0 THEN '` + ReceivedBoth + `'
-				WHEN received_topic > 0 THEN '` + ReceivedTopic + `'
-				WHEN received_device > 0 THEN '` + ReceivedDevice + `'
-				ELSE '` + ReceivedNone + `'
-			END,
-			COUNT(*)
-		FROM device
-		GROUP BY 1, 2, 3, 4, 5, 6, 7
-	`
 	// The delivery is inlined, not a parameter, so that generic plans can use the partial index idx_device_delivery_device
 	postgresSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user_name, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
@@ -72,7 +58,6 @@ func NewPostgresStore(d *db.DB) *Store {
 			selectDeviceByID:           postgresSelectDeviceByIDQuery,
 			selectDeviceByFID:          postgresSelectDeviceByFIDQuery,
 			selectDeviceCount:          postgresSelectDeviceCountQuery,
-			selectDeviceCountGroups:    postgresSelectDeviceCountGroupsQuery,
 			selectTargetsForTopic:      postgresSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: postgresSelectExpiredTopicDeliveryQuery,
 			selectStaleDeviceDelivery:  postgresSelectStaleDeviceDeliveryQuery,

@@ -3911,3 +3911,61 @@ func newTestSQLiteManager(filename, startupQueries string, config *Config) (*Man
 	}
 	return NewSQLiteManager(d, startupQueries, config)
 }
+
+// TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword covers the CLI and admin-API paths
+// (`ntfy user change-pass` and PUT /v1/users both call ChangePassword), which never go through the
+// account HTTP handlers. See GHSA-m9m8-2vc6-xgv4.
+func TestUser_MagicLink_PasswordReset_InvalidatedByChangePassword(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		ben, err := a.User("ben")
+		require.Nil(t, err)
+
+		philToken, err := a.AddMagicLink(MagicLinkKindPasswordReset, phil.ID, "", time.Hour)
+		require.Nil(t, err)
+		benToken, err := a.AddMagicLink(MagicLinkKindPasswordReset, ben.ID, "", time.Hour)
+		require.Nil(t, err)
+
+		require.Nil(t, a.ChangePassword("phil", "phil-new", false))
+
+		// Phil's link is gone, Ben's is untouched
+		_, err = a.MagicLinkByToken(philToken)
+		require.ErrorIs(t, err, ErrMagicLinkNotFound)
+		m, err := a.MagicLinkByToken(benToken)
+		require.Nil(t, err)
+		require.Equal(t, ben.ID, m.UserID)
+
+		// And the password change itself still worked
+		_, err = a.Authenticate("phil", "phil-new")
+		require.Nil(t, err)
+	})
+}
+
+// TestUser_MagicLink_EmailVerifySurvivesPasswordChange is the cross-kind sentinel: changing a
+// password must not make a pending address unverifiable. Only password_reset links are dropped.
+func TestUser_MagicLink_EmailVerifySurvivesPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+
+		verifyToken, err := a.AddMagicLink(MagicLinkKindEmailVerify, phil.ID, "phil@example.com", time.Hour)
+		require.Nil(t, err)
+
+		require.Nil(t, a.ChangePassword("phil", "phil-new", false))
+
+		m, err := a.MagicLinkByToken(verifyToken)
+		require.Nil(t, err)
+		require.Equal(t, MagicLinkKindEmailVerify, m.Kind)
+		require.Equal(t, "phil@example.com", m.Email)
+
+		// Still redeemable
+		_, err = a.VerifyEmail(verifyToken)
+		require.Nil(t, err)
+	})
+}

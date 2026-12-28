@@ -2507,6 +2507,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.39.1 (UNRELEASED)
+
+**Security:**
+
+* Invalidate outstanding password-reset links when the account password is changed, or when the recovery e-mail address is changed or removed, so a link that was already mailed out can no longer be redeemed after the owner has secured the account ([GHSA-m9m8-2vc6-xgv4](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-m9m8-2vc6-xgv4), thanks to hatae for reporting)
+
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
 This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,

@@ -302,9 +302,18 @@ func (a *Manager) ChangePassword(username, password string, hashed bool) error {
 	})
 }
 
-// changePasswordHashTx changes a user's password hash in the database
+// changePasswordHashTx changes a user's password hash in the database, and in the same transaction
+// invalidates any outstanding password-reset link for that account: a link mailed out before the
+// new password was chosen must not be redeemable afterwards (GHSA-m9m8-2vc6-xgv4). Every password
+// write funnels through here -- the account API, the admin API, the CLI, provisioned-user sync, and
+// reset redemption itself -- so no caller can forget to do it. Email-verification links are a
+// different kind and are deliberately left alone: changing a password is no reason to make a
+// pending address unverifiable.
 func (a *Manager) changePasswordHashTx(tx *sql.Tx, username, hash string) error {
 	if _, err := tx.Exec(a.queries.updateUserPass, hash, username); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(a.queries.deleteMagicLinkResetByUsername, string(MagicLinkKindPasswordReset), username); err != nil {
 		return err
 	}
 	return nil
@@ -1508,9 +1517,22 @@ func (a *Manager) AddEmail(userID, email string) error {
 // RemoveEmail deletes a verified email address from the user with the given user ID.
 // Removing the primary email leaves the account with no primary -- there is deliberately
 // no auto-promotion of another verified address; the user is nudged to pick a new one.
+//
+// It also invalidates any outstanding password-reset link for the account, in the same transaction
+// (GHSA-m9m8-2vc6-xgv4). That is intentionally not conditional on the removed address being the
+// primary one: it costs a single statement on a cold path, it needs no extra read, and reaching
+// this call at all requires the current password, so a user who is mid-reset (i.e. locked out)
+// cannot trip it. Re-requesting a reset after touching your addresses is the safe default.
 func (a *Manager) RemoveEmail(userID, email string) error {
-	_, err := a.db.Exec(a.queries.deleteEmail, userID, email)
-	return err
+	return db.ExecTx(a.db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(a.queries.deleteEmail, userID, email); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(a.queries.deleteMagicLinkResetPassword, string(MagicLinkKindPasswordReset), userID); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // PrimaryEmail returns the user's primary (recovery) email address, or an empty string if
@@ -1605,6 +1627,12 @@ func (a *Manager) setPrimaryEmailTx(tx *sql.Tx, userID, email string) error {
 	}
 	if affected == 0 {
 		return ErrEmailNotFound // Address not verified on this account
+	}
+	// The recovery address has moved, so any reset link already mailed to the old one is no longer
+	// the account owner's to receive and must not stay redeemable (GHSA-m9m8-2vc6-xgv4). Done after
+	// the checks above, so a rejected set-primary leaves an outstanding link alone.
+	if _, err := tx.Exec(a.queries.deleteMagicLinkResetPassword, string(MagicLinkKindPasswordReset), userID); err != nil {
+		return err
 	}
 	return nil
 }

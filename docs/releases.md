@@ -2564,6 +2564,8 @@ or per subscription from the topic's menu.
 
 **Bug fixes + maintenance:**
 
+* Fix subscriptions added through `ntfy://` links on F-Droid not using instant delivery, so messages only arrived on refresh ([ntfy-android#204](https://github.com/binwiederhier/ntfy-android/pull/204), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
+* Fix message search treating `%` and `_` as wildcards ([ntfy-android#225](https://github.com/binwiederhier/ntfy-android/issues/225), [ntfy-android#226](https://github.com/binwiederhier/ntfy-android/pull/226), thanks to [@growvv](https://github.com/growvv) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
 * Fix messages being skipped by the next poll when an earlier push was dropped, by moving the poll position only on polls and stream reads, not on pushes ([ntfy-android#221](https://github.com/binwiederhier/ntfy-android/pull/221))
 * Fix long messages staying truncated on subscriptions without instant delivery, by fetching the full message when the push was cut to fit Firebase's size limit ([#1515](https://github.com/binwiederhier/ntfy/issues/1515), [ntfy-android#186](https://github.com/binwiederhier/ntfy-android/pull/186), thanks to [@lerrrii](https://github.com/lerrrii) for reporting, and [@tomballgithub](https://github.com/tomballgithub) for the contribution)
 * Fix a possible crash when log lines are scrubbed while scrub terms are added ([ntfy-android#184](https://github.com/binwiederhier/ntfy-android/pull/184), thanks to [@jpantonow](https://github.com/jpantonow) for the contribution)

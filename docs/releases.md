@@ -2596,3 +2596,9 @@ or per subscription from the topic's menu.
 
 * Update translations from Weblate. Thanks to all the contributors!
 * Add Arabic (العربية) and Hungarian (Magyar) to the language selector
+
+### ntfy Android v1.28.0 (UNRELEASED)
+
+**Bug fixes + maintenance:**
+
+* Shrink and optimize the app with R8, which makes the download about half as large (the Google Play APK goes from 11.1 MB to 5.9 MB, F-Droid from 9.9 MB to 5.4 MB) ([ntfy-android#228](https://github.com/binwiederhier/ntfy-android/pull/228))

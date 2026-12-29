@@ -270,8 +270,7 @@ default is, and sends to every device that reports `delivery = device`.
 **Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
 the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
 by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
-are at most that old. Both are -1 if the app sent no `received` (older apps), and a probe (`Store.Touch`) sets them to
--1 as well, since it makes the row look registered now without making the counts current.
+are at most that old.
 
 **Registry size.** The registry has no cap; the leader exports its size as the `ntfy_devices_total` gauge, which is
 there to alert on. A device on `topic` delivery loses nothing when its row goes: its app still gets FCM topic messages,
@@ -349,7 +348,7 @@ sequenceDiagram
   leader (`countDevices`) and cleared by the other nodes (`clearDeviceGauges`), so `max` or `sum` across nodes is the
   leader's count; the rest are per node, and durations are histograms in seconds. The rollout and correctness
   breakdowns (by delivery, by version, delivery mismatches, received counts) are queries on the `device` table,
-  collected into Prometheus by the stats host's SQL exporter (private devops repo), not by ntfy.
+  collected into Prometheus by postgres_exporter on the stats host (private devops repo), not by ntfy.
 
 | Metric | Type | Meaning |
 |---|---|---|

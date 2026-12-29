@@ -163,21 +163,6 @@ func TestStoreCreate(t *testing.T) {
 	})
 }
 
-func TestStoreSavesUnreportedCounts(t *testing.T) {
-	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
-		// An app that sends no counts (e.g. an old version) is stored as -1, unlike one that got nothing
-		id := register(t, store, newTestDevice("fid1"))
-		require.Equal(t, device.Received{Topic: -1, Device: -1}, receivedCounts(t, d, id))
-
-		// A probe makes a device registered now, but does not make its old counts current
-		probed := newTestDevice("fid2")
-		probed.Received = &device.Received{Topic: 5}
-		probedID := register(t, store, probed)
-		require.Nil(t, store.Touch(context.Background(), probedID, "fid2", time.Now()))
-		require.Equal(t, device.Received{Topic: -1, Device: -1}, receivedCounts(t, d, probedID))
-	})
-}
-
 func TestStoreTargetsCarryUser(t *testing.T) {
 	forEachBackendWithUsers(t, func(t *testing.T, store *device.Store, _ *db.DB, manager *user.Manager) {
 		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false, false))
@@ -642,12 +627,12 @@ func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery st
 func TestStoreSavesReceivedCounts(t *testing.T) {
 	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
 		dev := newTestDevice("fid1", "news")
-		dev.Received = &device.Received{Topic: 1, Device: 2}
+		dev.Received = device.Received{Topic: 1, Device: 2}
 		id := register(t, store, dev)
 		require.Equal(t, device.Received{Topic: 1, Device: 2}, receivedCounts(t, d, id))
 
 		// A registration replaces the counts: they are the app's sums over the last 24 hours
-		dev.Received = &device.Received{Device: 7}
+		dev.Received = device.Received{Device: 7}
 		register(t, store, dev)
 		require.Equal(t, device.Received{Device: 7}, receivedCounts(t, d, id))
 	})

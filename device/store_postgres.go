@@ -32,7 +32,7 @@ const (
 		ORDER BY updated_at
 		LIMIT $2
 	`
-	postgresTouchDeviceQuery  = `UPDATE device SET updated_at = $1, received_topic = -1, received_device = -1 WHERE id = $2 AND fid = $3`
+	postgresTouchDeviceQuery  = `UPDATE device SET updated_at = $1 WHERE id = $2 AND fid = $3`
 	postgresInsertDeviceQuery = `
 		INSERT INTO device (id, fid, platform, version, user_id, last_ip, requested_delivery, delivery, received_topic, received_device, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)

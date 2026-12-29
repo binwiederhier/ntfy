@@ -138,7 +138,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		Topics:            topics,
 	}
 	if req.Received != nil {
-		d.Received = &device.Received{
+		d.Received = device.Received{
 			Topic:  max(req.Received.Topic, 0),
 			Device: max(req.Received.Device, 0),
 		}

@@ -97,12 +97,11 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 			eligible = append(eligible, target)
 		}
 	}
-	if len(targets) > 0 {
-		metrics.FirebaseDevicesPerMessage.Observe(float64(len(eligible)))
-	}
 	if len(eligible) == 0 {
 		return
-	} else if !publisher.AllowDeviceSends(len(eligible)) {
+	}
+	metrics.FirebaseDevicesPerMessage.Observe(float64(len(eligible)))
+	if !publisher.AllowDeviceSends(len(eligible)) {
 		for _, target := range eligible {
 			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultLimited).Inc()
 		}

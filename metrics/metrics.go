@@ -41,8 +41,8 @@ var (
 		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict, invalid, limited, error)
 	}, []string{"platform", "result"})
 	FirebaseDevicesPerMessage = prometheus.NewHistogram(prometheus.HistogramOpts{
-		Name:    "ntfy_firebase_devices_per_message", // Devices a message may go to (they get the event and may read the topic), for messages whose topic has devices
-		Buckets: []float64{0, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 25000, 100000},
+		Name:    "ntfy_firebase_devices_per_message", // Devices a message may go to (they get the event and may read the topic), for messages that go to at least one
+		Buckets: []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 25000, 100000},
 	})
 	FirebaseDeviceQueueDepth = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "ntfy_firebase_device_queue_depth", // Sends waiting for a worker, across all workers

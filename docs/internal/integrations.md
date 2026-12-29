@@ -357,7 +357,7 @@ sequenceDiagram
 | `ntfy_devices_total` | gauge | Registered devices, the registry size the growth alert watches |
 | `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices`: `created`, `updated`, `fid_changed` (an update that replaced the FID), `conflict` (409), `invalid` (400; platform `unknown` if it isn't one), `limited` (429, the creation or change limit) and `error` (500, the database failed) |
 | `ntfy_firebase_device_lookup_duration_seconds` | histogram | `TargetsForTopic`, once per publish; its count is the number of publishes looked up |
-| `ntfy_firebase_devices_per_message` | histogram | Devices a message may go to (they get the event and may read the topic), only for messages whose topic has devices; its sum is the sends asked for, before the budget and the queues |
+| `ntfy_firebase_devices_per_message` | histogram | Devices a message may go to (they get the event and may read the topic), only for messages that go to at least one; its sum is the sends asked for, before the budget and the queues |
 | `ntfy_firebase_device_queue_depth` | gauge | Sends waiting for a worker, across all workers; the limit is `queueLimit` |
 | `ntfy_firebase_device_queue_wait_seconds` | histogram | From queued to taken by a worker, buckets up to `jobTTL`; expired jobs are above the last bucket |
 | `ntfy_firebase_device_send_duration_seconds` | histogram | One FCM call including the SDK's retries, buckets up to `sendTimeout` |

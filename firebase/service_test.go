@@ -291,7 +291,6 @@ func TestService_MetricsDevicesPerMessageExcludesDenied(t *testing.T) {
 	registerTestDevice(t, store, "android1", device.PlatformAndroid, "mytopic", "secret")
 	registerTestDevice(t, store, "android2", device.PlatformAndroid, "secret")
 	messages, devices := histogramStats(t, metrics.FirebaseDevicesPerMessage)
-	zeros := histogramBucket(t, metrics.FirebaseDevicesPerMessage, 0)
 
 	s.Send(model.NewDefaultMessage("secret", "hi"), newTestPublisher())
 	s.Send(model.NewDefaultMessage("mytopic", "hi"), newTestPublisher())
@@ -300,9 +299,8 @@ func TestService_MetricsDevicesPerMessageExcludesDenied(t *testing.T) {
 	})
 	require.Equal(t, []string{"android1", "ios1"}, sender.FIDs())
 	messagesAfter, devicesAfter := histogramStats(t, metrics.FirebaseDevicesPerMessage)
-	require.Equal(t, messages+2, messagesAfter) // A message nobody may read counts, with no devices
+	require.Equal(t, messages+1, messagesAfter) // A message nobody may read goes to no devices, so it doesn't count
 	require.Equal(t, devices+2, devicesAfter)
-	require.Equal(t, zeros+1, histogramBucket(t, metrics.FirebaseDevicesPerMessage, 0)) // In its own bucket, not with the 1s
 }
 
 func TestService_MetricsQueueDepth(t *testing.T) {
@@ -394,22 +392,6 @@ func histogramStats(t *testing.T, histogram prometheus.Histogram) (count uint64,
 	require.Len(t, families, 1)
 	h := families[0].GetMetric()[0].GetHistogram()
 	return h.GetSampleCount(), h.GetSampleSum()
-}
-
-// histogramBucket returns the cumulative count of a histogram's bucket with the given upper bound
-func histogramBucket(t *testing.T, histogram prometheus.Histogram, upperBound float64) uint64 {
-	registry := prometheus.NewRegistry()
-	require.Nil(t, registry.Register(histogram))
-	families, err := registry.Gather()
-	require.Nil(t, err)
-	require.Len(t, families, 1)
-	for _, bucket := range families[0].GetMetric()[0].GetHistogram().GetBucket() {
-		if bucket.GetUpperBound() == upperBound {
-			return bucket.GetCumulativeCount()
-		}
-	}
-	require.Failf(t, "no such bucket", "histogram has no bucket with upper bound %v", upperBound)
-	return 0
 }
 
 func waitFor(t *testing.T, f func() bool) {

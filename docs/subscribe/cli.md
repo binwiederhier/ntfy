@@ -23,6 +23,11 @@ you may want to edit the `default-host` option:
 default-host: https://ntfy.myhost.com
 ```
 
+!!! info
+    Without a config file, the ntfy CLI expands short topic names like `mytopic` to `https://ntfy.sh/mytopic`. If you
+    self-host, set `default-host` for every user and machine that runs the CLI, or pass the full topic URL
+    (e.g. `ntfy publish ntfy.myhost.com/mytopic "Hi"`).
+
 ## Publish messages
 You can send messages with the ntfy CLI using the `ntfy publish` command (or any of its aliases `pub`, `send` or 
 `trigger`). There are a lot of examples on the page about [publishing messages](../publish.md), but here are a few

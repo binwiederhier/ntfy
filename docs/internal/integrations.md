@@ -122,7 +122,8 @@ gRPC, OpenTelemetry and the Google Cloud libraries.
 
 - **Auth** (`fcm/client.go`): `golang.org/x/oauth2/jwt` signs an RS256 JWT with the service account key of
   `firebase-key-file` and exchanges it at the key file's `token_uri` for an access token (valid for 1h), which is
-  fetched on the first send and again when it expires. The key is parsed on the first send, so a bad key fails the
+  fetched on the first send and again when it expires, by one send at a time; a send waits for it no longer than
+  its own deadline. The key is parsed on the first send, so a bad key fails the
   sends, not the start of the server.
 - **Request**: `POST https://fcm.googleapis.com/v1/projects/<project_id>/messages:send`, one request per message (no
   batching), body `{"message":{...}}` plus `"validate_only":true` for probes. The bodies are pinned byte for byte in

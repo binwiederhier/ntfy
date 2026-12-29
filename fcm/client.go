@@ -3,6 +3,7 @@
 package fcm
 
 import (
+	"cmp"
 	"context"
 	_ "embed" // For the SDK version
 	"encoding/json"
@@ -21,9 +22,10 @@ import (
 
 const (
 	serviceAccountType = "service_account"
-	requestTimeout     = 30 * time.Second // Of one attempt, or of getting an access token
-	idleConnsPerHost   = 100              // Go keeps 2 by default, far too few for concurrent sends on HTTP/1.1
-	http2PingTimeout   = 31 * time.Second // A silent HTTP/2 connection is pinged, and closed if it is dead
+	defaultTokenURL    = "https://oauth2.googleapis.com/token" // If the key file has none
+	requestTimeout     = 30 * time.Second                      // Of one attempt, or of getting an access token
+	idleConnsPerHost   = 100                                   // Go keeps 2 by default, far too few for concurrent sends on HTTP/1.1
+	http2PingTimeout   = 31 * time.Second                      // A silent HTTP/2 connection is pinged, and closed if it is dead
 )
 
 var (
@@ -89,31 +91,85 @@ func readServiceAccountKey(keyFile string) (*serviceAccountKey, error) {
 	return &key, nil
 }
 
-// newHTTPClient creates an HTTP client that adds the service account's access token to each request.
-// The token is fetched on the first request, and again when it expires.
+// newHTTPClient creates an HTTP client that adds the service account's access token to each request
 func newHTTPClient(key *serviceAccountKey) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = idleConnsPerHost
 	transport.HTTP2 = &http.HTTP2Config{
 		SendPingTimeout: http2PingTimeout,
 	}
-	tokenClient := &http.Client{
-		Transport: transport,
-		Timeout:   requestTimeout,
+	return &http.Client{
+		Transport: &authTransport{
+			base:      transport,
+			tokenConf: newTokenConfig(key),
+			fetching:  make(chan struct{}, 1),
+		},
+		Timeout: requestTimeout,
 	}
-	tokenConf := &jwt.Config{
+}
+
+// authTransport adds the access token to each request. It is what oauth2.Transport does, except that
+// getting a token ends with the request's context, so that a stalled token endpoint cannot hold up a
+// send beyond its deadline.
+type authTransport struct {
+	base      http.RoundTripper
+	tokenConf *jwt.Config
+	token     *oauth2.Token
+	fetching  chan struct{} // Held while reading or replacing the token, so that only one request fetches it
+}
+
+type roundTripFunc func(req *http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+// RoundTrip sends the request with the access token, which it fetches first if there is no valid one
+func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	token, err := t.validToken(req.Context())
+	if err != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		return nil, err
+	}
+	req = req.Clone(req.Context())
+	token.SetAuthHeader(req)
+	return t.base.RoundTrip(req)
+}
+
+func (t *authTransport) validToken(ctx context.Context) (*oauth2.Token, error) {
+	select {
+	case t.fetching <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-t.fetching }()
+	if t.token.Valid() {
+		return t.token, nil
+	}
+	// The jwt package sends its request without a context, so we add ours on the way out
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	tokenClient := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return t.base.RoundTrip(req.WithContext(ctx))
+		}),
+	}
+	token, err := t.tokenConf.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, tokenClient)).Token()
+	if err != nil {
+		return nil, err
+	}
+	t.token = token
+	return token, nil
+}
+
+func newTokenConfig(key *serviceAccountKey) *jwt.Config {
+	return &jwt.Config{
 		Email:        key.ClientEmail,
 		PrivateKey:   []byte(key.PrivateKey),
 		PrivateKeyID: key.PrivateKeyID,
 		Scopes:       internal.FirebaseScopes,
-		TokenURL:     key.TokenURI,
-	}
-	tokenSource := tokenConf.TokenSource(context.WithValue(context.Background(), oauth2.HTTPClient, tokenClient))
-	return &http.Client{
-		Transport: &oauth2.Transport{
-			Source: tokenSource,
-			Base:   transport,
-		},
-		Timeout: requestTimeout,
+		TokenURL:     cmp.Or(key.TokenURI, defaultTokenURL),
 	}
 }

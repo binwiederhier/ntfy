@@ -1,4 +1,4 @@
-package fcm_test
+package fcm
 
 import (
 	"context"
@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"heckel.io/ntfy/v2/fcm"
 	"heckel.io/ntfy/v2/fcm/errorutils"
 	"heckel.io/ntfy/v2/fcm/fcmtest"
 	"heckel.io/ntfy/v2/fcm/messaging"
@@ -18,7 +18,7 @@ import (
 
 func TestNewClient_SendsAsServiceAccount(t *testing.T) {
 	server := fcmtest.NewServer(t)
-	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
+	client, err := NewClient(server.KeyFile, WithEndpoint(server.URL))
 	require.Nil(t, err)
 
 	for i := 0; i < 3; i++ {
@@ -43,7 +43,7 @@ func TestNewClient_SendsAsServiceAccount(t *testing.T) {
 
 func TestNewClient_SendDryRun(t *testing.T) {
 	server := fcmtest.NewServer(t)
-	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
+	client, err := NewClient(server.KeyFile, WithEndpoint(server.URL))
 	require.Nil(t, err)
 
 	_, err = client.SendDryRun(context.Background(), newTestMessage())
@@ -58,7 +58,7 @@ func TestNewClient_ErrorResponse(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`)
 	})
-	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
+	client, err := NewClient(server.KeyFile, WithEndpoint(server.URL))
 	require.Nil(t, err)
 
 	_, err = client.Send(context.Background(), newTestMessage())
@@ -73,7 +73,7 @@ func TestNewClient_ErrorResponse(t *testing.T) {
 func TestNewClient_ExpiredTokenIsReplaced(t *testing.T) {
 	server := fcmtest.NewServer(t)
 	server.SetTokenLifetime(5 * time.Second) // Too short to be used a second time
-	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
+	client, err := NewClient(server.KeyFile, WithEndpoint(server.URL))
 	require.Nil(t, err)
 
 	for i := 0; i < 2; i++ {
@@ -88,7 +88,7 @@ func TestNewClient_ExpiredTokenIsReplaced(t *testing.T) {
 func TestNewClient_TokenEndpointFails(t *testing.T) {
 	server := fcmtest.NewServer(t)
 	server.FailTokens(http.StatusInternalServerError)
-	client, err := fcm.NewClient(server.KeyFile, fcm.WithEndpoint(server.URL))
+	client, err := NewClient(server.KeyFile, WithEndpoint(server.URL))
 	require.Nil(t, err)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
@@ -97,6 +97,50 @@ func TestNewClient_TokenEndpointFails(t *testing.T) {
 	require.NotNil(t, err)
 	require.Equal(t, 0, len(server.Requests()))
 	require.GreaterOrEqual(t, server.TokenRequests(), 1)
+}
+
+func TestNewClient_StalledTokenEndpointRespectsDeadline(t *testing.T) {
+	server := fcmtest.NewServer(t)
+	release := server.BlockTokens()
+	t.Cleanup(release)
+	client, err := NewClient(server.KeyFile, WithEndpoint(server.URL))
+	require.Nil(t, err)
+
+	// Each send gives up at its own deadline, also the ones waiting for another send's token request
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			defer cancel()
+			_, err := client.Send(ctx, newTestMessage())
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sends are still waiting for the token endpoint")
+	}
+	require.Equal(t, 0, len(server.Requests()))
+}
+
+func TestNewTokenConfig_DefaultTokenURL(t *testing.T) {
+	conf := newTokenConfig(&serviceAccountKey{
+		ClientEmail: "ntfy@test.iam.gserviceaccount.com",
+	})
+	require.Equal(t, "https://oauth2.googleapis.com/token", conf.TokenURL)
+
+	conf = newTokenConfig(&serviceAccountKey{
+		TokenURI: "https://example.com/token",
+	})
+	require.Equal(t, "https://example.com/token", conf.TokenURL)
 }
 
 func TestNewClient_InvalidKeyFile(t *testing.T) {
@@ -125,11 +169,11 @@ func TestNewClient_InvalidKeyFile(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			filename := filepath.Join(t.TempDir(), "key.json")
 			require.Nil(t, os.WriteFile(filename, []byte(tt.content), 0600))
-			_, err := fcm.NewClient(filename)
+			_, err := NewClient(filename)
 			require.ErrorContains(t, err, tt.err)
 		})
 	}
-	_, err := fcm.NewClient(filepath.Join(t.TempDir(), "missing.json"))
+	_, err := NewClient(filepath.Join(t.TempDir(), "missing.json"))
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 

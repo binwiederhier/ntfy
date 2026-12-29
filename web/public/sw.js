@@ -437,7 +437,7 @@ if (!import.meta.env.DEV) {
   // since we don't have access to `window` like in `src/app/config.js`
   self.importScripts("/config.js");
 
-  // this is the fallback single-page-app route, matching vite.config.js PWA config,
+  // this is the fallback single-page-app route, matching vite.config.mjs PWA config,
   // and is served by the go web server. It is needed for the single-page-app to work.
   // https://developer.chrome.com/docs/workbox/modules/workbox-routing/#how-to-register-a-navigation-route
   registerRoute(
@@ -449,7 +449,7 @@ if (!import.meta.env.DEV) {
     }),
   );
 
-  // the manifest excludes config.js (see vite.config.js) since the dist-file differs from the
+  // the manifest excludes config.js (see vite.config.mjs) since the dist-file differs from the
   // actual config served by the go server. this adds it back with `NetworkFirst`, so that the
   // most recent config from the go server is cached, but the app still works if the network
   // is unavailable. this is important since there's no "refresh" button in the installed pwa

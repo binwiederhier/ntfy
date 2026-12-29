@@ -72,7 +72,7 @@ func newTestDevice(fid string, topics ...string) *device.Device {
 // register looks up the row and creates or updates it, as the server does
 func register(t *testing.T, store *device.Store, d *device.Device) string {
 	t.Helper()
-	existing, err := store.Lookup(d.ID, d.FID)
+	existing, _, err := store.Lookup(d.ID, d.FID)
 	require.Nil(t, err)
 	if existing == "" {
 		id, _, err := store.Create(d)
@@ -253,7 +253,7 @@ func TestStoreUpdateFIDMovesFromOtherRow(t *testing.T) {
 
 		require.Empty(t, targetFIDs(t, store, "news"))
 		require.Equal(t, []string{"fidB"}, targetFIDs(t, store, "alerts"))
-		existing, err := store.Lookup(idB, "")
+		existing, _, err := store.Lookup(idB, "")
 		require.Nil(t, err)
 		require.Equal(t, "", existing)
 		count, err := store.Count()
@@ -266,19 +266,21 @@ func TestStoreLookup(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))
 
-		existing, err := store.Lookup(id, "other")
+		existing, existingFID, err := store.Lookup(id, "other")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		require.Equal(t, "fid1", existingFID) // The row's FID, not the one asked for
+
+		existing, existingFID, err = store.Lookup("", "fid1")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		require.Equal(t, "fid1", existingFID)
+
+		existing, _, err = store.Lookup("d_unknownunknownunknownun", "fid1")
 		require.Nil(t, err)
 		require.Equal(t, id, existing)
 
-		existing, err = store.Lookup("", "fid1")
-		require.Nil(t, err)
-		require.Equal(t, id, existing)
-
-		existing, err = store.Lookup("d_unknownunknownunknownun", "fid1")
-		require.Nil(t, err)
-		require.Equal(t, id, existing)
-
-		existing, err = store.Lookup("", "fid2")
+		existing, _, err = store.Lookup("", "fid2")
 		require.Nil(t, err)
 		require.Equal(t, "", existing)
 	})
@@ -368,7 +370,7 @@ func TestStoreCreateFailsIfFIDExists(t *testing.T) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))
 		_, _, err := store.Create(newTestDevice("fid1", "news"))
 		require.ErrorIs(t, err, device.ErrExists)
-		existing, err := store.Lookup("", "fid1")
+		existing, _, err := store.Lookup("", "fid1")
 		require.Nil(t, err)
 		require.Equal(t, id, existing)
 		require.Equal(t, []string{"fid1"}, targetFIDs(t, store, "alerts"))

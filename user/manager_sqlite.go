@@ -248,6 +248,7 @@ const (
 	sqliteDeleteMagicLinkByHashQuery   = `DELETE FROM user_magic_link WHERE token_hash = ?`
 	sqliteDeleteVerifyScopeQuery       = `DELETE FROM user_magic_link WHERE kind = ? AND user_id = ? AND email = ?`
 	sqliteDeleteResetScopeQuery        = `DELETE FROM user_magic_link WHERE kind = ? AND user_id = ?`
+	sqliteDeleteResetScopeByUserQuery  = `DELETE FROM user_magic_link WHERE kind = ? AND user_id = (SELECT id FROM user WHERE user = ?)`
 	sqliteSelectPendingEmailsQuery     = `SELECT email FROM user_magic_link WHERE kind = ? AND user_id = ? ORDER BY email`
 	sqliteDeleteExpiredMagicLinksQuery = `DELETE FROM user_magic_link WHERE expires < ?`
 
@@ -331,6 +332,7 @@ var sqliteQueries = queries{
 	deleteMagicLinkByHash:          sqliteDeleteMagicLinkByHashQuery,
 	deleteMagicLinkEmailVerify:     sqliteDeleteVerifyScopeQuery,
 	deleteMagicLinkResetPassword:   sqliteDeleteResetScopeQuery,
+	deleteMagicLinkResetByUsername: sqliteDeleteResetScopeByUserQuery,
 	selectPendingEmails:            sqliteSelectPendingEmailsQuery,
 	deleteExpiredMagicLinks:        sqliteDeleteExpiredMagicLinksQuery,
 	updateBilling:                  sqliteUpdateBillingQuery,

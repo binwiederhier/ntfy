@@ -180,7 +180,7 @@ func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
 		registerTestDevice(t, s, "uninstalled", "", device.DeliveryDevice, "mytopic")
 		sender.SetProbeResult("uninstalled", firebase.ResultUnregistered)
 		for _, fid := range []string{"alive", "uninstalled"} {
-			id, err := s.devices.Lookup("", fid)
+			id, _, err := s.devices.Lookup("", fid)
 			require.Nil(t, err)
 			ageDevice(t, s, conf, id, deviceDeliveryProbeAfter+time.Hour)
 		}
@@ -191,7 +191,7 @@ func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
 			count, err := s.devices.Count()
 			return err == nil && count == 1
 		})
-		id, err := s.devices.Lookup("", "alive")
+		id, _, err := s.devices.Lookup("", "alive")
 		require.Nil(t, err)
 		require.NotEmpty(t, id)
 	})

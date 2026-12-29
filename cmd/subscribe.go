@@ -149,10 +149,19 @@ func execSubscribe(c *cli.Context) error {
 
 func doPoll(c *cli.Context, cl *client.Client, conf *client.Config, topic, command string, options ...client.SubscribeOption) error {
 	for _, s := range conf.Subscribe { // may be nil
-		if auth := maybeAddAuthHeader(s, conf); auth != nil {
-			options = append(options, auth)
+		// Copy per subscription: a shared slice leaks credentials to later polls (GHSA-8cfh-8jc6-w47r)
+		topicOptions := append(make([]client.SubscribeOption, 0), options...)
+		for filter, value := range s.If {
+			topicOptions = append(topicOptions, client.WithFilter(filter, value))
 		}
-		if err := doPollSingle(c, cl, s.Topic, s.Command, options...); err != nil {
+		if auth := maybeAddAuthHeader(s, conf); auth != nil {
+			topicOptions = append(topicOptions, auth)
+		}
+		subscriptionCommand := s.Command
+		if subscriptionCommand == "" {
+			subscriptionCommand = conf.DefaultCommand
+		}
+		if err := doPollSingle(c, cl, s.Topic, subscriptionCommand, topicOptions...); err != nil {
 			return err
 		}
 	}

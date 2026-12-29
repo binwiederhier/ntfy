@@ -14,16 +14,11 @@ const (
 	maxRegexPatternLength = 1024
 	maxRegexProgramInsts  = 5000
 
-	// maxRegexCaptureWords bounds len(prog.Inst)*prog.NumCap, the worst-case number of ints the
-	// NFA holds for captures: its queue takes one thread per instruction and regexp.Regexp.get
-	// sizes every thread's capture slice from the pattern's own NumCap, so the cost is paid by
-	// regexMatch as much as by regexReplaceAll (GHSA-gmvg-72jh-7qq2). At 8 bytes an int this
-	// allows 4 MB a call, against the 38 MB the reported pattern reached at 4776330.
-	//
-	// The margin is thinner than it looks and the number is worth re-measuring before tightening
-	// it: a plausible log-parsing template reaches 228124 (20 quoted key/value pairs), only about
-	// 21x below the attack, so a limit chosen off TestRegex_AllowsNormalPatterns alone -- which
-	// peaks at 1524 -- rejects templates people really write.
+	// maxRegexCaptureWords bounds len(prog.Inst)*prog.NumCap, the worst-case ints the NFA holds for
+	// captures: one thread per instruction, each sized from the pattern's NumCap, so regexMatch
+	// pays it as much as regexReplaceAll (GHSA-gmvg-72jh-7qq2). 4 MB a call, against 38 MB for the
+	// reported pattern. Only ~21x above a real log-parsing template (228124): re-measure before
+	// tightening.
 	maxRegexCaptureWords = 500000
 )
 
@@ -250,9 +245,8 @@ func regexQuoteMeta(s string) string {
 	return regexp.QuoteMeta(s)
 }
 
-// compileRegex compiles a user-supplied pattern, rejecting patterns that are too long, that
-// compile to a program larger than maxRegexProgramInsts, or whose instruction/capture product
-// exceeds maxRegexCaptureWords, before handing it to regexp.Compile.
+// compileRegex compiles a user-supplied pattern, rejecting it if it exceeds any of the limits
+// above, before handing it to regexp.Compile.
 func compileRegex(regex string) (*regexp.Regexp, error) {
 	if len(regex) > maxRegexPatternLength {
 		return nil, fmt.Errorf("regex pattern length %d exceeds limit of %d", len(regex), maxRegexPatternLength)

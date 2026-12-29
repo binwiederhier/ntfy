@@ -310,11 +310,10 @@ func TestRegex_AllowsNormalPatterns(t *testing.T) {
 }
 
 func TestRegex_RejectsManyCaptureGroups(t *testing.T) {
-	// GHSA-gmvg-72jh-7qq2. The reporter's pattern: 992 bytes and 4965 instructions, so it clears
-	// maxRegexPatternLength and maxRegexProgramInsts, but its 480 groups make every thread the NFA
-	// allocates carry 962 ints -- 32 MiB per call, whichever function runs.
+	// GHSA-gmvg-72jh-7qq2. Clears maxRegexPatternLength (992) and maxRegexProgramInsts (4965), but
+	// its 480 groups cost 32 MiB a call, whichever function runs.
 	regex := strings.Repeat("(", 480) + "(?:a?){999}(?:a?){999}(?:a?){3}" + strings.Repeat(")", 480) + "b"
-	s := strings.Repeat("a", 1000) + "b" // the pattern matches this, so regexMatch returning false can only be the guard
+	s := strings.Repeat("a", 1000) + "b" // matches, so a false result can only be the guard
 
 	assert.False(t, regexMatch(regex, s))
 	_, err := mustRegexMatch(regex, s)
@@ -342,11 +341,8 @@ func TestRegex_RejectsManyCaptureGroups(t *testing.T) {
 }
 
 func TestRegex_CaptureGroupLimitBoundary(t *testing.T) {
-	// "(a)" repeated stays far below the length and instruction limits, so these cases move only
-	// the capture product and cannot pass or fail for some other limit's reason. The boundary is
-	// searched for rather than hard-coded, so the test follows maxRegexCaptureWords if it is
-	// retuned and does not quietly slide off the boundary when a toolchain emits instructions
-	// differently.
+	// Searched for rather than hard-coded, so the cases follow maxRegexCaptureWords if it is
+	// retuned and cannot slide off the boundary when a toolchain emits instructions differently.
 	accepted, rejected := captureWordsBoundary(t)
 	require.LessOrEqual(t, captureWords(t, accepted), maxRegexCaptureWords)
 	require.Greater(t, captureWords(t, rejected), maxRegexCaptureWords)
@@ -361,9 +357,9 @@ func TestRegex_CaptureGroupLimitBoundary(t *testing.T) {
 	assert.Panics(t, func() { regexFind(rejected, "aaa") })
 }
 
-// captureWordsBoundary returns the longest "(a)" repetition whose capture product is still within
-// maxRegexCaptureWords, and the next one up, which is over it. Both stay well inside the length
-// and instruction limits for any plausible value of the capture limit.
+// captureWordsBoundary returns the longest "(a)" repetition still within maxRegexCaptureWords and
+// the next one up. Both stay inside the length and instruction limits at any plausible limit, so
+// neither case can pass or fail for another limit's reason.
 func captureWordsBoundary(t *testing.T) (accepted, rejected string) {
 	t.Helper()
 	for n := 1; n < 2000; n++ {
@@ -378,15 +374,14 @@ func captureWordsBoundary(t *testing.T) (accepted, rejected string) {
 }
 
 func TestRegex_AllowsManyGroupsWithSmallProgram(t *testing.T) {
-	// The limit is on the product, not on the group count: a pattern may still use plenty of
-	// groups as long as the program stays small. This is the sentinel against a NumCap-only guard.
+	// The limit is on the product, not the group count: the sentinel against a NumCap-only guard.
 	regex := strings.Repeat("(a)", 20) + "b"
 	matched, err := mustRegexMatch(regex, strings.Repeat("a", 20)+"b")
 	assert.Nil(t, err)
 	assert.True(t, matched)
 
-	// And a large program is still fine when it has no groups to multiply by, including one close
-	// to maxRegexProgramInsts -- the case a future tightening of the limit would break first
+	// A large program with no groups to multiply by stays legal, including near maxRegexProgramInsts,
+	// the case a future tightening would break first
 	matched, err = mustRegexMatch("(?:a?){999}b", "aaab")
 	assert.Nil(t, err)
 	assert.True(t, matched)
@@ -398,8 +393,8 @@ func TestRegex_AllowsManyGroupsWithSmallProgram(t *testing.T) {
 	assert.True(t, matched)
 }
 
-// captureWords returns the quantity compileRegex limits, so a test can state which side of the
-// limit its pattern is meant to fall on instead of trusting a hand-counted comment.
+// captureWords returns the quantity compileRegex limits, so a test can state which side of it a
+// pattern falls on rather than trusting a hand-counted comment.
 func captureWords(t *testing.T, regex string) int {
 	t.Helper()
 	re, err := syntax.Parse(regex, syntax.Perl)

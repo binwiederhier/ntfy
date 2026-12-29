@@ -4,6 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import subscriptionManager from "../app/SubscriptionManager";
 import { disallowedTopic, expandSecureUrl, topicUrl } from "../app/utils";
 import routes from "./routes";
+import api from "../app/Api";
+import userManager from "../app/UserManager";
 import connectionManager from "../app/ConnectionManager";
 import poller from "../app/Poller";
 import pruner from "../app/Pruner";
@@ -117,13 +119,34 @@ export const useConnectionListeners = (account, subscriptions, users, webPushTop
   }, [wsSubscriptions, users]);
 };
 
+// Checks read access to a topic on this server, with the saved user if there is one. Returns null if access is
+// granted, or the topic and the user that was denied (no username means nobody is logged in).
+const checkAccess = async (topic) => {
+  const user = await userManager.get(config.base_url); // May be undefined
+  try {
+    if (await api.topicAuth(config.base_url, topic, user)) {
+      return null;
+    }
+  } catch (e) {
+    console.log(`[Hooks] Checking access to ${topicUrl(config.base_url, topic)} failed`, e);
+    return null; // Subscribe anyway, the connection retries
+  }
+  return { topic, username: user?.username };
+};
+
 /**
  * Automatically adds a subscription if we navigate to a page that has not been subscribed to.
  * This will only be run once after the initial page load.
+ *
+ * If the topic cannot be read, it is returned as accessDenied (topic and username) instead, for the caller to ask for
+ * a login, or to show an error if a user is logged in already. This is only done for topics on this server, so that
+ * a link cannot ask for a password to another server.
  */
 export const useAutoSubscribe = (subscriptions, selected) => {
   const [hasRun, setHasRun] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(null);
   const params = useParams();
+  const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
 
   useEffect(() => {
     const loaded = subscriptions !== null && subscriptions !== undefined;
@@ -133,9 +156,13 @@ export const useAutoSubscribe = (subscriptions, selected) => {
     setHasRun(true);
     const eligible = params.topic && !selected && !disallowedTopic(params.topic);
     if (eligible) {
-      const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
       console.log(`[Hooks] Auto-subscribing to ${topicUrl(baseUrl, params.topic)}`);
       (async () => {
+        const denied = baseUrl === config.base_url ? await checkAccess(params.topic) : null;
+        if (denied) {
+          setAccessDenied(denied);
+          return;
+        }
         const subscription = await subscriptionManager.upsert(baseUrl, params.topic);
         if (session.exists()) {
           try {
@@ -150,7 +177,14 @@ export const useAutoSubscribe = (subscriptions, selected) => {
         poller.pollInBackground(subscription); // Dangle!
       })();
     }
-  }, [params, subscriptions, selected, hasRun]);
+  }, [params, baseUrl, subscriptions, selected, hasRun]);
+
+  // The user may have moved on to another topic during the check
+  const pending = baseUrl === config.base_url && accessDenied?.topic === params.topic;
+  return {
+    accessDenied: pending ? accessDenied : null,
+    clearAccessDenied: () => setAccessDenied(null),
+  };
 };
 
 const webPushBroadcastChannel = new BroadcastChannel("web-push-broadcast");

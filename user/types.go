@@ -434,13 +434,14 @@ type queries struct {
 	updateEmailClearPrimary string
 
 	// Magic link queries (email verification + password reset)
-	insertMagicLink              string
-	selectMagicLinkByHash        string
-	deleteMagicLinkByHash        string
-	deleteMagicLinkEmailVerify   string // Delete pending email_verify rows for (user_id, email)
-	deleteMagicLinkResetPassword string // Delete the active password_reset row for user_id
-	selectPendingEmails          string // Pending (unverified) email addresses for a user
-	deleteExpiredMagicLinks      string
+	insertMagicLink                string
+	selectMagicLinkByHash          string
+	deleteMagicLinkByHash          string
+	deleteMagicLinkEmailVerify     string // Delete pending email_verify rows for (user_id, email)
+	deleteMagicLinkResetPassword   string // Delete the active password_reset row for user_id
+	deleteMagicLinkResetByUsername string // Same, keyed by username (password writes only have the name)
+	selectPendingEmails            string // Pending (unverified) email addresses for a user
+	deleteExpiredMagicLinks        string
 
 	// Billing queries
 	updateBilling string

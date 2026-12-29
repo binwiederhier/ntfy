@@ -165,15 +165,19 @@ func TestStoreCreate(t *testing.T) {
 
 func TestStoreTargetsCarryUser(t *testing.T) {
 	forEachBackendWithUsers(t, func(t *testing.T, store *device.Store, _ *db.DB, manager *user.Manager) {
-		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false, false))
-		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false, true))
+		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false, true))
+		require.Nil(t, manager.AddUser("john", "john", user.RoleUser, false, false))
 		phil, err := manager.User("phil")
 		require.Nil(t, err)
 		ben, err := manager.User("ben")
 		require.Nil(t, err)
+		john, err := manager.User("john")
+		require.Nil(t, err)
 		users := map[string]string{
 			"fid-phil": phil.ID,
 			"fid-ben":  ben.ID,
+			"fid-john": john.ID,
 			"fid-gone": "u_doesnotexist",
 			"fid-anon": "",
 		}
@@ -186,7 +190,7 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 
 		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
-		require.Len(t, targets, 4)
+		require.Len(t, targets, 5)
 		byFID := make(map[string]*device.Target)
 		for _, target := range targets {
 			byFID[target.FID] = target
@@ -194,9 +198,14 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 		require.Equal(t, "phil", byFID["fid-phil"].UserName)
 		require.Equal(t, string(user.RoleAdmin), byFID["fid-phil"].UserRole)
 		require.Equal(t, phil.SyncTopic, byFID["fid-phil"].UserSyncTopic)
+		require.WithinDuration(t, time.Now(), phil.TermsAccepted, 5*time.Second)
+		require.Equal(t, phil.TermsAccepted.Unix(), byFID["fid-phil"].TermsAccepted)
+		require.Equal(t, "john", byFID["fid-john"].UserName)
+		require.Equal(t, int64(0), byFID["fid-john"].TermsAccepted) // Never accepted
 		for _, fid := range []string{"fid-ben", "fid-gone", "fid-anon"} {
 			require.Equal(t, "", byFID[fid].UserName, fid) // Deleted, unknown and anonymous devices read as anonymous
 			require.Equal(t, "", byFID[fid].UserRole, fid)
+			require.Equal(t, int64(0), byFID[fid].TermsAccepted, fid)
 		}
 	})
 }

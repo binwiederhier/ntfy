@@ -13,6 +13,18 @@ import (
 const (
 	maxRegexPatternLength = 1024
 	maxRegexProgramInsts  = 5000
+
+	// maxRegexCaptureWords bounds len(prog.Inst)*prog.NumCap, the worst-case number of ints the
+	// NFA holds for captures: its queue takes one thread per instruction and regexp.Regexp.get
+	// sizes every thread's capture slice from the pattern's own NumCap, so the cost is paid by
+	// regexMatch as much as by regexReplaceAll (GHSA-gmvg-72jh-7qq2). At 8 bytes an int this
+	// allows 4 MB a call, against the 38 MB the reported pattern reached at 4776330.
+	//
+	// The margin is thinner than it looks and the number is worth re-measuring before tightening
+	// it: a plausible log-parsing template reaches 228124 (20 quoted key/value pairs), only about
+	// 21x below the attack, so a limit chosen off TestRegex_AllowsNormalPatterns alone -- which
+	// peaks at 1524 -- rejects templates people really write.
+	maxRegexCaptureWords = 500000
 )
 
 // regexMatch checks if a string matches a regular expression pattern.
@@ -238,8 +250,9 @@ func regexQuoteMeta(s string) string {
 	return regexp.QuoteMeta(s)
 }
 
-// compileRegex compiles a user-supplied pattern, rejecting patterns that are too long or that
-// compile to a program larger than maxRegexProgramInsts, before handing it to regexp.Compile.
+// compileRegex compiles a user-supplied pattern, rejecting patterns that are too long, that
+// compile to a program larger than maxRegexProgramInsts, or whose instruction/capture product
+// exceeds maxRegexCaptureWords, before handing it to regexp.Compile.
 func compileRegex(regex string) (*regexp.Regexp, error) {
 	if len(regex) > maxRegexPatternLength {
 		return nil, fmt.Errorf("regex pattern length %d exceeds limit of %d", len(regex), maxRegexPatternLength)
@@ -254,6 +267,9 @@ func compileRegex(regex string) (*regexp.Regexp, error) {
 	}
 	if len(prog.Inst) > maxRegexProgramInsts {
 		return nil, fmt.Errorf("regex program size %d exceeds limit of %d", len(prog.Inst), maxRegexProgramInsts)
+	}
+	if captureWords := len(prog.Inst) * prog.NumCap; captureWords > maxRegexCaptureWords {
+		return nil, fmt.Errorf("regex capture cost %d exceeds limit of %d", captureWords, maxRegexCaptureWords)
 	}
 	return regexp.Compile(regex)
 }

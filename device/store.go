@@ -29,8 +29,8 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceIDByID         string
-	selectDeviceIDByFID        string
+	selectDeviceByID           string
+	selectDeviceByFID          string
 	selectDeviceCount          string
 	selectTargetsForTopic      string
 	selectExpiredTopicDelivery string
@@ -97,26 +97,24 @@ func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
 
 // Lookup returns the ID of the row a registration with the given ID and FID updates, or "" if it
 // creates a new one: the row with the given ID, else the row that already has the FID (holding the
-// FID proves the device, as it does for sending)
-func (s *Store) Lookup(id, fid string) (string, error) {
+// FID proves the device, as it does for sending). It also returns the FID that row has now.
+func (s *Store) Lookup(id, fid string) (existingID string, existingFID string, err error) {
 	if id != "" {
-		var existing string
-		if err := s.db.QueryRow(s.queries.selectDeviceIDByID, id).Scan(&existing); err == nil {
-			return existing, nil
+		if err := s.db.QueryRow(s.queries.selectDeviceByID, id).Scan(&existingID, &existingFID); err == nil {
+			return existingID, existingFID, nil
 		} else if !errors.Is(err, sql.ErrNoRows) {
-			return "", err
+			return "", "", err
 		}
 	}
 	if fid == "" {
-		return "", nil
+		return "", "", nil
 	}
-	var existing string
-	if err := s.db.QueryRow(s.queries.selectDeviceIDByFID, fid).Scan(&existing); errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+	if err := s.db.QueryRow(s.queries.selectDeviceByFID, fid).Scan(&existingID, &existingFID); errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
 	} else if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return existing, nil
+	return existingID, existingFID, nil
 }
 
 // Remove deletes the device with the given ID and its topics. The device row goes first, as in Update, so

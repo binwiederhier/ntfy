@@ -335,10 +335,15 @@ func TestCLI_Publish_DefaultHost_Env(t *testing.T) {
 	}))
 	defer server.Close()
 
+	// Config points to a dead host; NTFY_DEFAULT_HOST must override it
+	filename := filepath.Join(t.TempDir(), "client.yml")
+	require.Nil(t, os.WriteFile(filename, []byte(`
+default-host: http://127.0.0.1:1
+`), 0600))
 	t.Setenv("NTFY_DEFAULT_HOST", server.URL)
 
 	app, _, stdout, _ := newTestApp()
-	require.Nil(t, app.Run([]string{"ntfy", "publish", "mytopic", "triggered"}))
+	require.Nil(t, app.Run([]string{"ntfy", "publish", "--config=" + filename, "mytopic", "triggered"}))
 	m := toMessage(t, stdout.String())
 	require.Equal(t, "triggered", m.Message)
 }
@@ -354,10 +359,15 @@ func TestCLI_Publish_DefaultHost_FlagOverridesEnv(t *testing.T) {
 	}))
 	defer server.Close()
 
+	// Config and environment point to a dead host; --default-host must override both
+	filename := filepath.Join(t.TempDir(), "client.yml")
+	require.Nil(t, os.WriteFile(filename, []byte(`
+default-host: http://127.0.0.1:1
+`), 0600))
 	t.Setenv("NTFY_DEFAULT_HOST", "http://127.0.0.1:1")
 
 	app, _, stdout, _ := newTestApp()
-	require.Nil(t, app.Run([]string{"ntfy", "publish", "--default-host=" + server.URL, "mytopic", "triggered"}))
+	require.Nil(t, app.Run([]string{"ntfy", "publish", "--config=" + filename, "--default-host=" + server.URL, "mytopic", "triggered"}))
 	m := toMessage(t, stdout.String())
 	require.Equal(t, "triggered", m.Message)
 }

@@ -28,6 +28,10 @@ default-host: https://ntfy.myhost.com
     self-host, set `default-host` for every user and machine that runs the CLI, or pass the full topic URL
     (e.g. `ntfy publish ntfy.myhost.com/mytopic "Hi"`).
 
+To override `default-host` without editing the config file, pass `--default-host` or set `NTFY_DEFAULT_HOST` when running
+`ntfy publish` or `ntfy subscribe`. To use a different config file, pass `--config` or set `NTFY_CONFIG`. Credentials from
+the config file (e.g. `default-token`) are sent to the overridden host.
+
 ## Publish messages
 You can send messages with the ntfy CLI using the `ntfy publish` command (or any of its aliases `pub`, `send` or 
 `trigger`). There are a lot of examples on the page about [publishing messages](../publish.md), but here are a few

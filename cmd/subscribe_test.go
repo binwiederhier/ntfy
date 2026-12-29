@@ -443,11 +443,12 @@ func TestCLI_Subscribe_DefaultHost_Flag(t *testing.T) {
 	}))
 	defer server.Close()
 
-	// Config points to a dead host; --default-host must override it
+	// Config and environment point to a dead host; --default-host must override both
 	filename := filepath.Join(t.TempDir(), "client.yml")
 	require.Nil(t, os.WriteFile(filename, []byte(`
 default-host: http://127.0.0.1:1
 `), 0600))
+	t.Setenv("NTFY_DEFAULT_HOST", "http://127.0.0.1:1")
 
 	app, _, stdout, _ := newTestApp()
 	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--config=" + filename, "--default-host=" + server.URL, "mytopic"}))
@@ -465,11 +466,15 @@ func TestCLI_Subscribe_DefaultHost_Env(t *testing.T) {
 	}))
 	defer server.Close()
 
+	// Config points to a dead host; NTFY_DEFAULT_HOST must override it
+	filename := filepath.Join(t.TempDir(), "client.yml")
+	require.Nil(t, os.WriteFile(filename, []byte(`
+default-host: http://127.0.0.1:1
+`), 0600))
 	t.Setenv("NTFY_DEFAULT_HOST", server.URL)
-	t.Setenv("NTFY_CONFIG", "")
 
 	app, _, stdout, _ := newTestApp()
-	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "mytopic"}))
+	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--config=" + filename, "mytopic"}))
 	require.Equal(t, message, strings.TrimSpace(stdout.String()))
 }
 

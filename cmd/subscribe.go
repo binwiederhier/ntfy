@@ -310,45 +310,30 @@ func envVar(value string, vars ...string) []string {
 	return env
 }
 
+// loadConfig loads the client config and applies --default-host/NTFY_DEFAULT_HOST on top of it
 func loadConfig(c *cli.Context) (*client.Config, error) {
-	filename := c.String("config")
-	if filename != "" {
-		conf, err := client.LoadConfig(filename)
-		if err != nil {
-			return nil, err
-		}
-		if err := applyDefaultHost(c, conf); err != nil {
-			return nil, err
-		}
-		return conf, nil
-	}
-	if client.DefaultConfigFile != "" {
-		if s, _ := os.Stat(client.DefaultConfigFile); s != nil {
-			conf, err := client.LoadConfig(client.DefaultConfigFile)
-			if err != nil {
-				return nil, err
-			}
-			if err := applyDefaultHost(c, conf); err != nil {
-				return nil, err
-			}
-			return conf, nil
-		}
-		log.Debug("Config file %s not found", client.DefaultConfigFile)
-	}
-	conf := client.NewConfig()
-	if err := applyDefaultHost(c, conf); err != nil {
+	conf, err := loadConfigFile(c.String("config"))
+	if err != nil {
 		return nil, err
+	}
+	if defaultHost := c.String("default-host"); defaultHost != "" {
+		conf.DefaultHost = defaultHost
 	}
 	return conf, nil
 }
 
-// applyDefaultHost applies --default-host (which also honors NTFY_DEFAULT_HOST via
-// cli EnvVars) over the config file value. Precedence: flag/env > config file > ntfy.sh.
-func applyDefaultHost(c *cli.Context, conf *client.Config) error {
-	if defaultHost := c.String("default-host"); defaultHost != "" {
-		conf.DefaultHost = defaultHost
+func loadConfigFile(filename string) (*client.Config, error) {
+	if filename != "" {
+		return client.LoadConfig(filename)
 	}
-	return nil
+	if client.DefaultConfigFile != "" {
+		if s, _ := os.Stat(client.DefaultConfigFile); s != nil {
+			return client.LoadConfig(client.DefaultConfigFile)
+		}
+		log.Debug("Config file %s not found", client.DefaultConfigFile)
+	}
+	log.Debug("Loading default config")
+	return client.NewConfig(), nil
 }
 
 func logMessagePrefix(m *client.Message) string {

@@ -407,7 +407,9 @@ func TestServer_Devices_TermsOverdue(t *testing.T) {
 		// The request fails as a whole, so the device keeps the topics it registered before
 		rr := request(t, s, "POST", "/v1/devices", body, phil)
 		require.Equal(t, 403, rr.Code)
-		require.Equal(t, 40303, toHTTPError(t, rr.Body.String()).Code)
+		httpErr := toHTTPError(t, rr.Body.String())
+		require.Equal(t, 40303, httpErr.Code)
+		require.Equal(t, testTermsURL, httpErr.Link)
 		requireTopics(map[string]int{"mytopic": 1, "other": 1})
 
 		rr = request(t, s, "POST", "/v1/account/terms", "", phil)

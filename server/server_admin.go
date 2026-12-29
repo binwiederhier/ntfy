@@ -683,7 +683,7 @@ func (s *Server) authorizeSubscribed(v *visitor, topics []*topic) error {
 	}
 	for _, t := range topics {
 		if err := s.userManager.Authorize(v.User(), t.ID, user.PermissionRead); err != nil {
-			return s.forbiddenError(err)
+			return errHTTPForbidden
 		}
 	}
 	return nil

@@ -68,6 +68,13 @@ func (e errHTTP) Fields(context log.Context) *errHTTP {
 	return &c
 }
 
+// WithLink returns a copy of the error with the given link, for links that depend on the config
+func (e errHTTP) WithLink(link string) *errHTTP {
+	c := e.clone()
+	c.Link = link
+	return &c
+}
+
 // WithLimitDecision returns a copy of the error that carries the limit decision that denied the
 // request, so the response tells the client when to retry and how much of the limit is left
 func (e errHTTP) WithLimitDecision(d limit.Decision) *errHTTP {
@@ -191,7 +198,7 @@ var (
 	errHTTPUnauthorized                              = &errHTTP{40101, http.StatusUnauthorized, "unauthorized", "https://ntfy.sh/docs/publish/#authentication", nil, nil}
 	errHTTPForbidden                                 = &errHTTP{40301, http.StatusForbidden, "forbidden", "https://ntfy.sh/docs/publish/#authentication", nil, nil}
 	errHTTPForbiddenAdminSocketOnly                  = &errHTTP{40302, http.StatusForbidden, "forbidden: this operation is only allowed over the local admin socket", "https://ntfy.sh/docs/config/#admin-socket", nil, nil}
-	errHTTPForbiddenTermsNotAccepted                 = &errHTTP{40303, http.StatusForbidden, "forbidden: the current terms of service must be accepted in the web app first", "https://ntfy.sh/docs/config/#terms-of-service", nil, nil}
+	errHTTPForbiddenTermsNotAccepted                 = &errHTTP{40303, http.StatusForbidden, "forbidden: please accept the Terms of Service in the web app before continuing to use the service", "", nil, nil} // Link: see termsNotAcceptedError
 	errHTTPConflictUserExists                        = &errHTTP{40901, http.StatusConflict, "conflict: user already exists", "", nil, nil}
 	errHTTPConflictTopicReserved                     = &errHTTP{40902, http.StatusConflict, "conflict: access control entry for topic or topic pattern already exists", "", nil, nil}
 	errHTTPConflictSubscriptionExists                = &errHTTP{40903, http.StatusConflict, "conflict: topic subscription already exists", "", nil, nil}

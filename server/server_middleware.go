@@ -138,7 +138,7 @@ func (s *Server) ensureAdmin(next handleFunc) handleFunc {
 func (s *Server) ensureTermsAccepted(next handleFunc) handleFunc {
 	return s.ensureUserManager(func(w http.ResponseWriter, r *http.Request, v *visitor) error {
 		if s.userManager.TermsOverdue(v.User()) {
-			return s.forbiddenError(user.ErrTermsNotAccepted)
+			return s.termsNotAcceptedError()
 		}
 		return next(w, r, v)
 	})
@@ -221,7 +221,12 @@ func (s *Server) authorizeTopic(next handleFunc, perm user.Permission) handleFun
 // forbiddenError returns the HTTP error for an error of userManager.Authorize
 func (s *Server) forbiddenError(err error) *errHTTP {
 	if errors.Is(err, user.ErrTermsNotAccepted) {
-		return errHTTPForbiddenTermsNotAccepted.Wrap("see %s", s.config.TermsURL)
+		return s.termsNotAcceptedError()
 	}
 	return errHTTPForbidden
+}
+
+// termsNotAcceptedError returns errHTTPForbiddenTermsNotAccepted with a link to the server's terms of service
+func (s *Server) termsNotAcceptedError() *errHTTP {
+	return errHTTPForbiddenTermsNotAccepted.WithLink(s.config.TermsURL)
 }

@@ -89,7 +89,7 @@ func TestServer_AuthorizeTopic_TermsOverdue(t *testing.T) {
 				require.Equal(t, 403, rr.Code, r)
 				httpErr := toHTTPError(t, rr.Body.String())
 				require.Equal(t, 40303, httpErr.Code, r)
-				require.Contains(t, httpErr.Message, testTermsURL)
+				require.Equal(t, testTermsURL, httpErr.Link)
 			}
 		}
 
@@ -207,7 +207,7 @@ func TestServer_EnsureTermsAccepted_AccountTopics(t *testing.T) {
 			require.Equal(t, 403, rr.Code, r)
 			httpErr := toHTTPError(t, rr.Body.String())
 			require.Equal(t, 40303, httpErr.Code, r)
-			require.Contains(t, httpErr.Message, testTermsURL)
+			require.Equal(t, testTermsURL, httpErr.Link)
 		}
 
 		// Nothing changed: the topic is still theirs, private, and has its message

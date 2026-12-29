@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/stretchr/testify/require"
 	dbtest "heckel.io/ntfy/v2/db/test"
@@ -1317,4 +1318,34 @@ func TestServer_AccountStatsResetAt(t *testing.T) {
 	require.Equal(t, resetAt.Unix(), account.Stats.ResetAt)
 	require.Greater(t, account.Stats.ResetAt, time.Now().Unix())
 	require.LessOrEqual(t, account.Stats.ResetAt, time.Now().Add(24*time.Hour).Unix()+1)
+}
+
+func TestAccount_Terms_Accept(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithTerms(t, databaseURL, time.Hour)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		phil := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+		termsAccepted := func() int64 {
+			rr := request(t, s, "GET", "/v1/account", "", phil)
+			require.Equal(t, 200, rr.Code)
+			var account apiAccountResponse
+			require.Nil(t, json.NewDecoder(rr.Body).Decode(&account))
+			return account.TermsAccepted
+		}
+		require.Equal(t, int64(0), termsAccepted())
+
+		rr := request(t, s, "POST", "/v1/account/terms", "", nil)
+		require.Equal(t, 401, rr.Code)
+		require.Equal(t, int64(0), termsAccepted())
+
+		before := time.Now().Unix()
+		rr = request(t, s, "POST", "/v1/account/terms", "", phil)
+		require.Equal(t, 200, rr.Code)
+		require.GreaterOrEqual(t, termsAccepted(), before)
+		require.LessOrEqual(t, termsAccepted(), time.Now().Unix())
+
+		s.config.TermsURL = ""
+		rr = request(t, s, "POST", "/v1/account/terms", "", phil)
+		require.Equal(t, 404, rr.Code)
+	})
 }

@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
@@ -6461,4 +6462,92 @@ func TestServer_SingleNodeDoesNotTrackBucketDeltas(t *testing.T) {
 		require.Equal(t, 200, request(t, s, "GET", "/mytopic/json?poll=1", "", nil).Code)
 	}
 	require.Empty(t, s.limiter.BucketDeltas())
+}
+
+func TestServer_Subscribe_TermsDeadlineEndsStreams(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithTerms(t, databaseURL, 2*time.Second)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, true))
+		httpServer := httptest.NewServer(http.HandlerFunc(s.handle))
+		t.Cleanup(httpServer.Close) // Waits for open streams, so it must run after the cleanups below
+
+		// Each function subscribes, and returns a channel that is closed when the server ends the stream
+		subscribeWS := func(username string) chan struct{} {
+			wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/mytopic/ws"
+			conn, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Authorization": {util.BasicAuth(username, username)}})
+			require.Nil(t, err)
+			t.Cleanup(func() { conn.Close() })
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for {
+					if _, _, err := conn.ReadMessage(); err != nil {
+						return
+					}
+				}
+			}()
+			return done
+		}
+		subscribeJSON := func(username string) chan struct{} {
+			req, err := http.NewRequest("GET", httpServer.URL+"/mytopic/json", nil)
+			require.Nil(t, err)
+			req.Header.Set("Authorization", util.BasicAuth(username, username))
+			resp, err := http.DefaultClient.Do(req)
+			require.Nil(t, err)
+			require.Equal(t, 200, resp.StatusCode)
+			t.Cleanup(func() { resp.Body.Close() })
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				buf := make([]byte, 1024)
+				for {
+					if _, err := resp.Body.Read(buf); err != nil {
+						return
+					}
+				}
+			}()
+			return done
+		}
+		overdue := []chan struct{}{subscribeWS("phil"), subscribeJSON("phil")}
+		accepted := []chan struct{}{subscribeWS("ben"), subscribeJSON("ben")}
+		for _, done := range append(overdue, accepted...) {
+			select {
+			case <-done:
+				t.Fatal("stream ended before the deadline")
+			default:
+			}
+		}
+		for _, done := range overdue {
+			select {
+			case <-done:
+				require.False(t, time.Now().Before(s.config.TermsAcceptDeadline))
+			case <-time.After(10 * time.Second):
+				t.Fatal("stream did not end at the deadline")
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+		for _, done := range accepted {
+			select {
+			case <-done:
+				t.Fatal("stream of a user who accepted the terms ended")
+			default:
+			}
+		}
+	})
+}
+
+const testTermsURL = "https://ntfy.sh/docs/terms/"
+
+func newTestServerWithTerms(t *testing.T, databaseURL string, deadline time.Duration) *Server {
+	conf := newTestConfigWithAuthFile(t, databaseURL)
+	configureTestTerms(conf, deadline)
+	return newTestServer(t, conf)
+}
+
+// configureTestTerms sets terms that changed a day ago, and must be accepted by the deadline from now
+func configureTestTerms(conf *Config, deadline time.Duration) {
+	conf.TermsURL = testTermsURL
+	conf.TermsLastUpdated = time.Now().Add(-24 * time.Hour)
+	conf.TermsAcceptDeadline = time.Now().Add(deadline)
 }

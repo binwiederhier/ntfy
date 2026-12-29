@@ -23,7 +23,7 @@ import (
 
 const (
 	minBcryptTimingMillis = int64(40) // Ideally should be >100ms, but this should also run on a Raspberry Pi without massive resources
-	latestSchemaVersion   = 14        // The user schema's version after all migrations; bump with every migration
+	latestSchemaVersion   = 15        // The user schema's version after all migrations; bump with every migration
 )
 
 // newManagerFunc creates a Manager with the given config. Calling it multiple
@@ -4051,4 +4051,229 @@ func TestUser_MagicLink_PasswordReset_LosesRaceWithPasswordChange(t *testing.T) 
 		_, err = a.Authenticate("phil", "attacker-chosen")
 		require.Error(t, err, "the attacker's password must never have been set")
 	})
+}
+
+func TestUser_Signup_VerifyCreatesUserWithPrimaryEmail(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		raw, err := a.AddSignup("emma", "emmapass", "emma@example.com", true, time.Hour, time.Minute)
+		require.Nil(t, err)
+
+		// Before verifying: there is no account, so nothing to log in to
+		_, err = a.User("emma")
+		require.ErrorIs(t, err, ErrUserNotFound)
+		_, err = a.Authenticate("emma", "emmapass")
+		require.ErrorIs(t, err, ErrUnauthenticated)
+
+		// Verify: the account exists, with the address as its verified primary email
+		signup, err := a.VerifySignup(raw)
+		require.Nil(t, err)
+		require.Equal(t, "emma", signup.Username)
+		require.Equal(t, "emma@example.com", signup.Email)
+		emma, err := a.Authenticate("emma", "emmapass")
+		require.Nil(t, err)
+		require.Equal(t, RoleUser, emma.Role)
+		require.False(t, emma.Provisioned)
+		require.WithinDuration(t, time.Now(), emma.TermsAccepted, 5*time.Second)
+		emails, err := a.Emails(emma.ID)
+		require.Nil(t, err)
+		require.Equal(t, []string{"emma@example.com"}, emails.Strings())
+		primary, err := a.PrimaryEmail(emma.ID)
+		require.Nil(t, err)
+		require.Equal(t, "emma@example.com", primary)
+
+		// Single use
+		_, err = a.VerifySignup(raw)
+		require.ErrorIs(t, err, ErrMagicLinkNotFound)
+	})
+}
+
+func TestUser_Signup_TermsNotAccepted(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		raw, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+		_, err = a.VerifySignup(raw)
+		require.Nil(t, err)
+		emma, err := a.User("emma")
+		require.Nil(t, err)
+		require.True(t, emma.TermsAccepted.IsZero())
+	})
+}
+
+func TestUser_Signup_InvalidOrTakenUsername(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		_, err := a.AddSignup("ben", "benpass", "ben@example.com", false, time.Hour, time.Minute)
+		require.ErrorIs(t, err, ErrUserExists)
+		_, err = a.AddSignup("not valid!", "pass", "emma@example.com", false, time.Hour, time.Minute)
+		require.ErrorIs(t, err, ErrInvalidArgument)
+	})
+}
+
+func TestUser_Signup_Expired(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		raw, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, -time.Minute, time.Minute)
+		require.Nil(t, err)
+		_, err = a.VerifySignup(raw)
+		require.ErrorIs(t, err, ErrMagicLinkNotFound)
+		_, err = a.User("emma")
+		require.ErrorIs(t, err, ErrUserNotFound)
+	})
+}
+
+func TestUser_Signup_SameUsernameReplacesPending(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		raw1, err := a.AddSignup("emma", "squatter", "squatter@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+		raw2, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+
+		// The older link is dead, the newer one creates the account with the newer password
+		_, err = a.VerifySignup(raw1)
+		require.ErrorIs(t, err, ErrMagicLinkNotFound)
+		_, err = a.VerifySignup(raw2)
+		require.Nil(t, err)
+		_, err = a.Authenticate("emma", "squatter")
+		require.ErrorIs(t, err, ErrUnauthenticated)
+		_, err = a.Authenticate("emma", "emmapass")
+		require.Nil(t, err)
+	})
+}
+
+func TestUser_Signup_AddressCooldown(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		raw, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+
+		// Same address again within the cooldown (any username): refused, the first link survives
+		_, err = a.AddSignup("emma2", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+		require.ErrorIs(t, err, ErrSignupCooldown)
+		_, err = a.AddSignup("emma", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+		require.ErrorIs(t, err, ErrSignupCooldown)
+
+		// Another address is not affected, and neither is the same one once the cooldown has passed
+		_, err = a.AddSignup("otto", "ottopass", "otto@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+		_, err = a.AddSignup("emma2", "emmapass", "emma@example.com", false, time.Hour, 0)
+		require.Nil(t, err)
+		_, err = a.VerifySignup(raw)
+		require.Nil(t, err)
+	})
+}
+
+func TestUser_Signup_UsernameTakenBeforeVerify(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		raw, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+		require.Nil(t, a.AddUser("emma", "adminmade", RoleUser, false, false))
+
+		_, err = a.VerifySignup(raw)
+		require.ErrorIs(t, err, ErrUserExists)
+		emma, err := a.Authenticate("emma", "adminmade")
+		require.Nil(t, err)
+		emails, err := a.Emails(emma.ID)
+		require.Nil(t, err)
+		require.Equal(t, 0, len(emails))
+	})
+}
+
+func TestUser_Signup_AddressPrimaryElsewhereStaysSecondary(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+		ben, err := a.User("ben")
+		require.Nil(t, err)
+		require.Nil(t, a.SetPrimaryEmailAllowUnverified(ben.ID, "shared@example.com"))
+
+		// Adding the sign-up says nothing about the address being taken
+		raw, err := a.AddSignup("emma", "emmapass", "shared@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+		_, err = a.VerifySignup(raw)
+		require.Nil(t, err)
+		emma, err := a.User("emma")
+		require.Nil(t, err)
+		emails, err := a.Emails(emma.ID)
+		require.Nil(t, err)
+		require.Equal(t, []string{"shared@example.com"}, emails.Strings())
+		primary, err := a.PrimaryEmail(emma.ID)
+		require.Nil(t, err)
+		require.Equal(t, "", primary)
+		primary, err = a.PrimaryEmail(ben.ID)
+		require.Nil(t, err)
+		require.Equal(t, "shared@example.com", primary)
+	})
+}
+
+func TestUser_Signup_ExpiredReaped(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		_, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, -time.Minute, time.Minute)
+		require.Nil(t, err)
+		_, err = a.AddSignup("otto", "ottopass", "otto@example.com", false, time.Hour, time.Minute)
+		require.Nil(t, err)
+		require.Nil(t, a.deleteExpiredMagicLinks())
+
+		var usernames []string
+		rows, err := a.db.Query(`SELECT user_name FROM user_signup`)
+		require.Nil(t, err)
+		defer rows.Close()
+		for rows.Next() {
+			var username string
+			require.Nil(t, rows.Scan(&username))
+			usernames = append(usernames, username)
+		}
+		require.Equal(t, []string{"otto"}, usernames)
+	})
+}
+
+func TestMigrationFrom14To15SQLite(t *testing.T) {
+	filename := filepath.Join(t.TempDir(), "user.db")
+	a := newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	testMigrationFrom14To15(t, a, `DROP TABLE user_signup; UPDATE schemaVersion SET version = 14 WHERE id = 1`)
+	a = newTestManagerFromFile(t, filename, "", PermissionDenyAll, bcrypt.MinCost, DefaultUserStatsQueueWriterInterval)
+	checkMigrated14To15(t, a, `SELECT version FROM schemaVersion WHERE id = 1`)
+	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom14To15Postgres(t *testing.T) {
+	schemaDSN := dbtest.CreateTestPostgresSchema(t)
+	open := func() *Manager {
+		host, err := pg.Open(schemaDSN)
+		require.Nil(t, err)
+		a, err := NewPostgresManager(db.New(host, nil), &Config{DefaultAccess: PermissionDenyAll, BcryptCost: bcrypt.MinCost, QueueWriterInterval: DefaultUserStatsQueueWriterInterval})
+		require.Nil(t, err)
+		t.Cleanup(func() { a.Close() })
+		return a
+	}
+	testMigrationFrom14To15(t, open(), `DROP TABLE user_signup; UPDATE schema_version SET version = 14 WHERE store = 'user'`)
+	checkMigrated14To15(t, open(), `SELECT version FROM schema_version WHERE store = 'user'`)
+}
+
+// testMigrationFrom14To15 turns the manager's database back into a version 14 one with a user, and closes it
+func testMigrationFrom14To15(t *testing.T, a *Manager, rewindQuery string) {
+	t.Helper()
+	require.Nil(t, a.AddUser("ben", "ben", RoleUser, false, false))
+	_, err := a.db.Exec(rewindQuery)
+	require.Nil(t, err)
+	require.Nil(t, a.Close())
+}
+
+// checkMigrated14To15 checks that the migration kept the existing user, and that sign-ups can be stored
+func checkMigrated14To15(t *testing.T, a *Manager, selectVersionQuery string) {
+	t.Helper()
+	var version int
+	require.Nil(t, a.db.QueryRow(selectVersionQuery).Scan(&version))
+	require.Equal(t, latestSchemaVersion, version)
+	_, err := a.User("ben")
+	require.Nil(t, err)
+	raw, err := a.AddSignup("emma", "emmapass", "emma@example.com", false, time.Hour, time.Minute)
+	require.Nil(t, err)
+	_, err = a.VerifySignup(raw)
+	require.Nil(t, err)
 }

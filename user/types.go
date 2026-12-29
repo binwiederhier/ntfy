@@ -94,6 +94,19 @@ type MagicLink struct {
 	Created   int64
 }
 
+// Signup is a pending sign-up: an account that is created once the emailed link is opened, which
+// proves that the address is the user's. The raw token travels in the link; only its TokenHash
+// (hex SHA-256) is persisted, and the password only as a bcrypt hash.
+type Signup struct {
+	TokenHash     string
+	Username      string
+	Hash          string
+	Email         string
+	TermsAccepted time.Time // Zero if no terms were accepted
+	Expires       int64
+	Created       int64
+}
+
 // Prefs represents a user's configuration settings
 type Prefs struct {
 	Language      *string            `json:"language,omitempty"`
@@ -349,6 +362,7 @@ var (
 	ErrEmailExists            = errors.New("email already exists")
 	ErrEmailPrimaryElsewhere  = errors.New("email is the primary email on another account")
 	ErrMagicLinkNotFound      = errors.New("magic link not found")
+	ErrSignupCooldown         = errors.New("sign-up for this email address was started a moment ago")
 	ErrProvisionedUserChange  = errors.New("cannot change or delete provisioned user")
 	ErrProvisionedTokenChange = errors.New("cannot change or delete provisioned token")
 )
@@ -442,6 +456,14 @@ type queries struct {
 	deleteMagicLinkResetByUsername string // Same, keyed by username (password writes only have the name)
 	selectPendingEmails            string // Pending (unverified) email addresses for a user
 	deleteExpiredMagicLinks        string
+
+	// Sign-up queries (accounts waiting for their email address to be verified)
+	insertSignup            string
+	selectSignupByHash      string
+	selectSignupRecentCount string // Sign-ups for an address that were created after a given time
+	deleteSignupByHash      string
+	deleteSignupByUsername  string
+	deleteExpiredSignups    string
 
 	// Billing queries
 	updateBilling string

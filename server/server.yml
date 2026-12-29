@@ -372,11 +372,15 @@
 # account management.
 #
 # - enable-signup allows users to sign up via the web app, or API
+# - require-signup-email requires an email address to sign up. The account is only created once the user opens
+#   the link sent to that address. Requires enable-signup and smtp-sender-addr. Existing users, and users
+#   created by an admin or with "ntfy user add", are not affected.
 # - enable-login allows users to log in via the web app, or API
 # - require-login redirects users to the login page if they are not logged in (disallows web app access without login)
 # - enable-reservations allows users to reserve topics (if their tier allows it)
 #
 # enable-signup: false
+# require-signup-email: false
 # require-login: false
 # enable-login: false
 # enable-reservations: false

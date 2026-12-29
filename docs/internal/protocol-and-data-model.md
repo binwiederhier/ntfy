@@ -551,6 +551,15 @@ erDiagram
         BIGINT expires
         BIGINT created
     }
+    user_signup {
+        TEXT token_hash PK "SHA-256 hex"
+        TEXT user_name UK "not a user yet"
+        TEXT pass "bcrypt"
+        TEXT email
+        BIGINT terms_accepted
+        BIGINT expires
+        BIGINT created
+    }
 ```
 
 `user` also has `stats_emails`, `stats_calls`, `stripe_subscription_interval` and
@@ -603,6 +612,7 @@ The first two rows are a reservation: the owner gets read-write, everyone else d
 | `user_phone` | SQLite step 8 -> 9 rebuilds it to repair a foreign key |
 | `user_email` | `idx_user_email_primary_user` (one primary per user), `idx_user_email_primary_addr` (an address is primary on one account); predicate `is_primary = 1` vs `is_primary` |
 | `user_magic_link` | Email verification and password reset; index `(user_id, kind)`; reaped hourly |
+| `user_signup` | Sign-ups waiting for their email address (`require-signup-email`), step 14 -> 15. No foreign key: the user row is only inserted when the link is opened (`VerifySignup`). Unique `user_name` (a new sign-up replaces the pending one), index on `email` (one mail per address per minute); reaped hourly with the magic links |
 
 ### `usage` and `topic` (same database)
 

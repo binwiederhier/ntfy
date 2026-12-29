@@ -455,8 +455,27 @@ const (
 	`
 )
 
+// 14 -> 15: Sign-ups that wait for their email address to be verified (require-signup-email). The
+// account is only created once the emailed link is opened, so user_name is not a user (yet).
+const (
+	sqliteCreateSignupTableQuery = `
+		CREATE TABLE IF NOT EXISTS user_signup (
+			token_hash TEXT NOT NULL,
+			user_name TEXT NOT NULL,
+			pass TEXT NOT NULL,
+			email TEXT NOT NULL,
+			terms_accepted INT,
+			expires INT NOT NULL,
+			created INT NOT NULL,
+			PRIMARY KEY (token_hash)
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_user_signup_user_name ON user_signup (user_name);
+		CREATE INDEX IF NOT EXISTS idx_user_signup_email ON user_signup (email);
+	`
+)
+
 var (
-	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery + sqliteMigrate13To14UpdateQueries)
+	sqliteCreateTables = schema.AsMigrateFunc(sqliteCreateTablesQueries + sqliteCreateUsageTableQuery + sqliteCreateTopicTableQuery + sqliteCreateDeviceTablesQuery + sqliteMigrate13To14UpdateQueries + sqliteCreateSignupTableQuery)
 
 	// sqliteMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -474,6 +493,7 @@ var (
 		{From: 11, To: 12}: schema.Query(sqliteMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(sqliteMigrate12To13UpdateQueries),
 		{From: 13, To: 14}: schema.Query(sqliteMigrate13To14UpdateQueries),
+		{From: 14, To: 15}: schema.Query(sqliteCreateSignupTableQuery),
 	}
 )
 

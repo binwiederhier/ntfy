@@ -1822,8 +1822,132 @@ func (a *Manager) ResetPassword(rawToken, newPassword string) error {
 // deleteExpiredMagicLinks removes magic links whose expiry has passed. Expiry is also enforced
 // on read, so this is purely housekeeping to bound table growth; it runs from the reaper loop.
 func (a *Manager) deleteExpiredMagicLinks() error {
-	_, err := a.db.Exec(a.queries.deleteExpiredMagicLinks, time.Now().Unix())
+	now := time.Now().Unix()
+	if _, err := a.db.Exec(a.queries.deleteExpiredMagicLinks, now); err != nil {
+		return err
+	}
+	_, err := a.db.Exec(a.queries.deleteExpiredSignups, now)
 	return err
+}
+
+// AddSignup stores a pending sign-up for the given username, password and email address, and
+// returns the RAW token for use in the emailed link. The account does not exist until the link
+// is opened (VerifySignup), so until then there is nothing to log in to. Only the hash of the
+// token and the bcrypt hash of the password are persisted.
+//
+// A pending sign-up with the same username is replaced, so a name cannot be held without a
+// mailbox, and signing up again doubles as "send the link again". Returns ErrUserExists if the
+// username belongs to an account, and ErrSignupCooldown if a sign-up for the same address was
+// stored less than the cooldown ago (so that an address cannot be flooded with mail). Whether
+// the address already belongs to an account is deliberately not checked here.
+func (a *Manager) AddSignup(username, password, email string, termsAccepted bool, ttl, cooldown time.Duration) (string, error) {
+	if !AllowedUsername(username) {
+		return "", ErrInvalidArgument
+	}
+	hash, err := HashPassword(password, a.config.BcryptCost)
+	if err != nil {
+		return "", err
+	}
+	token := generateLinkToken()
+	now := time.Now()
+	var accepted sql.NullInt64
+	if termsAccepted {
+		accepted = sql.NullInt64{Int64: now.Unix(), Valid: true}
+	}
+	err = db.ExecTx(a.db, func(tx *sql.Tx) error {
+		// Check that the username is free
+		var userID string
+		if err := tx.QueryRow(a.queries.selectUserIDFromUsername, username).Scan(&userID); err == nil {
+			return ErrUserExists
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		// Check the cooldown of the address
+		var recent int
+		if err := tx.QueryRow(a.queries.selectSignupRecentCount, email, now.Add(-cooldown).Unix()).Scan(&recent); err != nil {
+			return err
+		} else if recent > 0 {
+			return ErrSignupCooldown
+		}
+		// Replace the pending sign-up for the username, if any
+		if _, err := tx.Exec(a.queries.deleteSignupByUsername, username); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(a.queries.insertSignup, hashToken(token), username, hash, email, accepted, now.Add(ttl).Unix(), now.Unix()); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// VerifySignup consumes a sign-up link: in one transaction it deletes the pending sign-up,
+// creates the account, and adds the address as a verified email. As in VerifyEmail, the address
+// becomes the primary email unless it already is another account's primary. Returns
+// ErrMagicLinkNotFound if the token is unknown or expired, and ErrUserExists if the username
+// was taken in the meantime. Returns the consumed sign-up.
+func (a *Manager) VerifySignup(rawToken string) (*Signup, error) {
+	tokenHash := hashToken(rawToken)
+	var signup *Signup
+	err := db.ExecTx(a.db, func(tx *sql.Tx) error {
+		// Load the sign-up (from the primary, it may have just been stored), and delete it (single use)
+		s, err := a.readSignupTx(tx, tokenHash)
+		if err != nil {
+			return err
+		} else if time.Now().Unix() > s.Expires {
+			return ErrMagicLinkNotFound
+		}
+		if _, err := tx.Exec(a.queries.deleteSignupByHash, tokenHash); err != nil {
+			return err
+		}
+		// Create the account
+		if err := a.addUserTx(tx, s.Username, s.Hash, RoleUser, false, s.TermsAccepted); err != nil {
+			return err
+		}
+		var userID string
+		if err := tx.QueryRow(a.queries.selectUserIDFromUsername, s.Username).Scan(&userID); err != nil {
+			return err
+		}
+		// Add the verified address, and promote it to primary if it is globally free. We check with
+		// a SELECT rather than catching a unique violation, because Postgres aborts the whole
+		// transaction on any constraint error.
+		if _, err := tx.Exec(a.queries.insertEmailIgnore, userID, s.Email); err != nil {
+			return err
+		}
+		signup = s
+		var ownerUserID string
+		if err := tx.QueryRow(a.queries.selectUserIDByPrimary, s.Email).Scan(&ownerUserID); err == nil {
+			return nil // Address is primary elsewhere -> not promoted
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if _, err := tx.Exec(a.queries.updateEmailSetPrimary, userID, s.Email); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return signup, nil
+}
+
+func (a *Manager) readSignupTx(tx *sql.Tx, tokenHash string) (*Signup, error) {
+	var s Signup
+	var accepted sql.NullInt64
+	err := tx.QueryRow(a.queries.selectSignupByHash, tokenHash).Scan(&s.TokenHash, &s.Username, &s.Hash, &s.Email, &accepted, &s.Expires, &s.Created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrMagicLinkNotFound
+	} else if err != nil {
+		return nil, err
+	}
+	if accepted.Valid {
+		s.TermsAccepted = time.Unix(accepted.Int64, 0)
+	}
+	return &s, nil
 }
 
 func (a *Manager) readEmail(rows *sql.Rows) (*Email, error) {

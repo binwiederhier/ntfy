@@ -212,8 +212,27 @@ const (
 	`
 )
 
+// 14 -> 15: Sign-ups that wait for their email address to be verified (require-signup-email). The
+// account is only created once the emailed link is opened, so user_name is not a user (yet).
+const (
+	postgresCreateSignupTableQuery = `
+		CREATE TABLE IF NOT EXISTS user_signup (
+			token_hash TEXT NOT NULL,
+			user_name TEXT NOT NULL,
+			pass TEXT NOT NULL,
+			email TEXT NOT NULL,
+			terms_accepted BIGINT,
+			expires BIGINT NOT NULL,
+			created BIGINT NOT NULL,
+			PRIMARY KEY (token_hash)
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_user_signup_user_name ON user_signup (user_name);
+		CREATE INDEX IF NOT EXISTS idx_user_signup_email ON user_signup (email);
+	`
+)
+
 var (
-	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery + postgresMigrate13To14UpdateQueries)
+	postgresCreateTables = schema.AsMigrateFunc(postgresCreateTablesQueries + postgresCreateUsageTableQuery + postgresCreateTopicTableQuery + postgresCreateDeviceTablesQuery + postgresMigrate13To14UpdateQueries + postgresCreateSignupTableQuery)
 
 	// postgresMigrations maps a schema version to the migration upgrading it to the next
 	// version. Always append migrations at the end, never insert in the middle.
@@ -226,5 +245,6 @@ var (
 		{From: 11, To: 12}: schema.Query(postgresMigrate11To12UpdateQueries),
 		{From: 12, To: 13}: schema.Query(postgresMigrate12To13UpdateQueries),
 		{From: 13, To: 14}: schema.Query(postgresMigrate13To14UpdateQueries),
+		{From: 14, To: 15}: schema.Query(postgresCreateSignupTableQuery),
 	}
 )

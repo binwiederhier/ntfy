@@ -24,13 +24,21 @@ const Signup = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [verifyEmail, setVerifyEmail] = useState("");
   const termsRequired = !!config.terms_url;
+  const emailRequired = !!config.require_signup_email;
+  const emailValid = /^[^\s,;]+@[^\s,;]+$/.test(email); // Same as the server's check
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const user = { username, password };
     try {
       await accountApi.create(user.username, user.password, email, termsRequired && acceptTerms);
+      if (emailRequired) {
+        // The account is created once the emailed link is opened, so there is nothing to log in to yet
+        setVerifyEmail(email);
+        return;
+      }
       const { token, username: canonicalUsername } = await accountApi.login(user);
       console.log(`[Signup] User signup for user ${user.username} successful, logged in as ${canonicalUsername}`);
       await session.store(canonicalUsername, token);
@@ -55,6 +63,18 @@ const Signup = () => {
     );
   }
 
+  if (verifyEmail) {
+    return (
+      <AvatarBox>
+        <Typography sx={{ typography: "h6" }}>{t("signup_verify_title")}</Typography>
+        <Typography sx={{ mt: 1, mb: 4, textAlign: "center" }}>
+          <Trans i18nKey="signup_verify_description" values={{ email: verifyEmail }} components={{ strong: <strong /> }} />
+        </Typography>
+        <LegalLinks sx={{ justifyContent: "center", mt: 2 }} />
+      </AvatarBox>
+    );
+  }
+
   return (
     <AvatarBox>
       <Typography sx={{ typography: "h6" }}>{t("signup_title")}</Typography>
@@ -70,12 +90,13 @@ const Signup = () => {
           onChange={(ev) => setUsername(ev.target.value.trim())}
           autoFocus
         />
-        {config.enable_emails && (
+        {(config.enable_emails || emailRequired) && (
           <TextField
             margin="dense"
+            required={emailRequired}
             fullWidth
             id="email"
-            label={t("signup_form_email")}
+            label={emailRequired ? t("signup_form_email_required") : t("signup_form_email")}
             name="email"
             type="email"
             value={email}
@@ -156,7 +177,9 @@ const Signup = () => {
           type="submit"
           fullWidth
           variant="contained"
-          disabled={username === "" || password === "" || password !== confirm || (termsRequired && !acceptTerms)}
+          disabled={
+            username === "" || password === "" || password !== confirm || (termsRequired && !acceptTerms) || (emailRequired && !emailValid)
+          }
           sx={{ mt: 2, mb: 2 }}
         >
           {t("signup_form_button_submit")}

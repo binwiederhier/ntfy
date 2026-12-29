@@ -252,6 +252,14 @@ const (
 	sqliteSelectPendingEmailsQuery     = `SELECT email FROM user_magic_link WHERE kind = ? AND user_id = ? ORDER BY email`
 	sqliteDeleteExpiredMagicLinksQuery = `DELETE FROM user_magic_link WHERE expires < ?`
 
+	// Sign-up queries (accounts waiting for their email address to be verified)
+	sqliteInsertSignupQuery            = `INSERT INTO user_signup (token_hash, user_name, pass, email, terms_accepted, expires, created) VALUES (?, ?, ?, ?, ?, ?, ?)`
+	sqliteSelectSignupByHashQuery      = `SELECT token_hash, user_name, pass, email, terms_accepted, expires, created FROM user_signup WHERE token_hash = ?`
+	sqliteSelectSignupRecentCountQuery = `SELECT COUNT(*) FROM user_signup WHERE email = ? AND created > ?`
+	sqliteDeleteSignupByHashQuery      = `DELETE FROM user_signup WHERE token_hash = ?`
+	sqliteDeleteSignupByUsernameQuery  = `DELETE FROM user_signup WHERE user_name = ?`
+	sqliteDeleteExpiredSignupsQuery    = `DELETE FROM user_signup WHERE expires < ?`
+
 	// Billing queries
 	sqliteUpdateBillingQuery = `
 		UPDATE user
@@ -335,6 +343,12 @@ var sqliteQueries = queries{
 	deleteMagicLinkResetByUsername: sqliteDeleteResetScopeByUserQuery,
 	selectPendingEmails:            sqliteSelectPendingEmailsQuery,
 	deleteExpiredMagicLinks:        sqliteDeleteExpiredMagicLinksQuery,
+	insertSignup:                   sqliteInsertSignupQuery,
+	selectSignupByHash:             sqliteSelectSignupByHashQuery,
+	selectSignupRecentCount:        sqliteSelectSignupRecentCountQuery,
+	deleteSignupByHash:             sqliteDeleteSignupByHashQuery,
+	deleteSignupByUsername:         sqliteDeleteSignupByUsernameQuery,
+	deleteExpiredSignups:           sqliteDeleteExpiredSignupsQuery,
 	updateBilling:                  sqliteUpdateBillingQuery,
 }
 

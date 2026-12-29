@@ -253,6 +253,14 @@ const (
 	postgresSelectPendingEmailsQuery     = `SELECT email FROM user_magic_link WHERE kind = $1 AND user_id = $2 ORDER BY email`
 	postgresDeleteExpiredMagicLinksQuery = `DELETE FROM user_magic_link WHERE expires < $1`
 
+	// Sign-up queries (accounts waiting for their email address to be verified)
+	postgresInsertSignupQuery            = `INSERT INTO user_signup (token_hash, user_name, pass, email, terms_accepted, expires, created) VALUES ($1, $2, $3, $4, $5, $6, $7)`
+	postgresSelectSignupByHashQuery      = `SELECT token_hash, user_name, pass, email, terms_accepted, expires, created FROM user_signup WHERE token_hash = $1`
+	postgresSelectSignupRecentCountQuery = `SELECT COUNT(*) FROM user_signup WHERE email = $1 AND created > $2`
+	postgresDeleteSignupByHashQuery      = `DELETE FROM user_signup WHERE token_hash = $1`
+	postgresDeleteSignupByUsernameQuery  = `DELETE FROM user_signup WHERE user_name = $1`
+	postgresDeleteExpiredSignupsQuery    = `DELETE FROM user_signup WHERE expires < $1`
+
 	// Billing queries
 	postgresUpdateBillingQuery = `
 		UPDATE "user"
@@ -337,6 +345,12 @@ var postgresQueries = queries{
 	deleteMagicLinkResetByUsername: postgresDeleteResetScopeByUserQuery,
 	selectPendingEmails:            postgresSelectPendingEmailsQuery,
 	deleteExpiredMagicLinks:        postgresDeleteExpiredMagicLinksQuery,
+	insertSignup:                   postgresInsertSignupQuery,
+	selectSignupByHash:             postgresSelectSignupByHashQuery,
+	selectSignupRecentCount:        postgresSelectSignupRecentCountQuery,
+	deleteSignupByHash:             postgresDeleteSignupByHashQuery,
+	deleteSignupByUsername:         postgresDeleteSignupByUsernameQuery,
+	deleteExpiredSignups:           postgresDeleteExpiredSignupsQuery,
 	updateBilling:                  postgresUpdateBillingQuery,
 }
 

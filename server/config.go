@@ -234,6 +234,7 @@ type Config struct {
 	PrivacyURL                           string // If set, the web app links to the privacy policy at this URL
 	LegalNoticeURL                       string // If set, the web app links to the legal notice (imprint) at this URL
 	EnableSignup                         bool   // Enable creation of accounts via API and UI
+	RequireSignupEmail                   bool   // Sign-ups via API and UI need an email address, and the account is created once it is verified
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics
@@ -373,6 +374,7 @@ func NewConfig() *Config {
 		PrivacyURL:                           "",
 		LegalNoticeURL:                       "",
 		EnableSignup:                         false,
+		RequireSignupEmail:                   false,
 		EnableLogin:                          false,
 		EnableReservations:                   false,
 		RequireLogin:                         false,

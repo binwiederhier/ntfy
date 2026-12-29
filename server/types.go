@@ -334,6 +334,13 @@ type apiAccountEmailVerifyRequest struct {
 	Token string `json:"token"`
 }
 
+// apiAccountEmailVerifyResponse is the answer to an opened verification link. AccountCreated is
+// set if the link was a sign-up link (require-signup-email), i.e. the account exists only now.
+type apiAccountEmailVerifyResponse struct {
+	Success        bool `json:"success"`
+	AccountCreated bool `json:"account_created,omitempty"`
+}
+
 // apiAccountPasswordResetRequest is the body of the (unauthenticated) reset-request endpoint.
 // The identifier is a username or a primary email address.
 type apiAccountPasswordResetRequest struct {
@@ -433,6 +440,7 @@ type apiConfigResponse struct {
 	EnableLogin         bool     `json:"enable_login"`
 	RequireLogin        bool     `json:"require_login"`
 	EnableSignup        bool     `json:"enable_signup"`
+	RequireSignupEmail  bool     `json:"require_signup_email"`
 	EnablePayments      bool     `json:"enable_payments"`
 	EnableCalls         bool     `json:"enable_calls"`
 	EnableEmails        bool     `json:"enable_emails"`

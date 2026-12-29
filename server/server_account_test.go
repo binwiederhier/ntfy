@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/stretchr/testify/require"
 	dbtest "heckel.io/ntfy/v2/db/test"
@@ -1317,4 +1318,300 @@ func TestServer_AccountStatsResetAt(t *testing.T) {
 	require.Equal(t, resetAt.Unix(), account.Stats.ResetAt)
 	require.Greater(t, account.Stats.ResetAt, time.Now().Unix())
 	require.LessOrEqual(t, account.Stats.ResetAt, time.Now().Add(24*time.Hour).Unix()+1)
+}
+
+const signupVerifyLinkPrefix = "https://ntfy.example.com/account/email/verify/"
+
+// newSignupEmailTestServer creates a server with sign-up, email sending and require-signup-email
+// enabled, and a capturing mailer injected
+func newSignupEmailTestServer(t *testing.T, databaseURL string) (*Server, *captureMailer) {
+	conf := newTestConfigWithAuthFile(t, databaseURL)
+	conf.EnableSignup = true
+	conf.RequireSignupEmail = true
+	conf.SMTPSenderAddr = "localhost:25"
+	conf.SMTPSenderFrom = "noreply@example.com"
+	conf.BaseURL = "https://ntfy.example.com"
+	s := newTestServer(t, conf)
+	mailer := newCaptureMailer()
+	s.mailer = mailer
+	return s, mailer
+}
+
+func verifySignupLink(t *testing.T, s *Server, link string) *apiAccountEmailVerifyResponse {
+	token := tokenFromLink(t, link, signupVerifyLinkPrefix)
+	rr := request(t, s, "POST", "/v1/account/email/verify", fmt.Sprintf(`{"token":"%s"}`, token), nil)
+	require.Equal(t, 200, rr.Code)
+	var response apiAccountEmailVerifyResponse
+	require.Nil(t, json.Unmarshal(rr.Body.Bytes(), &response))
+	return &response
+}
+
+func TestAccount_SignupRequireEmail_VerifyCreatesAccount(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		auth := map[string]string{"Authorization": util.BasicAuth("emma", "emmapass")}
+
+		// Sign up: a link is sent, but there is no account yet, so no login, no token, no publishing
+		rr := request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"emma@example.com"}`, nil)
+		require.Equal(t, 200, rr.Code)
+		link := mailer.verifyLinks["emma@example.com"]
+		require.NotEmpty(t, link)
+		_, err := s.userManager.User("emma")
+		require.ErrorIs(t, err, user.ErrUserNotFound)
+		require.Equal(t, 401, request(t, s, "POST", "/v1/account/login", "", auth).Code)
+		require.Equal(t, 401, request(t, s, "POST", "/v1/account/token", "", auth).Code)
+		require.Equal(t, 401, request(t, s, "PUT", "/mytopic", "hi", auth).Code)
+
+		// Open the link: the account exists, with the address as its verified primary email
+		response := verifySignupLink(t, s, link)
+		require.True(t, response.Success)
+		require.True(t, response.AccountCreated)
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/login", "", auth).Code)
+		account := getAccount(t, s, auth)
+		require.Equal(t, "emma", account.Username)
+		require.Equal(t, []string{"emma@example.com"}, verifiedAddrs(account))
+		require.Equal(t, "emma@example.com", primaryAddr(account))
+
+		// The link works once
+		token := tokenFromLink(t, link, signupVerifyLinkPrefix)
+		rr = request(t, s, "POST", "/v1/account/email/verify", fmt.Sprintf(`{"token":"%s"}`, token), nil)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40051, toHTTPError(t, rr.Body.String()).Code)
+	})
+}
+
+func TestAccount_SignupRequireEmail_EmailMissingOrInvalid(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+
+		rr := request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass"}`, nil)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40074, toHTTPError(t, rr.Body.String()).Code)
+		rr = request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"not-an-email"}`, nil)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40050, toHTTPError(t, rr.Body.String()).Code)
+		require.Empty(t, mailer.verifyLinks)
+		_, err := s.userManager.User("emma")
+		require.ErrorIs(t, err, user.ErrUserNotFound)
+	})
+}
+
+func TestAccount_SignupRequireEmail_FlagOff_AccountCreatedRightAway(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		s := newTestServer(t, conf)
+		defer s.closeDatabases()
+
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass"}`, nil).Code)
+		auth := map[string]string{"Authorization": util.BasicAuth("emma", "emmapass")}
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/login", "", auth).Code)
+	})
+}
+
+func TestAccount_SignupRequireEmail_ExistingUsersAndAdminUnaffected(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleAdmin, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+
+		// A user from before the flag (or from "ntfy user add") has no email, and logs in as always
+		benAuth := map[string]string{"Authorization": util.BasicAuth("ben", "ben")}
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/login", "", benAuth).Code)
+
+		// An admin creates accounts without an email, and they exist right away
+		philAuth := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass"}`, philAuth).Code)
+		emmaAuth := map[string]string{"Authorization": util.BasicAuth("emma", "emmapass")}
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/login", "", emmaAuth).Code)
+		require.Empty(t, mailer.verifyLinks)
+	})
+}
+
+func TestAccount_SignupRequireEmail_UsernameTaken(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+
+		rr := request(t, s, "POST", "/v1/account", `{"username":"ben","password":"other","email":"ben@example.com"}`, nil)
+		require.Equal(t, 409, rr.Code)
+		require.Equal(t, 40901, toHTTPError(t, rr.Body.String()).Code)
+		require.Empty(t, mailer.verifyLinks)
+	})
+}
+
+func TestAccount_SignupRequireEmail_InvalidUsername(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+
+		rr := request(t, s, "POST", "/v1/account", `{"username":"not valid!","password":"pass","email":"emma@example.com"}`, nil)
+		require.Equal(t, 400, rr.Code)
+		require.Empty(t, mailer.verifyLinks)
+	})
+}
+
+func TestAccount_SignupRequireEmail_TermsRequiredAndRecorded(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		conf.RequireSignupEmail = true
+		conf.SMTPSenderAddr = "localhost:25"
+		conf.SMTPSenderFrom = "noreply@example.com"
+		conf.BaseURL = "https://ntfy.example.com"
+		conf.TermsURL = "https://ntfy.example.com/terms"
+		s := newTestServer(t, conf)
+		mailer := newCaptureMailer()
+		s.mailer = mailer
+		defer s.closeDatabases()
+
+		rr := request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"emma@example.com"}`, nil)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40073, toHTTPError(t, rr.Body.String()).Code)
+		require.Empty(t, mailer.verifyLinks)
+
+		rr = request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"emma@example.com","accept_terms":true}`, nil)
+		require.Equal(t, 200, rr.Code)
+		verifySignupLink(t, s, mailer.verifyLinks["emma@example.com"])
+		emma, err := s.userManager.User("emma")
+		require.Nil(t, err)
+		require.WithinDuration(t, time.Now(), emma.TermsAccepted, 5*time.Second)
+	})
+}
+
+func TestAccount_SignupRequireEmail_AddressOfExistingAccountLooksTheSame(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, _ := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		ben, err := s.userManager.User("ben")
+		require.Nil(t, err)
+		require.Nil(t, s.userManager.SetPrimaryEmailAllowUnverified(ben.ID, "ben@example.com"))
+
+		// Same response for a taken and for a free address
+		taken := request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"ben@example.com"}`, nil)
+		free := request(t, s, "POST", "/v1/account", `{"username":"otto","password":"ottopass","email":"otto@example.com"}`, nil)
+		require.Equal(t, 200, taken.Code)
+		require.Equal(t, free.Code, taken.Code)
+		require.Equal(t, free.Body.String(), taken.Body.String())
+	})
+}
+
+func TestAccount_SignupRequireEmail_AddressCooldown(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+
+		first := request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"emma@example.com"}`, nil)
+		require.Equal(t, 200, first.Code)
+		link := mailer.verifyLinks["emma@example.com"]
+		require.NotEmpty(t, link)
+
+		// Again right away, for the same address: same response, but no second mail, and the first link still works
+		delete(mailer.verifyLinks, "emma@example.com")
+		second := request(t, s, "POST", "/v1/account", `{"username":"emma2","password":"emmapass","email":"emma@example.com"}`, nil)
+		require.Equal(t, 200, second.Code)
+		require.Equal(t, first.Body.String(), second.Body.String())
+		require.Empty(t, mailer.verifyLinks)
+		require.True(t, verifySignupLink(t, s, link).AccountCreated)
+		_, err := s.userManager.User("emma2")
+		require.ErrorIs(t, err, user.ErrUserNotFound)
+	})
+}
+
+func TestAccount_SignupRequireEmail_SignupAgainReplacesLink(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account", `{"username":"emma","password":"typo","email":"emma@exmaple.com"}`, nil).Code)
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"emma@example.com"}`, nil).Code)
+
+		// The first link is dead, the second one creates the account
+		token := tokenFromLink(t, mailer.verifyLinks["emma@exmaple.com"], signupVerifyLinkPrefix)
+		require.Equal(t, 400, request(t, s, "POST", "/v1/account/email/verify", fmt.Sprintf(`{"token":"%s"}`, token), nil).Code)
+		verifySignupLink(t, s, mailer.verifyLinks["emma@example.com"])
+		auth := map[string]string{"Authorization": util.BasicAuth("emma", "emmapass")}
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/login", "", auth).Code)
+	})
+}
+
+func TestAccount_SignupRequireEmail_UsernameTakenBeforeVerify(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer := newSignupEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account", `{"username":"emma","password":"emmapass","email":"emma@example.com"}`, nil).Code)
+		require.Nil(t, s.userManager.AddUser("emma", "adminmade", user.RoleUser, false, false))
+		token := tokenFromLink(t, mailer.verifyLinks["emma@example.com"], signupVerifyLinkPrefix)
+		rr := request(t, s, "POST", "/v1/account/email/verify", fmt.Sprintf(`{"token":"%s"}`, token), nil)
+		require.Equal(t, 400, rr.Code)
+		require.Equal(t, 40051, toHTTPError(t, rr.Body.String()).Code)
+	})
+}
+
+func TestAccount_SignupRequireEmail_EmailLimitPerVisitor(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		conf.RequireSignupEmail = true
+		conf.SMTPSenderAddr = "localhost:25"
+		conf.SMTPSenderFrom = "noreply@example.com"
+		conf.BaseURL = "https://ntfy.example.com"
+		conf.VisitorEmailLimitBurst = 2
+		s := newTestServer(t, conf)
+		mailer := newCaptureMailer()
+		s.mailer = mailer
+		defer s.closeDatabases()
+
+		for i := 0; i < 2; i++ {
+			body := fmt.Sprintf(`{"username":"user%d","password":"pass","email":"user%d@example.com"}`, i, i)
+			require.Equal(t, 200, request(t, s, "POST", "/v1/account", body, nil).Code)
+		}
+		rr := request(t, s, "POST", "/v1/account", `{"username":"user2","password":"pass","email":"user2@example.com"}`, nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 2, len(mailer.verifyLinks))
+	})
+}
+
+func TestAccount_SignupRequireEmail_AccountLimitPerVisitor(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		conf.EnableSignup = true
+		conf.RequireSignupEmail = true
+		conf.SMTPSenderAddr = "localhost:25"
+		conf.SMTPSenderFrom = "noreply@example.com"
+		conf.BaseURL = "https://ntfy.example.com"
+		conf.VisitorAccountCreationLimitBurst = 2
+		s := newTestServer(t, conf)
+		mailer := newCaptureMailer()
+		s.mailer = mailer
+		defer s.closeDatabases()
+
+		for i := 0; i < 2; i++ {
+			body := fmt.Sprintf(`{"username":"user%d","password":"pass","email":"user%d@example.com"}`, i, i)
+			require.Equal(t, 200, request(t, s, "POST", "/v1/account", body, nil).Code)
+		}
+		rr := request(t, s, "POST", "/v1/account", `{"username":"user2","password":"pass","email":"user2@example.com"}`, nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42906, toHTTPError(t, rr.Body.String()).Code)
+		require.Equal(t, 2, len(mailer.verifyLinks))
+	})
+}
+
+func TestServer_WebConfig_RequireSignupEmail(t *testing.T) {
+	conf := newTestConfig(t, "")
+	s := newTestServer(t, conf)
+	rr := request(t, s, "GET", "/v1/config", "", nil)
+	require.Contains(t, rr.Body.String(), `"require_signup_email":false`)
+
+	conf = newTestConfig(t, "")
+	conf.RequireSignupEmail = true
+	s = newTestServer(t, conf)
+	rr = request(t, s, "GET", "/v1/config", "", nil)
+	require.Contains(t, rr.Body.String(), `"require_signup_email":true`)
 }

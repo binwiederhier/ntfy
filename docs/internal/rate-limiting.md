@@ -219,6 +219,7 @@ Calls and reservations have no key: without a tier both are `0` (`visitor.Defaul
 | Limit | Constant | Value | On exceed |
 |---|---|---|---|
 | Account actions (signup + password reset share one bucket) | `DefaultVisitorAccountCreationLimitBurst` / `...Replenish` | `6` / `24h` | `429` / `42906` |
+| Sign-up mails per address (`require-signup-email`; the mail also takes one from the visitor's email bucket) | `signupEmailCooldown` | 1 per `1m` | `200`, no mail sent (same answer, so nothing leaks) |
 | Auth failures | `DefaultVisitorAuthFailureLimitBurst` / `...Replenish` | `30` / `1m` | `429` / `42909` |
 | Firebase pause after FCM quota exceeded | `DefaultFirebaseQuotaExceededPenaltyDuration` | `10m` | send skipped |
 | Poll replay size per topic | `DefaultMessagePollSizeLimit` | `10M` | replay truncated |

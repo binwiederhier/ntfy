@@ -2554,6 +2554,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 **Bug fixes + maintenance:**
 
+* Add Prometheus metrics for per-device Firebase delivery: device registrations by result, devices per message, the send queue's depth and wait, and FCM send and device lookup durations ([#2329](https://github.com/binwiederhier/ntfy/pull/2329))
 * Web app: ask for a login when opening a protected topic by its URL, instead of showing a topic that never connects; if the logged-in user has no access, say so. Topics that anyone can publish to, but not read, ask for a login as well ([#1502](https://github.com/binwiederhier/ntfy/issues/1502), [#2384](https://github.com/binwiederhier/ntfy/pull/2384), thanks to [@TheDcoder](https://github.com/TheDcoder) for reporting and [@ilias-t](https://github.com/ilias-t) for the fix)
 * Replace the Firebase Admin SDK dependency with a copy of its messaging client, which removes about 450 third-party packages (gRPC, OpenTelemetry, Google Cloud and more) from the server and roughly halves the size of the binary; `firebase-key-file` works as before ([#2298](https://github.com/binwiederhier/ntfy/issues/2298))
 

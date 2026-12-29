@@ -110,7 +110,7 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 	}
 	now := time.Now()
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
-	queued := 0
+	queued, dropped := 0, 0
 	for _, target := range eligible {
 		fbm, ok := messages[target.Platform]
 		if !ok {
@@ -129,10 +129,15 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 		if s.enqueue(job) {
 			queued++
 		} else {
+			dropped++
 			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultDropped).Inc()
 		}
 	}
-	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(targets))
+	if dropped > 0 {
+		// Once per message, not per device: a message to a big topic can hit thousands of full queues
+		log.Tag(tag).With(m).Warn("Dropped Firebase message for %d of %d device(s), the send queues are full", dropped, len(eligible))
+	}
+	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(eligible))
 }
 
 // Close stops accepting sends and gives the queued ones up to drainTimeout to go out; what

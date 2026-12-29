@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -1995,11 +1996,13 @@ func (s *Server) handleSubscribeWS(w http.ResponseWriter, r *http.Request, v *vi
 
 // subscribeContext returns the context of a subscription, and the function to cancel it from outside, see
 // topic.CancelSubscribersExceptUser. If the user has yet to accept the current terms of service, it ends
-// at the deadline: they may have accepted since they subscribed, but then the client's reconnect succeeds.
+// after the deadline: they may have accepted since they subscribed, but then the client's reconnect succeeds.
+// It ends at a random time within TermsDeadlineSpread, so that not all clients reconnect at once.
 func (s *Server) subscribeContext(v *visitor) (context.Context, context.CancelFunc) {
 	if s.userManager != nil {
 		if deadline := s.userManager.TermsDeadline(v.User()); !deadline.IsZero() {
-			return context.WithDeadline(context.Background(), deadline)
+			spread := time.Duration(rand.Float64() * float64(s.config.TermsDeadlineSpread))
+			return context.WithDeadline(context.Background(), deadline.Add(spread))
 		}
 	}
 	return context.WithCancel(context.Background())

@@ -6539,15 +6539,47 @@ func TestServer_Subscribe_TermsDeadlineEndsStreams(t *testing.T) {
 
 const testTermsURL = "https://ntfy.sh/docs/terms/"
 
+func TestServer_SubscribeContext_SpreadsTermsDeadline(t *testing.T) {
+	conf := newTestConfigWithAuthFile(t, "")
+	configureTestTerms(conf, time.Hour)
+	conf.TermsDeadlineSpread = time.Minute
+	s := newTestServer(t, conf)
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, true))
+	streamEnd := func(username string) (time.Time, bool) {
+		u, err := s.userManager.User(username)
+		require.Nil(t, err)
+		ctx, cancel := s.subscribeContext(s.visitor(netip.MustParseAddr("9.9.9.9"), u))
+		defer cancel()
+		return ctx.Deadline()
+	}
+
+	// Never before the deadline, and not all at once, or all clients reconnect at the same time
+	ends := make(map[time.Time]bool)
+	for i := 0; i < 50; i++ {
+		end, ok := streamEnd("phil")
+		require.True(t, ok)
+		require.False(t, end.Before(conf.TermsAcceptDeadline))
+		require.False(t, end.After(conf.TermsAcceptDeadline.Add(time.Minute)))
+		ends[end] = true
+	}
+	require.Greater(t, len(ends), 1)
+
+	_, ok := streamEnd("ben")
+	require.False(t, ok) // Accepted the terms
+}
+
 func newTestServerWithTerms(t *testing.T, databaseURL string, deadline time.Duration) *Server {
 	conf := newTestConfigWithAuthFile(t, databaseURL)
 	configureTestTerms(conf, deadline)
 	return newTestServer(t, conf)
 }
 
-// configureTestTerms sets terms that changed a day ago, and must be accepted by the deadline from now
+// configureTestTerms sets terms that changed a day ago, and must be accepted by the deadline from now. Streams
+// end right at the deadline, so that tests don't have to wait.
 func configureTestTerms(conf *Config, deadline time.Duration) {
 	conf.TermsURL = testTermsURL
 	conf.TermsLastUpdated = time.Now().Add(-24 * time.Hour)
 	conf.TermsAcceptDeadline = time.Now().Add(deadline)
+	conf.TermsDeadlineSpread = 0
 }

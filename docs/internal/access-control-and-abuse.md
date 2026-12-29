@@ -214,11 +214,11 @@ settings-sync topic (#733).
 
 `Manager.TermsDeadline` is set for users who have not accepted the terms of service since
 `terms-last-updated`, never for admins and anonymous users. As the check is part of `Authorize`, it covers
-requests, web push and device sends alike. Open streams of these users end at the deadline
-(`subscribeContext` in `server/server.go`). `forbiddenError` (`server/server_middleware.go`) maps the
-error to `40303`. Reservations and account subscriptions don't go through `Authorize`, so
-`ensureTermsAccepted` guards those endpoints; otherwise, users could open a reserved topic to everyone and
-use it anonymously.
+requests, web push and device sends alike. Open streams of these users end at a random time within a minute
+after the deadline (`subscribeContext` in `server/server.go`), so that not all clients reconnect at once.
+`forbiddenError` (`server/server_middleware.go`) maps the error to `40303`, which links to `terms-url`.
+Reservations and account subscriptions don't go through `Authorize`, so `ensureTermsAccepted` guards those
+endpoints; otherwise, users could open a reserved topic to everyone and use it anonymously.
 
 ### `auth-default-access`
 

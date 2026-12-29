@@ -483,7 +483,7 @@ func (c *Cache) Topics() ([]string, error) {
 	query := c.queries.selectTopics
 	if c.postgres {
 		var hasIndex int
-		if err := c.db.ReadOnly().QueryRow(`SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'message' AND indexname = 'idx_message_topic_published_id'`).Scan(&hasIndex); err != nil {
+		if err := c.db.Primary().QueryRow(`SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'message' AND indexname = 'idx_message_topic_published_id'`).Scan(&hasIndex); err != nil {
 			return nil, err
 		}
 		if hasIndex == 0 {

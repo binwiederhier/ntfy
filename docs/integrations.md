@@ -230,6 +230,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Mac menu bar app that sends App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
 - [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana token price and RSI alerts, with an ntfy topic per token
 - [sahko-ntfy](https://github.com/wiks-sq/sahko-ntfy) - Finnish electricity spot price alerts: daily cheapest block and price-spike warnings (Python)
+- [Vestigo](https://github.com/cmgfender/playtracker) - Self-hosted video game playtime tracker; sends milestones, 100% completions and a weekly summary to an ntfy topic (JS)
 
 ## Blog + forum posts
 

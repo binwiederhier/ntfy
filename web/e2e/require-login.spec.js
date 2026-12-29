@@ -29,6 +29,19 @@ test.describe("with require-login", () => {
     });
   }
 
+  test("/signup links back to the login page if signup is disabled", async ({ page }) => {
+    await page.route("**/config.js", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text())
+        .replace(/"require_login": false/, '"require_login": true')
+        .replace(/"enable_signup": true/, '"enable_signup": false');
+      await route.fulfill({ response, body });
+    });
+    await page.goto("/signup");
+    await page.getByRole("link", { name: "Back to sign-in" }).click();
+    await expect(page).toHaveURL("/login");
+  });
+
   test("other pages redirect to the login page", async ({ page }) => {
     await page.goto("/settings");
     await expect(page).toHaveURL("/login");

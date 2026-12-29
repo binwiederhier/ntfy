@@ -51,6 +51,11 @@ const Signup = () => {
     return (
       <AvatarBox>
         <Typography sx={{ typography: "h6" }}>{t("signup_disabled")}</Typography>
+        <Typography sx={{ mt: 2 }}>
+          <NavLink to={routes.login} variant="body1">
+            {t("reset_password_back_to_login")}
+          </NavLink>
+        </Typography>
       </AvatarBox>
     );
   }

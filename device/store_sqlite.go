@@ -7,8 +7,8 @@ import (
 
 // Queries on the device tables, which are part of the user schema (see package user)
 const (
-	sqliteSelectDeviceIDByIDQuery    = `SELECT id FROM device WHERE id = ?`
-	sqliteSelectDeviceIDByFIDQuery   = `SELECT id FROM device WHERE fid = ?`
+	sqliteSelectDeviceByIDQuery      = `SELECT id, fid FROM device WHERE id = ?`
+	sqliteSelectDeviceByFIDQuery     = `SELECT id, fid FROM device WHERE fid = ?`
 	sqliteSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
 	sqliteSelectTargetsForTopicQuery = `
 		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
@@ -54,8 +54,8 @@ func NewSQLiteStore(d *db.DB) *Store {
 	return &Store{
 		db: d,
 		queries: queries{
-			selectDeviceIDByID:         sqliteSelectDeviceIDByIDQuery,
-			selectDeviceIDByFID:        sqliteSelectDeviceIDByFIDQuery,
+			selectDeviceByID:           sqliteSelectDeviceByIDQuery,
+			selectDeviceByFID:          sqliteSelectDeviceByFIDQuery,
 			selectDeviceCount:          sqliteSelectDeviceCountQuery,
 			selectTargetsForTopic:      sqliteSelectTargetsForTopicQuery,
 			selectExpiredTopicDelivery: sqliteSelectExpiredTopicDeliveryQuery,

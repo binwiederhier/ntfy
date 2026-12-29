@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -414,4 +415,171 @@ subscribe:
 	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--from-config", "--config=" + filename}))
 
 	require.Equal(t, message, strings.TrimSpace(stdout.String()))
+}
+
+// requestRecorder records what each test server was sent, so that assertions run on the test
+// goroutine and not inside a handler.
+type requestRecorder struct {
+	mu          sync.Mutex
+	authValues  []string
+	queryValues []string
+}
+
+func (r *requestRecorder) record(auth, query string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.authValues = append(r.authValues, auth)
+	r.queryValues = append(r.queryValues, query)
+}
+
+func (r *requestRecorder) headers() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.authValues...)
+}
+
+func (r *requestRecorder) queries() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.queryValues...)
+}
+
+func newRecordingPollServer(t *testing.T, message string) (*httptest.Server, *requestRecorder) {
+	t.Helper()
+	recorder := &requestRecorder{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recorder.record(r.Header.Get("Authorization"), r.URL.RawQuery)
+		w.Write([]byte(message))
+	}))
+	t.Cleanup(server.Close)
+	return server, recorder
+}
+
+// TestCLI_Subscribe_Poll_FromConfig_Auth pins that each polled subscription is sent only its own
+// credentials (GHSA-8cfh-8jc6-w47r), and that the default and explicitly-empty cases still work.
+// FIRST and SECOND in the config stand for the two test servers.
+func TestCLI_Subscribe_Poll_FromConfig_Auth(t *testing.T) {
+	tests := []struct {
+		name       string
+		config     string
+		cliTopic   bool
+		wantFirst  string
+		wantSecond string
+	}{
+		{
+			name: "subscription token is not sent to the next subscription",
+			config: `
+subscribe:
+  - topic: FIRST/private
+    token: tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2
+  - topic: SECOND/public
+`,
+			wantFirst:  "Bearer tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2",
+			wantSecond: "",
+		},
+		{
+			name: "subscription basic auth is not sent to the next subscription",
+			config: `
+subscribe:
+  - topic: FIRST/private
+    user: philipp
+    password: mypass
+  - topic: SECOND/public
+`,
+			wantFirst:  "Basic cGhpbGlwcDpteXBhc3M=",
+			wantSecond: "",
+		},
+		{
+			name: "subscription token is not sent to the command line topic",
+			config: `
+subscribe:
+  - topic: FIRST/private
+    token: tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2
+`,
+			cliTopic:   true,
+			wantFirst:  "Bearer tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2",
+			wantSecond: "",
+		},
+		{
+			name: "subscription without auth falls back to the default token",
+			config: `
+default-token: tk_default29RhuMzNIz2AgQdq7mVBoFD
+subscribe:
+  - topic: FIRST/private
+    token: tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2
+  - topic: SECOND/other
+`,
+			wantFirst:  "Bearer tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2",
+			wantSecond: "Bearer tk_default29RhuMzNIz2AgQdq7mVBoFD",
+		},
+		{
+			name: "explicitly empty subscription token clears auth",
+			config: `
+default-token: tk_default29RhuMzNIz2AgQdq7mVBoFD
+subscribe:
+  - topic: FIRST/private
+    token: tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2
+  - topic: SECOND/public
+    token: ""
+`,
+			wantFirst:  "Bearer tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2",
+			wantSecond: "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			firstMessage := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"private","message":"first"}`
+			secondMessage := `{"id":"aBcDeFgHiJkL","time":125,"expires":1125,"event":"message","topic":"public","message":"second"}`
+			first, firstAuth := newRecordingPollServer(t, firstMessage)
+			second, secondAuth := newRecordingPollServer(t, secondMessage)
+
+			filename := filepath.Join(t.TempDir(), "client.yml")
+			config := strings.NewReplacer("FIRST", first.URL, "SECOND", second.URL).Replace(tc.config)
+			require.Nil(t, os.WriteFile(filename, []byte(config), 0600))
+
+			args := []string{"ntfy", "subscribe", "--poll", "--from-config", "--config=" + filename}
+			if tc.cliTopic {
+				args = append(args, second.URL+"/public")
+			}
+			app, _, stdout, _ := newTestApp()
+
+			require.Nil(t, app.Run(args))
+
+			require.Equal(t, []string{tc.wantFirst}, firstAuth.headers())
+			require.Equal(t, []string{tc.wantSecond}, secondAuth.headers())
+			require.Contains(t, stdout.String(), firstMessage)
+			require.Contains(t, stdout.String(), secondMessage)
+		})
+	}
+}
+
+// TestCLI_Subscribe_Poll_FromConfig_FiltersAndDefaultCommand pins that --poll honors a
+// subscription's if: filters and falls back to default-command, as the streaming path does.
+func TestCLI_Subscribe_Poll_FromConfig_FiltersAndDefaultCommand(t *testing.T) {
+	filteredMessage := `{"id":"RXIQBFaieLVr","time":124,"expires":1124,"event":"message","topic":"filtered","message":"filtered"}`
+	plainMessage := `{"id":"aBcDeFgHiJkL","time":125,"expires":1125,"event":"message","topic":"plain","message":"plain"}`
+	filtered, filteredRecorder := newRecordingPollServer(t, filteredMessage)
+	plain, plainRecorder := newRecordingPollServer(t, plainMessage)
+
+	filename := filepath.Join(t.TempDir(), "client.yml")
+	config := strings.NewReplacer("FIRST", filtered.URL, "SECOND", plain.URL).Replace(`
+default-command: 'echo ran-default-command'
+subscribe:
+  - topic: FIRST/filtered
+    if:
+        priority: high,urgent
+  - topic: SECOND/plain
+    command: 'echo ran-subscription-command'
+`)
+	require.Nil(t, os.WriteFile(filename, []byte(config), 0600))
+
+	app, _, stdout, _ := newTestApp()
+
+	require.Nil(t, app.Run([]string{"ntfy", "subscribe", "--poll", "--from-config", "--config=" + filename}))
+
+	require.Equal(t, []string{"poll=1&priority=high%2Curgent"}, filteredRecorder.queries())
+	require.Equal(t, []string{"poll=1"}, plainRecorder.queries(), "a subscription without if: must not be sent a filter")
+	require.Contains(t, stdout.String(), "ran-default-command", "a subscription without a command must fall back to default-command")
+	require.Contains(t, stdout.String(), "ran-subscription-command", "a subscription's own command must override default-command")
+	require.NotContains(t, stdout.String(), filteredMessage, "a command replaces the raw JSON print")
 }

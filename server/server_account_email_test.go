@@ -466,3 +466,152 @@ func TestAccount_Email_AddDuplicateVerified(t *testing.T) {
 		require.Equal(t, 40907, toHTTPError(t, rr.Body.String()).Code)
 	})
 }
+
+// --- Password-reset link invalidation (GHSA-m9m8-2vc6-xgv4) ----------------------------------
+//
+// A reset link is a bearer credential, so it has to stop working once the owner has moved the
+// address it was mailed to or chosen a new password.
+
+func requestResetToken(t *testing.T, s *Server, mailer *captureMailer, identifier, sentTo string) string {
+	rr := request(t, s, "POST", "/v1/account/password/reset/request", fmt.Sprintf(`{"identifier":"%s"}`, identifier), nil)
+	require.Equal(t, 200, rr.Code)
+	return tokenFromLink(t, mailer.resetLinks[sentTo], "https://ntfy.example.com/account/password/reset/")
+}
+
+func redeemResetToken(t *testing.T, s *Server, token, newPassword string) int {
+	return request(t, s, "POST", "/v1/account/password/reset", fmt.Sprintf(`{"token":"%s","password":"%s"}`, token, newPassword), nil).Code
+}
+
+// The advisory's own reproduction. Note it does not pin any single trigger -- the owner's three
+// actions are redundant here, so the isolated tests below are what hold each one.
+func TestAccount_PasswordReset_StaleLinkRejectedAfterRecoveryEmailAndPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "old@example.com")
+
+		// Attacker holds a link mailed to the old mailbox
+		stale := requestResetToken(t, s, mailer, "ben", "old@example.com")
+
+		// Owner moves the recovery address and changes the password, each with the current password
+		verifyEmailFor(t, s, mailer, auth, "ben", "new@example.com")
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/email/primary", `{"email":"new@example.com","password":"ben"}`, auth).Code)
+		require.Equal(t, 200, request(t, s, "DELETE", "/v1/account/email", `{"email":"old@example.com","password":"ben"}`, auth).Code)
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/password", `{"password":"ben","new_password":"owner-chosen"}`, auth).Code)
+
+		// The stale link must be refused, and the owner's password must stand
+		require.Equal(t, 400, redeemResetToken(t, s, stale, "attacker-chosen"))
+		require.True(t, canLogin(t, s, "ben", "owner-chosen"))
+		require.False(t, canLogin(t, s, "ben", "attacker-chosen"))
+	})
+}
+
+func TestAccount_PasswordReset_StaleLinkRejectedAfterPasswordChange(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "ben@example.com")
+
+		stale := requestResetToken(t, s, mailer, "ben", "ben@example.com")
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/password", `{"password":"ben","new_password":"owner-chosen"}`, auth).Code)
+
+		require.Equal(t, 400, redeemResetToken(t, s, stale, "attacker-chosen"))
+		require.True(t, canLogin(t, s, "ben", "owner-chosen"))
+		require.False(t, canLogin(t, s, "ben", "attacker-chosen"))
+	})
+}
+
+func TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryMoved(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "old@example.com")
+
+		stale := requestResetToken(t, s, mailer, "ben", "old@example.com")
+		verifyEmailFor(t, s, mailer, auth, "ben", "new@example.com")
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/email/primary", `{"email":"new@example.com","password":"ben"}`, auth).Code)
+
+		require.Equal(t, 400, redeemResetToken(t, s, stale, "attacker-chosen"))
+		require.True(t, canLogin(t, s, "ben", "ben"))
+		require.False(t, canLogin(t, s, "ben", "attacker-chosen"))
+	})
+}
+
+func TestAccount_PasswordReset_StaleLinkRejectedAfterPrimaryRemoved(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "old@example.com")
+
+		stale := requestResetToken(t, s, mailer, "ben", "old@example.com")
+		require.Equal(t, 200, request(t, s, "DELETE", "/v1/account/email", `{"email":"old@example.com","password":"ben"}`, auth).Code)
+		require.Equal(t, "", primaryAddr(getAccount(t, s, auth)))
+
+		require.Equal(t, 400, redeemResetToken(t, s, stale, "attacker-chosen"))
+		require.True(t, canLogin(t, s, "ben", "ben"))
+		require.False(t, canLogin(t, s, "ben", "attacker-chosen"))
+	})
+}
+
+func TestAccount_PasswordReset_InvalidationIsPerUser(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, benAuth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		require.Nil(t, s.userManager.AddUser("carl", "carl", user.RoleUser, false, false))
+		carlAuth := map[string]string{"Authorization": util.BasicAuth("carl", "carl")}
+		verifyEmailFor(t, s, mailer, benAuth, "ben", "ben@example.com")
+		verifyEmailFor(t, s, mailer, carlAuth, "carl", "carl@example.com")
+
+		benToken := requestResetToken(t, s, mailer, "ben", "ben@example.com")
+		carlToken := requestResetToken(t, s, mailer, "carl", "carl@example.com")
+
+		// Ben changes his password, which must invalidate only Ben's link
+		require.Equal(t, 200, request(t, s, "POST", "/v1/account/password", `{"password":"ben","new_password":"ben-chosen"}`, benAuth).Code)
+
+		require.Equal(t, 400, redeemResetToken(t, s, benToken, "attacker-chosen"))
+		require.Equal(t, 200, redeemResetToken(t, s, carlToken, "carl-reset"))
+		require.True(t, canLogin(t, s, "ben", "ben-chosen"))
+		require.True(t, canLogin(t, s, "carl", "carl-reset"))
+	})
+}
+
+// Sentinel against over-invalidating: nothing relevant changed, so the link must still redeem.
+func TestAccount_PasswordReset_LinkSurvivesUnrelatedAccountActivity(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "ben@example.com")
+
+		token := requestResetToken(t, s, mailer, "ben", "ben@example.com")
+
+		// Start verifying a second address (still pending) and change an unrelated setting
+		require.Equal(t, 200, request(t, s, "PUT", "/v1/account/email", `{"email":"second@example.com","password":"ben"}`, auth).Code)
+		require.Equal(t, 200, request(t, s, "PATCH", "/v1/account/settings", `{"notification":{"sound":"ding"}}`, auth).Code)
+		require.Equal(t, "ben@example.com", primaryAddr(getAccount(t, s, auth)))
+
+		require.Equal(t, 200, redeemResetToken(t, s, token, "legit-reset"))
+		require.True(t, canLogin(t, s, "ben", "legit-reset"))
+	})
+}
+
+// DELETE /v1/account/email doubles as "cancel a pending verification", which removes no recovery
+// address and so must leave the link alone.
+func TestAccount_PasswordReset_LinkSurvivesCancellingPendingAddress(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s, mailer, auth := newEmailTestServer(t, databaseURL)
+		defer s.closeDatabases()
+		verifyEmailFor(t, s, mailer, auth, "ben", "ben@example.com")
+
+		token := requestResetToken(t, s, mailer, "ben", "ben@example.com")
+
+		// Start verifying a second address, then cancel it again
+		require.Equal(t, 200, request(t, s, "PUT", "/v1/account/email", `{"email":"second@example.com","password":"ben"}`, auth).Code)
+		require.Equal(t, []string{"second@example.com"}, pendingAddrs(getAccount(t, s, auth)))
+		require.Equal(t, 200, request(t, s, "DELETE", "/v1/account/email", `{"email":"second@example.com","password":"ben"}`, auth).Code)
+
+		// The recovery address never moved, so the link must still work
+		require.Equal(t, "ben@example.com", primaryAddr(getAccount(t, s, auth)))
+		require.Equal(t, 200, redeemResetToken(t, s, token, "legit-reset"))
+		require.True(t, canLogin(t, s, "ben", "legit-reset"))
+	})
+}

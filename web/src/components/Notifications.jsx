@@ -22,7 +22,7 @@ import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { Trans, useTranslation } from "react-i18next";
-import { useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { copyToClipboard, formatBytes, formatDateTime, maybeActionErrors, openUrl, shortUrl, topicUrl, unmatchedTags } from "../app/utils";
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
@@ -36,6 +36,8 @@ import priority5 from "../img/priority-5.svg";
 import logoOutline from "../img/ntfy-outline.svg";
 import AttachmentIcon from "./AttachmentIcon";
 import { useAutoSubscribe } from "./hooks";
+import SubscribeDialog from "./SubscribeDialog";
+import routes from "./routes";
 import { usePrefCache } from "./PrefCache";
 
 const priorityFiles = {
@@ -56,7 +58,24 @@ export const AllSubscriptions = () => {
 
 export const SingleSubscription = () => {
   const { subscriptions, selected, allNotifications } = useOutletContext();
-  useAutoSubscribe(subscriptions, selected);
+  const navigate = useNavigate();
+  const { accessDenied, clearAccessDenied } = useAutoSubscribe(subscriptions, selected);
+  if (!selected && accessDenied) {
+    // The user may subscribe to a different topic from the dialog, so go where the new subscription is
+    const handleSuccess = (subscription) => {
+      clearAccessDenied();
+      navigate(routes.forSubscription(subscription));
+    };
+    return (
+      <SubscribeDialog
+        open
+        accessDenied={accessDenied}
+        subscriptions={subscriptions}
+        onCancel={() => navigate(routes.app)}
+        onSuccess={handleSuccess}
+      />
+    );
+  }
   if (!selected || allNotifications === null || allNotifications === undefined) {
     return <DeferredLoading />;
   }
@@ -85,16 +104,31 @@ const SingleSubscriptionList = (props) => {
   if (notifications.length === 0) {
     return <NoNotifications subscription={subscription} />;
   }
-  return <NotificationList id={subscription.id} notifications={notifications} messageBar />;
+  return <NotificationList key={subscription.id} id={subscription.id} notifications={notifications} messageBar />;
 };
 
 const NotificationList = (props) => {
   const { t } = useTranslation();
   const pageSize = 20;
   const { notifications } = props;
+  const { notificationSearch: query } = useOutletContext();
   const [snackOpen, setSnackOpen] = useState(false);
   const [maxCount, setMaxCount] = useState(pageSize);
-  const count = Math.min(notifications.length, maxCount);
+  const search = query.trim().toLowerCase();
+  const filteredNotifications = useMemo(
+    () =>
+      search
+        ? notifications.filter((notification) =>
+            [notification.title ?? "", notification.message ?? "", ...(notification.tags ?? [])].some((text) =>
+              text.toLowerCase().includes(search),
+            ),
+          )
+        : notifications,
+    [notifications, search],
+  );
+  const count = Math.min(filteredNotifications.length, maxCount);
+
+  useEffect(() => setMaxCount(pageSize), [query]);
 
   useEffect(
     () => () => {
@@ -107,11 +141,15 @@ const NotificationList = (props) => {
     [props.id],
   );
 
+  if (filteredNotifications.length === 0) {
+    return <NoMatchingNotifications query={query.trim()} />;
+  }
   return (
     <InfiniteScroll
+      key={search}
       dataLength={count}
       next={() => setMaxCount((prev) => prev + pageSize)}
-      hasMore={count < notifications.length}
+      hasMore={count < filteredNotifications.length}
       loader={<>Loading ...</>}
       scrollThreshold={0.7}
       scrollableTarget="main"
@@ -126,7 +164,7 @@ const NotificationList = (props) => {
         }}
       >
         <Stack spacing={3}>
-          {notifications.slice(0, count).map((notification) => (
+          {filteredNotifications.slice(0, count).map((notification) => (
             <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
           ))}
           <Snackbar
@@ -565,6 +603,22 @@ const UserAction = (props) => {
     );
   }
   return null; // Others
+};
+
+const NoMatchingNotifications = (props) => {
+  const { t } = useTranslation();
+  return (
+    <VerticallyCenteredContainer maxWidth="xs" role="status">
+      <Typography variant="h5" align="center" sx={{ paddingBottom: 1 }}>
+        <img src={logoOutline} height="64" width="64" alt={t("action_bar_logo_alt")} />
+        <br />
+        {t("notifications_search_none_title")}
+      </Typography>
+      <Paragraph align="center" sx={{ overflowWrap: "anywhere" }}>
+        {t("notifications_search_none_description", { query: props.query })}
+      </Paragraph>
+    </VerticallyCenteredContainer>
+  );
 };
 
 const NoNotifications = (props) => {

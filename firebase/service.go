@@ -93,12 +93,9 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 	}
 	eligible := targets[:0] // Filtered in place, the slice is ours
 	for _, target := range targets {
-		if !deviceGets(target.Platform, m.Event) {
-			continue
-		} else if !s.allowed(m, target) {
-			continue
+		if deviceGets(target.Platform, m.Event) && s.allowed(m, target) {
+			eligible = append(eligible, target)
 		}
-		eligible = append(eligible, target)
 	}
 	if len(targets) > 0 {
 		metrics.FirebaseDevicesPerMessage.Observe(float64(len(eligible)))

@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/device"
-	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/messaging"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
@@ -31,7 +31,7 @@ type testSender struct {
 	probed   []string
 	validate chan struct{} // If set, every Validate waits for it to be closed
 	block    chan struct{} // If set, every send waits for it to be closed
-	messages []*fcm.Message
+	messages []*messaging.Message
 	mu       sync.Mutex
 }
 
@@ -39,26 +39,26 @@ func newTestSender() *testSender {
 	return &testSender{
 		results:  make(map[string]string),
 		probes:   make(map[string]string),
-		messages: make([]*fcm.Message, 0),
+		messages: make([]*messaging.Message, 0),
 	}
 }
 
-func (s *testSender) Send(m *fcm.Message) (string, error) {
+func (s *testSender) Send(m *messaging.Message) (string, error) {
 	if s.block != nil {
 		<-s.block
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, m)
-	if result, ok := s.results[m.FID]; ok {
+	if result, ok := s.results[m.Fid]; ok {
 		return result, errors.New(result)
 	}
 	return ResultOK, nil
 }
 
-func (s *testSender) Validate(m *fcm.Message) (string, error) {
+func (s *testSender) Validate(m *messaging.Message) (string, error) {
 	s.mu.Lock()
-	s.probed = append(s.probed, m.FID)
+	s.probed = append(s.probed, m.Fid)
 	block := s.validate
 	s.mu.Unlock()
 	if block != nil {
@@ -66,7 +66,7 @@ func (s *testSender) Validate(m *fcm.Message) (string, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if result, ok := s.probes[m.FID]; ok {
+	if result, ok := s.probes[m.Fid]; ok {
 		return result, errors.New(result)
 	}
 	return ResultOK, nil
@@ -97,16 +97,16 @@ func (s *testSender) FIDs() []string {
 	defer s.mu.Unlock()
 	fids := make([]string, 0, len(s.messages))
 	for _, m := range s.messages {
-		fids = append(fids, m.FID)
+		fids = append(fids, m.Fid)
 	}
 	sort.Strings(fids)
 	return fids
 }
 
-func (s *testSender) Messages() []*fcm.Message {
+func (s *testSender) Messages() []*messaging.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append(make([]*fcm.Message, 0), s.messages...)
+	return append(make([]*messaging.Message, 0), s.messages...)
 }
 
 func TestService_DeadFIDs(t *testing.T) {
@@ -170,7 +170,7 @@ func TestService_BuildsPayloadOncePerPlatform(t *testing.T) {
 		return len(sender.FIDs()) == 3
 	})
 	require.Equal(t, []string{"android1", "ios1", "ios2"}, sender.FIDs())
-	var ios []*fcm.Message
+	var ios []*messaging.Message
 	for _, m := range sender.Messages() {
 		if m.APNS != nil {
 			ios = append(ios, m)
@@ -259,8 +259,8 @@ func newTestJob(fid string, queued time.Time) *sendJob {
 			FID:      fid,
 			Platform: device.PlatformAndroid,
 		},
-		message: &fcm.Message{
-			FID: fid,
+		message: &messaging.Message{
+			Fid: fid,
 		},
 		queued: queued,
 	}

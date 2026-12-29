@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/messaging"
 	"os"
 	"strings"
 )
@@ -26,11 +27,11 @@ func main() {
 		}
 		data[kv[0]] = kv[1]
 	}
-	client, err := fcm.NewClient(*conffile)
+	msg, err := fcm.NewClient(*conffile)
 	if err != nil {
 		fail(err.Error())
 	}
-	err = client.Send(context.Background(), &fcm.Message{
+	_, err = msg.Send(context.Background(), &messaging.Message{
 		Topic: topic,
 		Data:  data,
 	})

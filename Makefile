@@ -291,9 +291,9 @@ cli-build-results:
 
 # Test/check targets
 
-check: test web-fmt-check fmt-check vet web-lint lint staticcheck template-check go-check
+check: test web-fmt-check fmt-check vet web-lint lint staticcheck template-check fcm-check go-check
 
-checkv: testv web-fmt-check fmt-check vet web-lint lint staticcheck template-check go-check
+checkv: testv web-fmt-check fmt-check vet web-lint lint staticcheck template-check fcm-check go-check
 
 test: cli-test web-test
 
@@ -335,14 +335,14 @@ vet:
 
 lint:
 	which golint || go install golang.org/x/lint/golint@latest
-	go list ./... | grep -v /vendor/ | grep -vE 'ntfy/v2/template/gotext' | xargs -L1 golint -set_exit_status
+	go list ./... | grep -v /vendor/ | grep -vE 'ntfy/v2/(template/gotext|fcm/(messaging|internal|errorutils))' | xargs -L1 golint -set_exit_status
 
 staticcheck: FORCE
 	rm -rf build/staticcheck
 	which staticcheck || go install honnef.co/go/tools/cmd/staticcheck@latest
 	mkdir -p build/staticcheck
 	ln -s "go" build/staticcheck/go
-	PATH="$(PWD)/build/staticcheck:$(PATH)" staticcheck $$(go list ./... | grep -vE 'ntfy/v2/template/gotext')
+	PATH="$(PWD)/build/staticcheck:$(PATH)" staticcheck $$(go list ./... | grep -vE 'ntfy/v2/(template/gotext|fcm/(messaging|internal|errorutils))')
 	rm -rf build/staticcheck
 
 
@@ -390,6 +390,38 @@ template-check: FORCE
 		diff -rq -x 'README.md' -x 'GENERATED_FROM' -x 'patches' -x 'patches_test.go' "$$tmp/gotext" template/gotext; \
 		rm -rf "$$tmp"; exit 1; \
 	fi
+
+# Vendored Firebase Admin SDK targets (see fcm/README.md)
+
+FCM_SDK_MODULE := firebase.google.com/go/v4
+FCM_SDK_VERSION := $(shell cat fcm/GENERATED_FROM 2>/dev/null)
+FCM_SDK_FILES := messaging/messaging.go messaging/messaging_utils.go internal/http_client.go internal/errors.go internal/internal.go errorutils/errorutils.go
+
+# Copies the SDK files to $$dest and rewrites their import of the SDK's internal package. Runs outside
+# of the repository, since the SDK is not in go.mod.
+FCM_SDK_COPY = src="$$(cd /tmp && go mod download -json $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION) | sed -n 's/^\t"Dir": "\(.*\)",$$/\1/p')"; \
+	[ -d "$$src" ] || { echo "ERROR: cannot download $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION)"; exit 1; }; \
+	for f in $(FCM_SDK_FILES); do \
+		mkdir -p "$$dest/$$(dirname $$f)"; \
+		sed 's\#"$(FCM_SDK_MODULE)/internal"\#"heckel.io/ntfy/v2/fcm/internal"\#' "$$src/$$f" > "$$dest/$$f"; \
+	done
+
+update-fcm:
+	@[ -n "$(FCM_SDK_VERSION)" ] || { echo "ERROR: no SDK version, run 'make update-fcm FCM_SDK_VERSION=v4.x.y'"; exit 1; }
+	dest="fcm"; $(FCM_SDK_COPY)
+	for p in fcm/patches/*.patch; do echo "Applying $$p"; git apply --directory=fcm "$$p" || exit 1; done
+	echo "$(FCM_SDK_VERSION)" > fcm/GENERATED_FROM
+	@echo "Regenerated the SDK files in fcm/ from $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION); review with 'git diff'."
+
+fcm-check: FORCE
+	@dest="$$(mktemp -d)"; $(FCM_SDK_COPY); \
+	for p in fcm/patches/*.patch; do ( cd "$$dest" && git apply "$(PWD)/$$p" ) || exit 1; done; \
+	for f in $(FCM_SDK_FILES); do \
+		if ! diff -q "$$dest/$$f" "fcm/$$f" >/dev/null 2>&1; then \
+			echo "ERROR: fcm/$$f drifted from $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION) + fcm/patches. Run 'make update-fcm', or put the change into a patch."; \
+			exit 1; \
+		fi; \
+	done
 
 # go-check is advisory only (never fails): it warns when the pinned Go (.go-version) is behind the
 # latest upstream release, so template/gotext doesn't silently fall behind on text/template fixes.

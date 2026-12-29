@@ -30,7 +30,14 @@ const ProjectID = "test"
 const (
 	clientEmail = "ntfy@test.iam.gserviceaccount.com"
 	keyID       = "key1"
-	scope       = "https://www.googleapis.com/auth/firebase.messaging"
+
+	// The scopes of the Firebase Admin SDK, see FirebaseScopes in fcm/internal
+	scope = "https://www.googleapis.com/auth/cloud-platform " +
+		"https://www.googleapis.com/auth/datastore " +
+		"https://www.googleapis.com/auth/devstorage.full_control " +
+		"https://www.googleapis.com/auth/firebase " +
+		"https://www.googleapis.com/auth/identitytoolkit " +
+		"https://www.googleapis.com/auth/userinfo.email"
 
 	sendPath      = "/v1/projects/" + ProjectID + "/messages:send"
 	tokenPath     = "/token"
@@ -59,7 +66,6 @@ type Server struct {
 	server        *httptest.Server
 	handler       http.HandlerFunc     // Answers sends, see Handle
 	tokenStatus   int                  // If set, the token endpoint fails with this status
-	tokenBlock    chan struct{}        // If set, the token endpoint waits for it to be closed before it answers
 	tokenLifetime time.Duration        // Of the access tokens, as told to the client
 	tokens        map[string]time.Time // Issued access tokens and when they expire
 	tokenRequests int
@@ -128,20 +134,6 @@ func (s *Server) FailTokens(status int) {
 	s.tokenStatus = status
 }
 
-// BlockTokens makes the token endpoint wait before it answers, like a stalled one, until release is called
-func (s *Server) BlockTokens() (release func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	block := make(chan struct{})
-	s.tokenBlock = block
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.tokenBlock = nil
-		close(block)
-	}
-}
-
 // SetTokenLifetime sets how long the access tokens issued from now on are valid
 func (s *Server) SetTokenLifetime(lifetime time.Duration) {
 	s.mu.Lock()
@@ -181,14 +173,8 @@ func (s *Server) countConnection(_ net.Conn, state http.ConnState) {
 // handleToken issues an access token for a valid assertion, like https://oauth2.googleapis.com/token
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	s.tokenRequests++
-	block := s.tokenBlock
-	s.mu.Unlock()
-	if block != nil {
-		<-block
-	}
-	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.tokenRequests++
 	w.Header().Set("Content-Type", "application/json")
 	if s.tokenStatus != 0 {
 		w.WriteHeader(s.tokenStatus)

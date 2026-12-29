@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"heckel.io/ntfy/v2/device"
-	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/messaging"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"
@@ -35,7 +35,7 @@ const (
 // sendJob is one queued send to one device
 type sendJob struct {
 	target    *device.Target
-	message   *fcm.Message
+	message   *messaging.Message
 	publisher Publisher // Told about exceeded quotas
 	queued    time.Time
 }
@@ -105,7 +105,7 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 		return
 	}
 	now := time.Now()
-	messages := make(map[string]*fcm.Message) // Payload by platform, built once
+	messages := make(map[string]*messaging.Message) // Payload by platform, built once
 	queued := 0
 	for _, target := range eligible {
 		fbm, ok := messages[target.Platform]

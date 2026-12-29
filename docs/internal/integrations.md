@@ -114,22 +114,23 @@ sendToFirebase                         server/server.go
 
 ### FCM client
 
-Both paths send through `fcm.Client` (`fcm/`, standard library only; it replaced the Firebase Admin SDK in #2298),
-each with a client of its own, so the topic path's retries never hold up device sends.
+Both paths send through a `messaging.Client` made by `fcm.NewClient` (`fcm/`), each with a client of its own, so the
+topic path's retries never hold up device sends. The client is the messaging part of the Firebase Admin SDK, copied
+into `fcm/messaging`, `fcm/internal` and `fcm/errorutils` with a small patch (#2298, see
+[fcm/README.md](https://github.com/binwiederhier/ntfy/blob/main/fcm/README.md)); the SDK as a dependency pulled in
+gRPC, OpenTelemetry and the Google Cloud libraries.
 
-- **Auth** (`fcm/token.go`): signs an RS256 JWT with the service account key of `firebase-key-file` and exchanges it
-  at the key file's `token_uri` for an access token (valid for 1h). In its last 5 minutes the token is still used
-  while a new one is fetched in the background. Without a valid token, sends wait for the one fetch (as long as
-  their deadline allows); a failed fetch is remembered for 10s, so sends fail fast instead of repeating it. A
-  token that FCM rejects (401 without an FCM error code) is dropped. The key is parsed on the first send, so a
-  bad key fails the sends, not the start of the server.
+- **Auth** (`fcm/client.go`): `golang.org/x/oauth2/jwt` signs an RS256 JWT with the service account key of
+  `firebase-key-file` and exchanges it at the key file's `token_uri` for an access token (valid for 1h), which is
+  fetched on the first send and again when it expires. The key is parsed on the first send, so a bad key fails the
+  sends, not the start of the server.
 - **Request**: `POST https://fcm.googleapis.com/v1/projects/<project_id>/messages:send`, one request per message (no
   batching), body `{"message":{...}}` plus `"validate_only":true` for probes. The bodies are pinned byte for byte in
   `server/testdata/firebase_requests.golden.json` and `firebase/testdata/device_requests.golden.json`, both captured
-  from the Firebase Admin SDK v4.23.0.
-- **Retries**: network errors and 503 only, up to 4 times (right away, then after 1s, 2s, 4s, or `Retry-After` if
-  longer; no retry if that is over 2 minutes). Everything else is returned as `*fcm.Error` (HTTP status, FCM error
-  code from the `FcmError` detail, message, `Retry-After`, body).
+  from the Firebase Admin SDK v4.23.0 before it was copied.
+- **Retries** (the SDK's): network errors (which includes a failed token fetch) and 503 only, up to 4 times (right
+  away, then after 1s, 2s, 4s, or `Retry-After` if longer; no retry if that is over 2 minutes). Errors are told apart
+  with `messaging.IsUnregistered` and the like, by the FCM error code.
 - **Timeouts**: 30s per attempt (also without a deadline, as on the topic path); the device path gives a send 10s in
   total.
 - **Tests**: `fcm/fcmtest` is a fake of FCM and of the token endpoint, which checks the JWT's signature and claims.

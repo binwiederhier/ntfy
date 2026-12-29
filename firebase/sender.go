@@ -8,26 +8,27 @@ import (
 	"time"
 
 	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/messaging"
 )
 
 const (
-	sendTimeout = 10 * time.Second // For one send, including the client's retries
+	sendTimeout = 10 * time.Second // For one send, including the SDK's retries
 )
 
 // Sender sends a message to one device (by FID) and classifies the result (Result*).
 // In tests, this is a fake.
 type Sender interface {
 	// Send sends the message
-	Send(m *fcm.Message) (string, error)
+	Send(m *messaging.Message) (string, error)
 
 	// Validate has FCM check the message without delivering it (a dry run), to tell whether a FID is valid
-	Validate(m *fcm.Message) (string, error)
+	Validate(m *messaging.Message) (string, error)
 }
 
 // deviceSender is a Sender that talks to Firebase, with its own client, so that the
 // topic path's 429s and retries never affect device sends
 type deviceSender struct {
-	client  *fcm.Client
+	client  *messaging.Client
 	timeout time.Duration
 }
 
@@ -45,46 +46,41 @@ func NewSender(credentialsFile string) (Sender, error) {
 
 // Send sends the message and classifies the result, see Result*. The client retries network errors
 // and 503s on its own; the timeout covers all of that, so a stalled send cannot hold up its worker.
-func (s *deviceSender) Send(m *fcm.Message) (string, error) {
+func (s *deviceSender) Send(m *messaging.Message) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
-	err := s.client.Send(ctx, m)
+	_, err := s.client.Send(ctx, m)
 	return classifyError(err), err
 }
 
 // Validate checks the message with FCM without delivering it, see Sender
-func (s *deviceSender) Validate(m *fcm.Message) (string, error) {
+func (s *deviceSender) Validate(m *messaging.Message) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), s.timeout)
 	defer cancel()
-	err := s.client.Validate(ctx, m)
+	_, err := s.client.SendDryRun(ctx, m)
 	return classifyError(err), err
 }
 
 // classifyError maps an FCM error to a result by its error code, never by its message text
 func classifyError(err error) string {
-	var fcmErr *fcm.Error
 	switch {
 	case err == nil:
 		return ResultOK
 	case errors.Is(err, context.DeadlineExceeded):
 		return ResultTimeout
-	case !errors.As(err, &fcmErr):
-		return ResultOther
-	}
-	switch fcmErr.Code {
-	case fcm.CodeUnregistered:
+	case messaging.IsUnregistered(err):
 		return ResultUnregistered
-	case fcm.CodeInvalidArgument:
+	case messaging.IsInvalidArgument(err):
 		return ResultInvalidArgument
-	case fcm.CodeSenderIDMismatch:
+	case messaging.IsSenderIDMismatch(err):
 		return ResultSenderIDMismatch
-	case fcm.CodeQuotaExceeded:
+	case messaging.IsQuotaExceeded(err):
 		return ResultQuotaExceeded
-	case fcm.CodeUnavailable:
+	case messaging.IsUnavailable(err):
 		return ResultUnavailable
-	case fcm.CodeInternal:
+	case messaging.IsInternal(err):
 		return ResultInternal
-	case fcm.CodeThirdPartyAuthError, fcm.CodeAPNSAuthError:
+	case messaging.IsThirdPartyAuthError(err):
 		return ResultThirdPartyAuth
 	default:
 		return ResultOther

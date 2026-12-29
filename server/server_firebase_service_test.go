@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
-	"heckel.io/ntfy/v2/fcm"
+	"heckel.io/ntfy/v2/fcm/messaging"
 	"heckel.io/ntfy/v2/firebase"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
@@ -23,14 +23,14 @@ import (
 type testFirebaseDeviceSender struct {
 	results  map[string]string // Result by FID, ResultOK if not set
 	probes   map[string]string // Results of Validate by FID (ResultOK by default)
-	messages []*fcm.Message
+	messages []*messaging.Message
 	mu       sync.Mutex
 }
 
-func (s *testFirebaseDeviceSender) Validate(m *fcm.Message) (string, error) {
+func (s *testFirebaseDeviceSender) Validate(m *messaging.Message) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if result, ok := s.probes[m.FID]; ok {
+	if result, ok := s.probes[m.Fid]; ok {
 		return result, errors.New(result)
 	}
 	return firebase.ResultOK, nil
@@ -45,11 +45,11 @@ func (s *testFirebaseDeviceSender) SetProbeResult(fid, result string) {
 	s.probes[fid] = result
 }
 
-func (s *testFirebaseDeviceSender) Send(m *fcm.Message) (string, error) {
+func (s *testFirebaseDeviceSender) Send(m *messaging.Message) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, m)
-	if result, ok := s.results[m.FID]; ok {
+	if result, ok := s.results[m.Fid]; ok {
 		return result, errors.New(result)
 	}
 	return firebase.ResultOK, nil
@@ -69,16 +69,16 @@ func (s *testFirebaseDeviceSender) FIDs() []string {
 	defer s.mu.Unlock()
 	fids := make([]string, 0, len(s.messages))
 	for _, m := range s.messages {
-		fids = append(fids, m.FID)
+		fids = append(fids, m.Fid)
 	}
 	sort.Strings(fids)
 	return fids
 }
 
-func (s *testFirebaseDeviceSender) Messages() []*fcm.Message {
+func (s *testFirebaseDeviceSender) Messages() []*messaging.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append(make([]*fcm.Message, 0), s.messages...)
+	return append(make([]*messaging.Message, 0), s.messages...)
 }
 
 func TestFirebaseService_SendsToDevices(t *testing.T) {
@@ -114,9 +114,9 @@ func TestFirebaseService_SendsToDevices(t *testing.T) {
 			return len(sender.FIDs()) == 2
 		})
 		require.Equal(t, []string{"ios-anon", "ios-phil"}, sender.FIDs())
-		var ios *fcm.Message
+		var ios *messaging.Message
 		for _, m := range sender.Messages() {
-			if m.FID == "ios-phil" {
+			if m.Fid == "ios-phil" {
 				ios = m
 			}
 		}

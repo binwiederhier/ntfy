@@ -38,7 +38,7 @@ var (
 		Name: "ntfy_firebase_device_sends_total", // Sends to registered devices, by platform and result (ok, unregistered, quota_exceeded, ...)
 	}, []string{"platform", "result"})
 	FirebaseDeviceRegistrations = prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict, invalid, limited)
+		Name: "ntfy_firebase_device_registrations_total", // By platform and result (created, updated, fid_changed, conflict, invalid, limited, error)
 	}, []string{"platform", "result"})
 	FirebaseDevicesPerMessage = prometheus.NewHistogram(prometheus.HistogramOpts{
 		Name:    "ntfy_firebase_devices_per_message", // Devices a message may go to (they get the event and may read the topic), for messages whose topic has devices

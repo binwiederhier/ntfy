@@ -100,7 +100,18 @@ const (
 		FROM pg_class
 		WHERE oid = 'message'::regclass
 	`
-	postgresSelectTopicsQuery = `SELECT topic FROM message GROUP BY topic`
+	// Loose index scan over (topic, published, id): one probe per distinct topic instead of
+	// walking every entry of the message index at startup.
+	postgresSelectTopicsQuery = `
+		WITH RECURSIVE topics AS (
+			SELECT MIN(topic) AS topic FROM message
+			UNION ALL
+			SELECT (SELECT MIN(topic) FROM message WHERE topic > t.topic)
+			FROM topics t
+			WHERE t.topic IS NOT NULL
+		)
+		SELECT topic FROM topics WHERE topic IS NOT NULL
+	`
 
 	postgresDeleteExpiredMessagesQuery         = `DELETE FROM message WHERE mid IN (SELECT mid FROM message WHERE expires <= $1 AND published = TRUE LIMIT $2)`
 	postgresMarkExpiredAttachmentsDeletedQuery = `UPDATE message SET attachment_deleted = TRUE WHERE mid IN (SELECT mid FROM message WHERE attachment_expires > 0 AND attachment_expires <= $1 AND attachment_deleted = FALSE LIMIT $2)`

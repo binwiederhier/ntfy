@@ -64,6 +64,43 @@ func TestPostgresQueries_GenericPlansUseOnlyIndexConditions(t *testing.T) {
 	}
 }
 
+func TestPostgresStore_Topics_UsesLooseIndexScan(t *testing.T) {
+	// Startup calls Topics() before the server listens: SELECT topic FROM message GROUP BY topic
+	// walked every entry of (topic, published, id) on ntfy.sh's 6.4M-row table (8 minutes).
+	// The recursive CTE must jump from one topic to the next with one index probe per topic.
+	d := dbtest.CreateTestPostgres(t)
+	store, err := NewPostgresStore(d, 0, 0)
+	require.Nil(t, err)
+	_, err = d.Primary().Exec(`
+		INSERT INTO message (mid, sequence_id, time, event, expires, topic, message, title, priority, tags, click, icon, actions,
+			attachment_name, attachment_type, attachment_size, attachment_expires, attachment_url, sender, user_id, content_type, encoding, published)
+		SELECT 'm' || g, 'm' || g, 1792100000 + g, 'message', 1792200000 + g, 'topic' || (g % 3),
+			'body', '', 3, '', '', '', '', '', '', 0, 0, '', '', '', '', '', TRUE
+		FROM generate_series(1, 30000) g;
+		ANALYZE message`)
+	require.Nil(t, err)
+
+	topics, err := store.Topics()
+	require.Nil(t, err)
+	require.ElementsMatch(t, []string{"topic0", "topic1", "topic2"}, topics)
+
+	plan := postgresGenericPlan(t, d.Primary(), postgresSelectTopicsQuery, "")
+	require.NotContains(t, plan, "Seq Scan on message", plan)
+	indexScans := postgresIndexScanRe.FindAllStringSubmatch(plan, -1)
+	require.Len(t, indexScans, 2, plan)
+	for _, scan := range indexScans {
+		require.Equal(t, "idx_message_topic_published_id", scan[1], plan)
+		require.Contains(t, scan[2], `"topic" > `, plan)
+	}
+
+	// An older schema without the index still works via the grouping fallback
+	_, err = d.Primary().Exec(`DROP INDEX idx_message_topic_published_id`)
+	require.Nil(t, err)
+	topics, err = store.Topics()
+	require.Nil(t, err)
+	require.ElementsMatch(t, []string{"topic0", "topic1", "topic2"}, topics)
+}
+
 func TestPostgresStore_CreatesTopicPublishedIDIndex(t *testing.T) {
 	// since=<id> replays read the rows after the marker through (topic, published, id); without it,
 	// v2.30.0's replay walked every index entry of the topic (ntfy.sh, 2026-10-16)

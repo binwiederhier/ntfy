@@ -82,12 +82,13 @@ type queries struct {
 
 // Cache stores published messages
 type Cache struct {
-	db      *db.DB
-	queue   *util.BatchingQueue[*model.Message]
-	written chan struct{} // Closed once the batch writer has drained the queue (after queue.Close)
-	nop     bool
-	mu      *sync.Mutex // nil for PostgreSQL (concurrent writes supported), set for SQLite (single writer)
-	queries queries
+	db       *db.DB
+	queue    *util.BatchingQueue[*model.Message]
+	written  chan struct{} // Closed once the batch writer has drained the queue (after queue.Close)
+	nop      bool
+	mu       *sync.Mutex // nil for PostgreSQL (concurrent writes supported), set for SQLite (single writer)
+	queries  queries
+	postgres bool
 	// claimTimeout is how long this node's claim on a due message holds off the others; it is a
 	// field only so tests can shorten it
 	claimTimeout time.Duration
@@ -113,6 +114,7 @@ func newCache(db *db.DB, queries queries, mu *sync.Mutex, batchSize int, batchTi
 		nop:          nop,
 		mu:           mu,
 		queries:      queries,
+		postgres:     queries.selectTopics == postgresSelectTopicsQuery,
 		claimTimeout: claimTimeout,
 	}
 	go c.processMessageBatches()
@@ -475,9 +477,20 @@ func (c *Cache) MessagesCount() (int, error) {
 	return count, nil
 }
 
-// Topics returns a list of all topics with messages in the cache
+// Topics returns a list of all topics with messages in the cache. On Postgres, an older
+// schema without idx_message_topic_published_id falls back to the grouping query.
 func (c *Cache) Topics() ([]string, error) {
-	rows, err := c.db.ReadOnly().Query(c.queries.selectTopics)
+	query := c.queries.selectTopics
+	if c.postgres {
+		var hasIndex int
+		if err := c.db.ReadOnly().QueryRow(`SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND tablename = 'message' AND indexname = 'idx_message_topic_published_id'`).Scan(&hasIndex); err != nil {
+			return nil, err
+		}
+		if hasIndex == 0 {
+			query = `SELECT topic FROM message GROUP BY topic`
+		}
+	}
+	rows, err := c.db.ReadOnly().Query(query)
 	if err != nil {
 		return nil, err
 	}

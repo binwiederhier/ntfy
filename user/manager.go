@@ -375,9 +375,11 @@ func (a *Manager) ChangeSettings(userID string, prefs *Prefs) error {
 	return nil
 }
 
-// AcceptTerms stores that the user accepted the terms of service now, replacing any earlier acceptance
+// AcceptTerms stores that the user accepted the current terms of service now. If they already did, the time
+// of that acceptance is kept. The query uses <=, since acceptances are stored in full seconds: one from the
+// second in which the terms changed may be too early (see TermsDeadline), and must not block a new one.
 func (a *Manager) AcceptTerms(userID string) error {
-	if _, err := a.db.Exec(a.queries.updateUserTermsAccepted, time.Now().Unix(), userID); err != nil {
+	if _, err := a.db.Exec(a.queries.updateUserTermsAccepted, time.Now().Unix(), userID, a.config.TermsLastUpdated.Unix()); err != nil {
 		return err
 	}
 	return nil

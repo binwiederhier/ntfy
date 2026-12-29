@@ -363,7 +363,7 @@ The if/else chain in `handleInternal` (`server/server.go`); first match wins, fa
 | POST | `/v1/account/login` | `ensureUser`, `withAccountSync` | `handleAccountLogin` |
 | POST/PATCH/DELETE | `/v1/account/token` | `ensureUser`, `withAccountSync` | `handleAccountToken{Create,Update,Delete}` |
 | PATCH | `/v1/account/settings` | `ensureUser`, `withAccountSync` | `handleAccountSettingsChange` |
-| POST | `/v1/account/terms` | `ensureUser`, `withAccountSync` | `handleAccountTermsAccept`; stores the acceptance time |
+| POST | `/v1/account/terms` | `ensureUser`, `withAccountSync` | `handleAccountTermsAccept`; stores the acceptance time, unless the current terms were already accepted |
 | POST/PATCH/DELETE | `/v1/account/subscription` | `ensureUser`, `ensureTermsAccepted`, `withAccountSync` | `handleAccountSubscription{Add,Change,Delete}` |
 | POST | `/v1/account/reservation` | `ensureUser`, `ensureTermsAccepted`, `withAccountSync` | `handleAccountReservationAdd` |
 | DELETE | `/v1/account/reservation/<topic>` | `ensureUser`, `ensureTermsAccepted`, `withAccountSync` | `handleAccountReservationDelete` |

@@ -10,6 +10,7 @@ import {
   Chip,
   InputAdornment,
   Portal,
+  Box,
   Snackbar,
   useMediaQuery,
   MenuItem,
@@ -27,6 +28,7 @@ import Lock from "@mui/icons-material/Lock";
 import LockOpen from "@mui/icons-material/LockOpen";
 import Notifications from "@mui/icons-material/Notifications";
 import NotificationsOff from "@mui/icons-material/NotificationsOff";
+import QrCode2 from "@mui/icons-material/QrCode2";
 import RemoveCircle from "@mui/icons-material/RemoveCircle";
 import Send from "@mui/icons-material/Send";
 import subscriptionManager from "../app/SubscriptionManager";
@@ -48,6 +50,7 @@ export const SubscriptionPopup = (props) => {
   const { account } = useContext(AccountContext);
   const navigate = useNavigate();
   const [displayNameDialogOpen, setDisplayNameDialogOpen] = useState(false);
+  const [qrCodeDialogOpen, setQrCodeDialogOpen] = useState(false);
   const [reserveAddDialogOpen, setReserveAddDialogOpen] = useState(false);
   const [reserveEditDialogOpen, setReserveEditDialogOpen] = useState(false);
   const [reserveDeleteDialogOpen, setReserveDeleteDialogOpen] = useState(false);
@@ -67,6 +70,10 @@ export const SubscriptionPopup = (props) => {
 
   const handleChangeDisplayName = async () => {
     setDisplayNameDialogOpen(true);
+  };
+
+  const handleShowQrCode = () => {
+    setQrCodeDialogOpen(true);
   };
 
   const handleReserveAdd = async () => {
@@ -217,6 +224,12 @@ export const SubscriptionPopup = (props) => {
             {t("action_bar_reservation_delete")}
           </MenuItem>
         )}
+        <MenuItem onClick={handleShowQrCode}>
+          <ListItemIcon>
+            <QrCode2 fontSize="small" />
+          </ListItemIcon>
+          {t("action_bar_show_qr_code")}
+        </MenuItem>
         <MenuItem onClick={handleSendTestMessage}>
           <ListItemIcon>
             <Send fontSize="small" />
@@ -260,6 +273,7 @@ export const SubscriptionPopup = (props) => {
           message={t("message_bar_error_publishing")}
         />
         <DisplayNameDialog open={displayNameDialogOpen} subscription={subscription} onClose={() => setDisplayNameDialogOpen(false)} />
+        <QrCodeDialog open={qrCodeDialogOpen} subscription={subscription} onClose={() => setQrCodeDialogOpen(false)} />
         {showReservationAdd && (
           <ReserveAddDialog
             open={reserveAddDialogOpen}
@@ -348,6 +362,39 @@ const DisplayNameDialog = (props) => {
       <DialogFooter status={error}>
         <Button onClick={props.onClose}>{t("common_cancel")}</Button>
         <Button onClick={handleSave}>{t("common_save")}</Button>
+      </DialogFooter>
+    </Dialog>
+  );
+};
+
+const QrCodeDialog = (props) => {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const { subscription } = props;
+  const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
+
+  return (
+    <Dialog open={props.open} onClose={props.onClose} maxWidth="sm" fullWidth fullScreen={fullScreen}>
+      <DialogTitle>{t("qr_code_dialog_title")}</DialogTitle>
+      <DialogContent>
+        <DialogContentText>{t("qr_code_dialog_description")}</DialogContentText>
+        <Box
+          component="img"
+          src={`${subscription.baseUrl}/v1/qr?topic=${subscription.topic}`}
+          alt={t("qr_code_dialog_title")}
+          sx={{
+            display: "block",
+            margin: "16px auto",
+            padding: "16px",
+            width: "256px",
+            height: "256px",
+            borderRadius: 1,
+            backgroundColor: "#ffffff",
+          }}
+        />
+      </DialogContent>
+      <DialogFooter>
+        <Button onClick={props.onClose}>{t("common_close")}</Button>
       </DialogFooter>
     </Dialog>
   );

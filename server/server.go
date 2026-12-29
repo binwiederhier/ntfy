@@ -129,6 +129,7 @@ var (
 	apiVersionPath                                       = "/v1/version"
 	apiConfigPath                                        = "/v1/config"
 	apiStatsPath                                         = "/v1/stats"
+	apiQRPath                                            = "/v1/qr"
 	apiWebPushPath                                       = "/v1/webpush"
 	apiDevicesPath                                       = "/v1/devices"
 	apiTiersPath                                         = "/v1/tiers"
@@ -896,6 +897,8 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureDevicesEnabled(s.limitRequests(s.handleDeviceDelete))(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiStatsPath {
 		return s.handleStats(w, r, v)
+	} else if r.Method == http.MethodGet && r.URL.Path == apiQRPath {
+		return s.limitRequests(s.handleQR)(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiAccountBillingTiersPath {
 		return s.ensurePaymentsEnabled(s.handleBillingTiersGet)(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiTiersPath {

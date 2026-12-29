@@ -1818,41 +1818,19 @@ of your terms. When it is set:
   [Public details](https://dashboard.stripe.com/settings/public)), not to `terms-url`. That URL must be set,
   or Stripe rejects the checkout.
 
-Accounts created by an admin (e.g. via `ntfy user add`) are not asked, and have no acceptance stored. Accounts that
-existed before `terms-url` was set are not asked either, unless you [ask existing users](#asking-existing-users), too. When
-`terms-url` is unset (the default), signup works as before.
+When `terms-url` is unset (the default), signup works as before.
 
-``` yaml
-terms-url: "https://ntfy.example.com/docs/terms/"
-```
+Accounts created by an admin (e.g. via `ntfy user add`), and accounts that existed before `terms-url` was set, have no
+acceptance stored. To ask these users to accept your terms, and to ask everyone again when the terms change, also set:
 
-### Asking existing users
-To ask existing users to accept your terms, and to ask everyone again when the terms change, set `terms-last-updated` to
-the time they last changed. Everyone who has not accepted the terms since then is asked to, including accounts that never
-accepted them:
+* `terms-last-updated`: when the terms last changed. The web app asks everyone except admins who has not accepted them
+  since then. Users can put it off, but are asked again with the next page load.
+* `terms-accept-deadline`: from then on, accounts that have not accepted the terms cannot publish or subscribe (HTTP 403,
+  ntfy error code 40303) until they do, in the web app or via `POST /v1/account/terms`. Their open connections are closed
+  within a minute. This requires `enable-login` and the web app. Anonymous users are asked, but never blocked, and messages
+  to public topics may still reach phones via Firebase.
 
-* The web app shows a dialog that links to `terms-url`. Users can dismiss it, but it comes back with the next page load
-  until they accept.
-* For logged-in users, the time of acceptance is stored with their account. The same goes for users who did not log in, but
-  entered their username and password when they subscribed to a topic. For anonymous users, it is stored in their browser only,
-  so that they are not asked again.
-* Admins are not asked.
-
-To make accepting the terms mandatory, also set `terms-accept-deadline`. This requires `enable-login`, and the web app must not be
-disabled (`web-root: disable`), since that is where users accept the terms. From then on, for users with an account who have not accepted:
-
-* The web app dialog can no longer be dismissed. Users can still go to their account page, e.g. to delete their account (or to the
-  settings, to remove their saved username and password, if they did not log in).
-* The server rejects publishing and subscribing with HTTP 403 (ntfy error code 40303), for all apps and API clients that log in
-  as that user. Open connections are closed at the deadline, and web push and per-device Firebase messages are no longer sent.
-* The same goes for changing [reserved topics](subscribe/web.md#topic-reservations) and the subscriptions stored with the account. Existing reservations stay in place.
-* Access is back as soon as the user accepts the terms, in the web app or via `POST /v1/account/terms`.
-
-The deadline does not apply to anonymous users: they are asked, but can always dismiss the dialog. Messages sent to public topics via Firebase (FCM) topics cannot be held back per user either.
-
-Both options are a date (midnight UTC), or an RFC 3339 timestamp (e.g. `2027-02-01T18:00:00Z`). When you change the
-terms, set `terms-last-updated` to the time of the change, and `terms-accept-deadline` to a new deadline: it must be after
-`terms-last-updated`, or the server does not start.
+Both are a date (midnight UTC) or an RFC 3339 timestamp (e.g. `2027-02-01T18:00:00Z`).
 
 ``` yaml
 enable-login: true
@@ -2745,8 +2723,8 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `stripe-webhook-key`                       | `NTFY_STRIPE_WEBHOOK_KEY`                       | *string*                                            | -                 | Payments: Key required to validate the authenticity of incoming webhooks from Stripe                                                                                                                                                    |
 | `billing-contact`                          | `NTFY_BILLING_CONTACT`                          | *email address* or *website*                        | -                 | Payments: Email or website displayed in Upgrade dialog as a billing contact                                                                                                                                                             |
 | `terms-url`                                | `NTFY_TERMS_URL`                                | *URL*                                               | -                 | If set, users must accept the terms of service at this URL to sign up                                                                                                                                                                   |
-| `terms-last-updated`                       | `NTFY_TERMS_LAST_UPDATED`                       | *date* or *RFC 3339 timestamp*                      | -                 | When the terms of service last changed. Users who have not accepted them since are asked to, see [terms of service](#asking-existing-users)                                                                                             |
-| `terms-accept-deadline`                    | `NTFY_TERMS_ACCEPT_DEADLINE`                    | *date* or *RFC 3339 timestamp*                      | -                 | Users who have not accepted the current terms of service lose access to topics from then on, see [terms of service](#asking-existing-users)                                                                                             |
+| `terms-last-updated`                       | `NTFY_TERMS_LAST_UPDATED`                       | *date* or *RFC 3339 timestamp*                      | -                 | When the terms of service last changed. Users who have not accepted them since are asked to, see [terms of service](#terms-of-service)                                                                                                  |
+| `terms-accept-deadline`                    | `NTFY_TERMS_ACCEPT_DEADLINE`                    | *date* or *RFC 3339 timestamp*                      | -                 | Users who have not accepted the current terms of service lose access to topics from then on, see [terms of service](#terms-of-service)                                                                                                  |
 | `privacy-url`                              | `NTFY_PRIVACY_URL`                              | *URL*                                               | -                 | If set, the web app links to the privacy policy at this URL                                                                                                                                                                             |
 | `legal-notice-url`                         | `NTFY_LEGAL_NOTICE_URL`                         | *URL*                                               | -                 | If set, the web app links to the legal notice (imprint) at this URL                                                                                                                                                                     |
 | `web-push-public-key`                      | `NTFY_WEB_PUSH_PUBLIC_KEY`                      | *string*                                            | -                 | Web Push: Public Key. Run `ntfy webpush keys` to generate                                                                                                                                                                               |

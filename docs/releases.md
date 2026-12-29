@@ -2550,7 +2550,7 @@ or per subscription from the topic's menu.
 
 **Features:**
 
-* Add `terms-last-updated` and `terms-accept-deadline` options: existing and anonymous users are asked in the web app to accept the terms of service, and again whenever the terms change. Accounts that have not accepted them by the deadline cannot publish or subscribe until they do. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#asking-existing-users)
+* Add `terms-last-updated` and `terms-accept-deadline` options: existing and anonymous users are asked in the web app to accept the terms of service, and again whenever the terms change. Accounts that have not accepted them by the deadline cannot publish or subscribe until they do. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2389](https://github.com/binwiederhier/ntfy/pull/2389))
 
 ### ntfy Android v1.27.0 (UNRELEASED)
 

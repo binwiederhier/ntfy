@@ -166,3 +166,35 @@ func TestParseFutureTime_TimezoneDST(t *testing.T) {
 		})
 	}
 }
+
+func TestParseFutureTime_WrittenDateIsAnError(t *testing.T) {
+	// The natural-language parser understands only a part of these, and used to pick the wrong day or time
+	now := time.Date(2027, 5, 3, 9, 0, 0, 0, time.UTC)
+	for _, s := range []string{
+		"2027-05-05 10:00",
+		"2027-05-05T10:00:00",
+		"2027-05-05",
+		"2027/05/05 10:00",
+		"05.05.2027 10:00",
+		"May 5, 2028 10am",
+	} {
+		got, err := ParseFutureTime(s, now)
+		require.Errorf(t, err, "%s was read as %s", s, got)
+	}
+}
+
+func TestParseFutureTime_TextAroundTheTimeIsIgnored(t *testing.T) {
+	now := time.Date(2027, 5, 3, 9, 0, 0, 0, time.UTC)
+	for s, want := range map[string]time.Time{
+		"at 10am":           time.Date(2027, 5, 3, 10, 0, 0, 0, time.UTC),
+		"at 8am, please":    time.Date(2027, 5, 4, 8, 0, 0, 0, time.UTC),
+		"10:30:15":          time.Date(2027, 5, 3, 10, 30, 0, 0, time.UTC),
+		"08:00:00":          time.Date(2027, 5, 4, 8, 0, 0, 0, time.UTC),
+		"May 5 10am":        time.Date(2027, 5, 5, 10, 0, 0, 0, time.UTC),
+		"tomorrow at 10:00": time.Date(2027, 5, 4, 10, 0, 0, 0, time.UTC),
+	} {
+		got, err := ParseFutureTime(s, now)
+		require.NoErrorf(t, err, s)
+		require.Equalf(t, want, got, s)
+	}
+}

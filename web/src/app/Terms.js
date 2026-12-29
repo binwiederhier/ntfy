@@ -1,4 +1,5 @@
 import config from "./config";
+import { Role } from "./AccountApi";
 import session from "./Session";
 
 const LOCALSTORAGE_KEY = "termsAccepted";
@@ -37,7 +38,7 @@ class Terms {
     if (!hasAccount) {
       return this.anonymousAcceptedAt() >= config.terms_last_updated ? TERMS_STATE.ACCEPTED : TERMS_STATE.DUE;
     }
-    if (!account || account.role === "admin" || (account.terms_accepted || 0) >= config.terms_last_updated) {
+    if (!account || account.role === Role.ADMIN || (account.terms_accepted || 0) >= config.terms_last_updated) {
       return TERMS_STATE.ACCEPTED;
     }
     return config.terms_accept_deadline && Date.now() >= config.terms_accept_deadline * 1000 ? TERMS_STATE.OVERDUE : TERMS_STATE.DUE;

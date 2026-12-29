@@ -209,7 +209,9 @@ test.describe("terms dialog, saved credentials without a login", () => {
 
     // Also if they become invalid while the dialog is open
     await page.goto("/settings");
-    await page.getByRole("table", { name: "Users table" }).getByRole("button", { name: "Delete user" }).click();
+    const deleteUser = page.getByRole("table", { name: "Users table" }).getByRole("button", { name: "Delete user" });
+    await deleteUser.click();
+    await expect(deleteUser).toHaveCount(0); // Or the next page load may cancel the delete
     await saveUser(page, username, password);
     await page.goto("/app");
     await expect(termsDialog(page)).toBeVisible();

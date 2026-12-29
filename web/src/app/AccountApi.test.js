@@ -179,6 +179,16 @@ describe("AccountApi.billingTiers", () => {
   });
 });
 
+describe("AccountApi.version", () => {
+  it("fetches the version with the session token", async () => {
+    fetchMock.mockResolvedValue(ok({ version: "2.40.0", commit: "abc", date: "2026-12-30" }));
+    expect(await accountApi.version()).toBe("2.40.0");
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://ntfy.sh/v1/version");
+    expect(options.headers.Authorization).toBe("Bearer test-token");
+  });
+});
+
 describe("AccountApi.requestPasswordReset", () => {
   it("POSTs the identifier without any auth header", async () => {
     fetchMock.mockResolvedValue(ok());

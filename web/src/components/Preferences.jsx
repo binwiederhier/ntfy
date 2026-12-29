@@ -50,7 +50,6 @@ import { ReserveAddDialog, ReserveDeleteDialog, ReserveEditDialog } from "./Rese
 import { UnauthorizedError } from "../app/errors";
 import { subscribeTopic } from "./SubscribeDialog";
 import notifier from "../app/Notifier";
-import config from "../app/config";
 import { useIsLaunchedPWA, useNotificationPermissionListener } from "./hooks";
 import { usePrefCache } from "./PrefCache";
 
@@ -80,14 +79,32 @@ const Preferences = () => (
   </Container>
 );
 
+// The server version is only shown to admins, so that instances cannot be scanned for a specific version
 const Version = () => {
   const { t } = useTranslation();
-  const version = config.version;
-  if (!version) {
+  const { account } = useContext(AccountContext);
+  const [version, setVersion] = useState("");
+  const isAdmin = account?.role === Role.ADMIN;
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+    (async () => {
+      try {
+        setVersion(await accountApi.version());
+      } catch (e) {
+        // Not worth a logout, even if unauthorized: the account sync does that if the session is invalid
+        console.log(`[Preferences] Error fetching server version`, e);
+      }
+    })();
+  }, [isAdmin]);
+
+  if (!isAdmin || !version) {
     return null;
   }
   return (
-    <Typography variant="body2" sx={{ color: "text.secondary" }} align="center">
+    <Typography variant="body2" align="center" sx={{ color: "text.secondary" }}>
       {t("prefs_version", { version })}
     </Typography>
   );

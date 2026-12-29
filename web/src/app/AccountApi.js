@@ -20,6 +20,7 @@ import {
   accountUrl,
   maybeWithBearerAuth,
   tiersUrl,
+  versionUrl,
   withBasicAuth,
   withBearerAuth,
 } from "./utils";
@@ -270,6 +271,16 @@ class AccountApi {
     const response = await fetchOrThrow(url); // No auth needed!
     this.tiers = await response.json(); // May throw SyntaxError
     return this.tiers;
+  }
+
+  // Admin only: the server rejects this for anyone else
+  async version() {
+    const url = versionUrl(config.base_url);
+    console.log(`[AccountApi] Fetching server version ${url}`);
+    const response = await fetchOrThrow(url, {
+      headers: withBearerAuth({}, session.token()),
+    });
+    return (await response.json()).version; // May throw SyntaxError
   }
 
   async createBillingSubscription(tier, interval) {

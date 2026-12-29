@@ -2,10 +2,12 @@ package sprig
 
 import (
 	"fmt"
+	"regexp/syntax"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRegexMatch(t *testing.T) {
@@ -305,4 +307,99 @@ func TestRegex_AllowsNormalPatterns(t *testing.T) {
 	// A pattern of exactly the maximum length is fine
 	_, err := mustRegexMatch(strings.Repeat("a", maxRegexPatternLength), "aaa")
 	assert.Nil(t, err)
+}
+
+func TestRegex_RejectsManyCaptureGroups(t *testing.T) {
+	// GHSA-gmvg-72jh-7qq2. Clears maxRegexPatternLength (992) and maxRegexProgramInsts (4965), but
+	// its 480 groups cost 32 MiB a call, whichever function runs.
+	regex := strings.Repeat("(", 480) + "(?:a?){999}(?:a?){999}(?:a?){3}" + strings.Repeat(")", 480) + "b"
+	s := strings.Repeat("a", 1000) + "b" // matches, so a false result can only be the guard
+
+	assert.False(t, regexMatch(regex, s))
+	_, err := mustRegexMatch(regex, s)
+	assert.Error(t, err)
+
+	assert.Panics(t, func() { regexFindAll(regex, s, -1) })
+	_, err = mustRegexFindAll(regex, s, -1)
+	assert.Error(t, err)
+
+	assert.Panics(t, func() { regexFind(regex, s) })
+	_, err = mustRegexFind(regex, s)
+	assert.Error(t, err)
+
+	assert.Panics(t, func() { regexReplaceAll(regex, s, "$1") })
+	_, err = mustRegexReplaceAll(regex, s, "$1")
+	assert.Error(t, err)
+
+	assert.Panics(t, func() { regexReplaceAllLiteral(regex, s, "b") })
+	_, err = mustRegexReplaceAllLiteral(regex, s, "b")
+	assert.Error(t, err)
+
+	assert.Panics(t, func() { regexSplit(regex, s, -1) })
+	_, err = mustRegexSplit(regex, s, -1)
+	assert.Error(t, err)
+}
+
+func TestRegex_CaptureGroupLimitBoundary(t *testing.T) {
+	// Searched for rather than hard-coded, so the cases follow maxRegexCaptureWords if it is
+	// retuned and cannot slide off the boundary when a toolchain emits instructions differently.
+	accepted, rejected := captureWordsBoundary(t)
+	require.LessOrEqual(t, captureWords(t, accepted), maxRegexCaptureWords)
+	require.Greater(t, captureWords(t, rejected), maxRegexCaptureWords)
+
+	_, err := mustRegexMatch(accepted, "aaa")
+	assert.Nil(t, err)
+	subject := strings.Repeat("a", strings.Count(accepted, "(a)")) + "b"
+	assert.Equal(t, subject, regexFind(accepted, subject))
+
+	_, err = mustRegexMatch(rejected, "aaa")
+	assert.Error(t, err)
+	assert.Panics(t, func() { regexFind(rejected, "aaa") })
+}
+
+// captureWordsBoundary returns the longest "(a)" repetition still within maxRegexCaptureWords and
+// the next one up. Both stay inside the length and instruction limits at any plausible limit, so
+// neither case can pass or fail for another limit's reason.
+func captureWordsBoundary(t *testing.T) (accepted, rejected string) {
+	t.Helper()
+	for n := 1; n < 2000; n++ {
+		candidate := strings.Repeat("(a)", n) + "b"
+		if captureWords(t, candidate) > maxRegexCaptureWords {
+			require.Greater(t, n, 1, "maxRegexCaptureWords is too small to express a boundary")
+			return strings.Repeat("(a)", n-1) + "b", candidate
+		}
+	}
+	t.Fatal("no (a) repetition exceeded maxRegexCaptureWords")
+	return "", ""
+}
+
+func TestRegex_AllowsManyGroupsWithSmallProgram(t *testing.T) {
+	// The limit is on the product, not the group count: the sentinel against a NumCap-only guard.
+	regex := strings.Repeat("(a)", 20) + "b"
+	matched, err := mustRegexMatch(regex, strings.Repeat("a", 20)+"b")
+	assert.Nil(t, err)
+	assert.True(t, matched)
+
+	// A large program with no groups to multiply by stays legal, including near maxRegexProgramInsts,
+	// the case a future tightening would break first
+	matched, err = mustRegexMatch("(?:a?){999}b", "aaab")
+	assert.Nil(t, err)
+	assert.True(t, matched)
+
+	nearInstCap := "(?:a?){999}(?:a?){999}(?:a?){480}b"
+	require.Less(t, captureWords(t, nearInstCap), maxRegexCaptureWords)
+	matched, err = mustRegexMatch(nearInstCap, "aaab")
+	assert.Nil(t, err)
+	assert.True(t, matched)
+}
+
+// captureWords returns the quantity compileRegex limits, so a test can state which side of it a
+// pattern falls on rather than trusting a hand-counted comment.
+func captureWords(t *testing.T, regex string) int {
+	t.Helper()
+	re, err := syntax.Parse(regex, syntax.Perl)
+	require.NoError(t, err)
+	prog, err := syntax.Compile(re.Simplify())
+	require.NoError(t, err)
+	return len(prog.Inst) * prog.NumCap
 }

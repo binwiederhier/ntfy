@@ -2550,6 +2550,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
+### ntfy server v2.41.0 (UNRELEASED)
+
+**Security:**
+
+* Reject message template regular expressions whose instruction count multiplied by their capture group count is too large, so a crafted pattern can no longer make a single publish allocate tens of megabytes and let a short burst exhaust a small server's memory ([GHSA-gmvg-72jh-7qq2](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-gmvg-72jh-7qq2), thanks to [@ashwnn](https://github.com/ashwnn) for reporting)
+
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
 This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,

@@ -32,7 +32,7 @@ const (
 	assertionBackdate  = 10 * time.Second // Tolerates a clock that runs a little ahead of Google's
 
 	tokenRefreshBefore = 5 * time.Minute  // A token is replaced this long before it expires
-	tokenRefreshPause  = 10 * time.Second // After a failed refresh, while the token is still valid
+	tokenRefreshPause  = 10 * time.Second // After a failed fetch, the token endpoint is left alone this long
 	tokenResponseLimit = 64 * 1024
 )
 
@@ -50,7 +50,8 @@ type tokenSource struct {
 	keyOnce   sync.Once
 	token     string
 	expires   time.Time
-	retry     time.Time     // Earliest next refresh of a token that is still valid
+	err       error         // Of the last fetch, if it failed
+	retry     time.Time     // Earliest next fetch after a failed one
 	fetching  chan struct{} // Holds an element while a caller fetches a token, so there is one fetch at a time
 	mu        sync.Mutex    // Protects token, expires and retry
 }
@@ -85,53 +86,79 @@ func newTokenSource(keyFile string, httpClient *http.Client) (*tokenSource, erro
 	}, nil
 }
 
-// Token returns a valid access token, a new one if the last one expires soon. While the last one is still
-// valid, one caller gets the new one and the others keep using the last one, also if that fails.
+// Token returns a valid access token. One that expires soon is still returned, while a new one is fetched
+// in the background. Without a valid one, callers wait for the one fetch, and a failure is remembered
+// for a moment, so that not everybody repeats it.
 func (s *tokenSource) Token(ctx context.Context) (string, error) {
-	token, valid, fresh := s.cached()
-	if fresh {
-		return token, nil
-	} else if valid {
+	token, valid, fresh, err := s.cached()
+	if valid && !fresh {
 		select {
 		case s.fetching <- struct{}{}:
+			go s.refresh()
 		default:
-			return token, nil
 		}
-	} else {
-		select {
-		case s.fetching <- struct{}{}: // Nobody can send without a token, so everybody waits for it
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
+	}
+	if valid || err != nil {
+		return token, err
+	}
+	select {
+	case s.fetching <- struct{}{}:
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
 	defer func() {
 		<-s.fetching
 	}()
-	if token, _, fresh := s.cached(); fresh {
-		return token, nil // Somebody else got it while we waited
+	if token, valid, _, err := s.cached(); valid || err != nil {
+		return token, err // Somebody else tried while we waited
 	}
-	token, expires, err := s.fetch(ctx, time.Now())
+	return s.update(s.fetch(ctx, time.Now()))
+}
+
+// Invalidate drops the token if it is still the one in use, because FCM did not accept it
+func (s *tokenSource) Invalidate(token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
-	if err != nil && now.Before(s.expires) {
-		s.retry = now.Add(tokenRefreshPause)
-		return s.token, nil
-	} else if err != nil {
+	if s.token == token {
+		s.token = ""
+	}
+}
+
+// refresh replaces a token that is still valid. It is not tied to a send, the HTTP client's timeout ends it.
+func (s *tokenSource) refresh() {
+	defer func() {
+		<-s.fetching
+	}()
+	s.update(s.fetch(context.Background(), time.Now()))
+}
+
+// update records the result of a fetch: the new token, or the failure and when to try again
+func (s *tokenSource) update(token string, expires time.Time, err error) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.err = err
+	if err != nil {
+		s.retry = time.Now().Add(tokenRefreshPause)
 		return "", err
 	}
 	s.token, s.expires = token, expires
-	return s.token, nil
+	return token, nil
 }
 
-// cached returns the last token, whether it is still valid, and whether it is fresh, i.e. not due for a refresh
-func (s *tokenSource) cached() (token string, valid bool, fresh bool) {
+// cached returns the last token, whether it is valid, and whether it is fresh, i.e. not due for a refresh.
+// Without a valid token, it returns the error of the last fetch, until it is time to try again.
+func (s *tokenSource) cached() (token string, valid bool, fresh bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	valid = s.token != "" && now.Before(s.expires)
-	fresh = valid && (now.Before(s.expires.Add(-tokenRefreshBefore)) || now.Before(s.retry))
-	return s.token, valid, fresh
+	paused := now.Before(s.retry)
+	if s.token == "" || !now.Before(s.expires) {
+		if paused {
+			return "", false, false, s.err
+		}
+		return "", false, false, nil
+	}
+	return s.token, true, paused || now.Before(s.expires.Add(-tokenRefreshBefore)), nil
 }
 
 // fetch exchanges a newly signed assertion for an access token
@@ -166,7 +193,8 @@ func (s *tokenSource) fetch(ctx context.Context, now time.Time) (string, time.Ti
 	} else if token.AccessToken == "" || token.ExpiresIn <= 0 {
 		return "", time.Time{}, errors.New("unable to get access token: response has no token or no lifetime")
 	}
-	return token.AccessToken, now.Add(time.Duration(token.ExpiresIn) * time.Second), nil
+	expires := now.Round(0).Add(time.Duration(token.ExpiresIn) * time.Second) // Wall clock: a suspended host ages it, too
+	return token.AccessToken, expires, nil
 }
 
 // assertion returns a JWT that asks for the FCM scope, signed with the service account's key

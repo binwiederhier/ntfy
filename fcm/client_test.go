@@ -289,6 +289,18 @@ func TestClient_Send_RetryDelays(t *testing.T) {
 		},
 		{
 			retries:    0,
+			retryAfter: "9223372036854775807", // More seconds than a duration can hold
+			delay:      0,
+			retry:      false,
+		},
+		{
+			retries:    1,
+			retryAfter: "-5",
+			delay:      time.Second,
+			retry:      true,
+		},
+		{
+			retries:    0,
 			retryAfter: "soon",
 			delay:      0,
 			retry:      true,
@@ -428,6 +440,34 @@ func TestClient_Send_RequestTimeout(t *testing.T) {
 	require.Equal(t, 1+maxRetries, len(server.Requests())) // A stalled send without a deadline ends, too
 }
 
+func TestClient_Send_RejectedTokenIsReplaced(t *testing.T) {
+	server, client := newTestClient(t)
+	respond := func(status int, body string) {
+		server.Handle(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			fmt.Fprint(w, body)
+		})
+	}
+	m := &Message{
+		Topic: "mytopic",
+	}
+
+	// FCM does not accept the token anymore, e.g. because it was revoked: the next send gets a new one
+	respond(http.StatusUnauthorized, `{"error":{"code":401,"message":"Request had invalid authentication credentials.","status":"UNAUTHENTICATED"}}`)
+	require.NotNil(t, client.Send(context.Background(), m))
+	require.Equal(t, 1, len(server.Requests()))
+	server.Handle(nil)
+	require.Nil(t, client.Send(context.Background(), m))
+	require.Equal(t, 2, server.TokenRequests())
+
+	// A 401 about APNs is not about our token
+	respond(http.StatusUnauthorized, `{"error":{"code":401,"message":"Auth error from APNS or Web Push Service","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"THIRD_PARTY_AUTH_ERROR"}]}}`)
+	require.NotNil(t, client.Send(context.Background(), m))
+	server.Handle(nil)
+	require.Nil(t, client.Send(context.Background(), m))
+	require.Equal(t, 2, server.TokenRequests())
+}
+
 func TestClient_Send_TokenError(t *testing.T) {
 	server, client := newTestClient(t)
 	server.FailTokens(http.StatusInternalServerError)
@@ -437,9 +477,10 @@ func TestClient_Send_TokenError(t *testing.T) {
 	require.NotNil(t, err)
 	require.Contains(t, err.Error(), "Token endpoint is down")
 	require.Equal(t, 0, len(server.Requests()))
-	require.Equal(t, 1+maxRetries, server.TokenRequests()) // Retried like any other network error
+	require.Equal(t, 1, server.TokenRequests()) // Not retried: the token source decides when to ask again
 
 	server.FailTokens(0)
+	endTokenPause(client.tokens)
 	require.Nil(t, client.Send(context.Background(), &Message{
 		Topic: "mytopic",
 	}))
@@ -449,15 +490,14 @@ func TestClient_Send_TokenError(t *testing.T) {
 func TestClient_Send_RefreshesExpiringToken(t *testing.T) {
 	server, client := newTestClient(t)
 	server.SetTokenLifetime(tokenRefreshBefore - time.Minute) // Always close to its expiry
-	for i := 0; i < 3; i++ {
+	require.Eventually(t, func() bool {
 		require.Nil(t, client.Send(context.Background(), &Message{
 			Topic: "mytopic",
 		}))
-	}
-	requests := server.Requests()
-	require.Equal(t, 3, len(requests))
-	require.Equal(t, "Bearer token-1", requests[0].Header.Get("Authorization"))
-	require.Equal(t, "Bearer token-3", requests[2].Header.Get("Authorization"))
+		requests := server.Requests()
+		return requests[len(requests)-1].Header.Get("Authorization") == "Bearer token-3"
+	}, 5*time.Second, 5*time.Millisecond)
+	require.Equal(t, "Bearer token-1", server.Requests()[0].Header.Get("Authorization"))
 }
 
 func TestClient_Send_InvalidMessage(t *testing.T) {

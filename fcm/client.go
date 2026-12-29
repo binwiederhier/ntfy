@@ -133,11 +133,11 @@ func (c *Client) send(ctx context.Context, m *Message, validateOnly bool) error 
 }
 
 // attempt sends the request once. It returns the response headers, if there was a response, and
-// whether to try again: after network errors (including a failure to get an access token) and 503s.
+// whether to try again: after network errors and 503s.
 func (c *Client) attempt(ctx context.Context, body []byte) (http.Header, bool, error) {
 	token, err := c.tokens.Token(ctx)
 	if err != nil {
-		return nil, true, err
+		return nil, false, err // The token source decides when to ask again
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {
@@ -157,7 +157,11 @@ func (c *Client) attempt(ctx context.Context, body []byte) (http.Header, bool, e
 	} else if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		return resp.Header, false, nil
 	}
-	return resp.Header, resp.StatusCode == http.StatusServiceUnavailable, newError(resp, respBody)
+	fcmErr := newError(resp, respBody)
+	if resp.StatusCode == http.StatusUnauthorized && fcmErr.Code == "" {
+		c.tokens.Invalidate(token) // Not an FCM error (e.g. about APNs), so it is about our token
+	}
+	return resp.Header, resp.StatusCode == http.StatusServiceUnavailable, fcmErr
 }
 
 // retryDelay returns how long to wait before the next attempt, and false if there is none
@@ -217,7 +221,7 @@ func newError(resp *http.Response, body []byte) *Error {
 // parseRetryAfter returns the delay that a Retry-After header asks for (seconds or a date), or 0
 func parseRetryAfter(value string) time.Duration {
 	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
-		return time.Duration(seconds) * time.Second
+		return time.Duration(min(seconds, int64(maxRetryDelay/time.Second)+1)) * time.Second // No overflow
 	} else if date, err := http.ParseTime(value); err == nil {
 		return time.Until(date)
 	}

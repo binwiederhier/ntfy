@@ -57,18 +57,57 @@ func TestTokenSource_RefreshesBeforeExpiry(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, "token-1", token)
 	require.WithinDuration(t, time.Now().Add(time.Hour), source.expires, time.Minute)
+	require.Equal(t, source.expires.Round(0), source.expires) // Wall clock only: time passes while a host is suspended
 
 	// Not yet close to its expiry
-	source.expires = time.Now().Add(tokenRefreshBefore + time.Minute)
+	setTokenExpiry(source, time.Now().Add(tokenRefreshBefore+time.Minute))
 	token, err = source.Token(context.Background())
 	require.Nil(t, err)
 	require.Equal(t, "token-1", token)
+	require.Equal(t, 1, server.TokenRequests())
 
-	// Still valid, but close to its expiry
-	source.expires = time.Now().Add(tokenRefreshBefore - time.Minute)
+	// Still valid, but close to its expiry: it is used while a new one is fetched in the background
+	setTokenExpiry(source, time.Now().Add(tokenRefreshBefore-time.Minute))
 	token, err = source.Token(context.Background())
 	require.Nil(t, err)
-	require.Equal(t, "token-2", token)
+	require.Equal(t, "token-1", token)
+	require.Eventually(t, func() bool {
+		token, err := source.Token(context.Background())
+		return err == nil && token == "token-2"
+	}, 5*time.Second, 5*time.Millisecond)
+	require.Equal(t, 2, server.TokenRequests())
+}
+
+func TestTokenSource_RefreshDoesNotHoldUpSends(t *testing.T) {
+	server := fcmtest.NewServer(t)
+	source, err := newTokenSource(server.KeyFile, http.DefaultClient)
+	require.Nil(t, err)
+	token, err := source.Token(context.Background())
+	require.Nil(t, err)
+	require.Equal(t, "token-1", token)
+
+	// Close to its expiry, and the token endpoint stalls: nobody waits for it
+	release := server.BlockTokens()
+	setTokenExpiry(source, time.Now().Add(time.Minute))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 10; i++ {
+			token, err := source.Token(context.Background())
+			require.Nil(t, err)
+			require.Equal(t, "token-1", token)
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Error("a caller waits for the refresh")
+	}
+	release()
+	require.Eventually(t, func() bool {
+		token, err := source.Token(context.Background())
+		return err == nil && token == "token-2"
+	}, 5*time.Second, 5*time.Millisecond)
 	require.Equal(t, 2, server.TokenRequests())
 }
 
@@ -83,7 +122,15 @@ func TestTokenSource_KeepsValidTokenIfRefreshFails(t *testing.T) {
 	// Close to its expiry, and the token endpoint is down: the token still works, so it is used, and
 	// the endpoint is left alone for a moment
 	server.FailTokens(http.StatusInternalServerError)
-	source.expires = time.Now().Add(time.Minute)
+	setTokenExpiry(source, time.Now().Add(time.Minute))
+	token, err = source.Token(context.Background())
+	require.Nil(t, err)
+	require.Equal(t, "token-1", token)
+	require.Eventually(t, func() bool {
+		source.mu.Lock()
+		defer source.mu.Unlock()
+		return source.err != nil
+	}, 5*time.Second, 5*time.Millisecond)
 	for i := 0; i < 10; i++ {
 		token, err = source.Token(context.Background())
 		require.Nil(t, err)
@@ -91,52 +138,38 @@ func TestTokenSource_KeepsValidTokenIfRefreshFails(t *testing.T) {
 	}
 	require.Equal(t, 2, server.TokenRequests())
 
-	// Expired: there is no token to fall back to
-	source.expires = time.Now().Add(-time.Second)
+	// Expired: there is no token to fall back to, and the endpoint is still left alone
+	setTokenExpiry(source, time.Now().Add(-time.Second))
 	_, err = source.Token(context.Background())
-	require.NotNil(t, err)
-	require.Contains(t, err.Error(), "500")
-	require.Contains(t, err.Error(), "Token endpoint is down")
-	require.Equal(t, 3, server.TokenRequests())
+	require.ErrorContains(t, err, "500")
+	require.ErrorContains(t, err, "Token endpoint is down")
+	require.Equal(t, 2, server.TokenRequests())
 
 	// The token endpoint is back
 	server.FailTokens(0)
+	endTokenPause(source)
 	token, err = source.Token(context.Background())
 	require.Nil(t, err)
 	require.Equal(t, "token-2", token)
 }
 
-func TestTokenSource_RefreshDoesNotHoldUpOthers(t *testing.T) {
+func TestTokenSource_RemembersFailedFetch(t *testing.T) {
+	// Without a token, a failure is not repeated by everybody who waits for one
 	server := fcmtest.NewServer(t)
 	source, err := newTokenSource(server.KeyFile, http.DefaultClient)
 	require.Nil(t, err)
+	server.FailTokens(http.StatusBadRequest)
+	for i := 0; i < 10; i++ {
+		_, err = source.Token(context.Background())
+		require.ErrorContains(t, err, "Token endpoint is down")
+	}
+	require.Equal(t, 1, server.TokenRequests())
+
+	server.FailTokens(0)
+	endTokenPause(source)
 	token, err := source.Token(context.Background())
 	require.Nil(t, err)
 	require.Equal(t, "token-1", token)
-
-	// Close to its expiry, and the token endpoint stalls: one caller refreshes, the others use the valid token
-	release := server.BlockTokens()
-	setTokenExpiry(source, time.Now().Add(time.Minute))
-	refreshed := make(chan string)
-	go func() {
-		token, _ := source.Token(context.Background())
-		refreshed <- token
-	}()
-	require.Eventually(t, func() bool {
-		return server.TokenRequests() == 2
-	}, 5*time.Second, 5*time.Millisecond)
-	for i := 0; i < 10; i++ {
-		token, err := source.Token(context.Background())
-		require.Nil(t, err)
-		require.Equal(t, "token-1", token)
-	}
-	release()
-	require.Equal(t, "token-2", <-refreshed)
-	require.Equal(t, 2, server.TokenRequests())
-
-	token, err = source.Token(context.Background())
-	require.Nil(t, err)
-	require.Equal(t, "token-2", token)
 }
 
 func TestTokenSource_WaitingForTokenRespectsContext(t *testing.T) {
@@ -170,45 +203,6 @@ func TestTokenSource_WaitingForTokenRespectsContext(t *testing.T) {
 	release()
 	require.Equal(t, "token-1", <-first)
 	require.Equal(t, 1, server.TokenRequests())
-}
-
-func TestTokenSource_FailedRefresh(t *testing.T) {
-	server := fcmtest.NewServer(t)
-	source, err := newTokenSource(server.KeyFile, http.DefaultClient)
-	require.Nil(t, err)
-	refresh := func() (release func(), result chan error) {
-		release = server.BlockTokens()
-		requests := server.TokenRequests()
-		result = make(chan error)
-		go func() {
-			_, err := source.Token(context.Background())
-			result <- err
-		}()
-		require.Eventually(t, func() bool {
-			return server.TokenRequests() == requests+1
-		}, 5*time.Second, 5*time.Millisecond)
-		return release, result
-	}
-	_, err = source.Token(context.Background())
-	require.Nil(t, err)
-	server.FailTokens(http.StatusInternalServerError)
-
-	// The token is still valid after the failed refresh: the pause starts when it failed
-	setTokenExpiry(source, time.Now().Add(time.Minute))
-	release, result := refresh()
-	failed := time.Now()
-	release()
-	require.Nil(t, <-result)
-	source.mu.Lock()
-	require.False(t, source.retry.Before(failed.Add(tokenRefreshPause)))
-	source.retry = time.Time{}
-	source.mu.Unlock()
-
-	// The token expired during the failed refresh: there is no token to fall back to
-	release, result = refresh()
-	setTokenExpiry(source, time.Now().Add(-time.Second))
-	release()
-	require.ErrorContains(t, <-result, "Token endpoint is down")
 }
 
 func TestTokenSource_RejectedAssertion(t *testing.T) {
@@ -373,4 +367,10 @@ func setTokenExpiry(source *tokenSource, expires time.Time) {
 	source.mu.Lock()
 	defer source.mu.Unlock()
 	source.expires = expires
+}
+
+func endTokenPause(source *tokenSource) {
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	source.retry = time.Time{}
 }

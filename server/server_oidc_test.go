@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +23,31 @@ import (
 	"heckel.io/ntfy/v2/util"
 )
 
+func TestAccount_OIDCDisabled(t *testing.T) {
+	s := newTestServer(t, newTestConfigWithAuthFile(t, ""))
+	require.Contains(t, request(t, s, "GET", "/v1/config", "", nil).Body.String(), `"enable_oidc":false`)
+	for _, path := range []string{"start", "callback", "finish"} {
+		method := http.MethodGet
+		if path == "finish" {
+			method = http.MethodPost
+		}
+		rr := request(t, s, method, "/v1/account/oidc/"+path, "", nil)
+		require.Equal(t, http.StatusNotFound, rr.Code)
+		require.Equal(t, "application/json", rr.Header().Get("Content-Type"))
+		require.Contains(t, rr.Body.String(), `"code":40401`)
+	}
+}
+
+func TestAccount_OIDCInvalidConfig(t *testing.T) {
+	conf := NewConfig()
+	conf.EnableLogin = true
+	conf.BaseURL = "https://ntfy.example"
+	conf.OIDCIssuer = "https://id.example"
+	conf.OIDCClientID = "ntfy"
+	_, err := New(conf)
+	require.ErrorContains(t, err, "oidc-client-secret")
+}
+
 func TestAccount_OIDC(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -32,10 +58,12 @@ func TestAccount_OIDC(t *testing.T) {
 	idp := httptest.NewTLSServer(mux)
 	defer idp.Close()
 	issuer = idp.URL
-	transport := http.DefaultTransport
-	http.DefaultTransport = idp.Client().Transport
-	defer func() { http.DefaultTransport = transport }()
+	var discoveries atomic.Int32
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		if discoveries.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys", "code_challenge_methods_supported": []string{"S256"}})
 	})
 	mux.HandleFunc("/keys", func(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +83,9 @@ func TestAccount_OIDC(t *testing.T) {
 		hash := sha256.Sum256([]byte(accessToken))
 		accessTokenHash := base64.RawURLEncoding.EncodeToString(hash[:sha256.Size/2])
 		switch code {
+		case "unavailable":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
 		case "example":
 			claims["at_hash"] = accessTokenHash
 		case "uppercase-azp":
@@ -117,17 +148,62 @@ func TestAccount_OIDC(t *testing.T) {
 	conf.OIDCClientID = "ntfy"
 	conf.OIDCClientSecret = "test-secret"
 	conf.OIDCUsers = []string{"alice:subject"}
+	conf.VisitorAuthFailureLimitBurst = 1
+	conf.AuthDefault = user.PermissionDenyAll
+	conf.AuthAccess = map[string][]*user.Grant{
+		"alice": {{TopicPattern: "alerts", Permission: user.PermissionReadWrite}},
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.MinCost)
 	require.NoError(t, err)
 	conf.AuthUsers = []*user.User{{Name: "alice", Hash: string(hash), Role: user.RoleUser, Provisioned: true}}
 	s := newTestServer(t, conf)
+	s.oidc.transport = idp.Client().Transport
+	require.Contains(t, request(t, s, "GET", "/v1/config", "", nil).Body.String(), `"enable_oidc":true`)
+	basic := map[string]string{"Authorization": util.BasicAuth("alice", "password")}
+	require.Equal(t, http.StatusOK, request(t, s, "POST", "/v1/account/login", "", basic).Code)
+	device := request(t, s, "POST", "/v1/account/token", `{"label":"device"}`, basic)
+	require.Equal(t, http.StatusOK, device.Code)
+	var access apiAccountTokenResponse
+	require.NoError(t, json.Unmarshal(device.Body.Bytes(), &access))
+	for _, auth := range []string{basic["Authorization"], util.BearerAuth(access.Token), util.BasicAuth("", access.Token)} {
+		headers := map[string]string{"Authorization": auth}
+		require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "hello", headers).Code)
+		require.Equal(t, http.StatusOK, request(t, s, "GET", "/alerts/sse?poll=1", "", headers).Code)
+		require.Equal(t, http.StatusForbidden, request(t, s, "POST", "/other", "hello", headers).Code)
+	}
+	queryAuth := base64.RawURLEncoding.EncodeToString([]byte(basic["Authorization"]))
+	require.Equal(t, http.StatusOK, request(t, s, "GET", "/alerts/sse?poll=1&auth="+queryAuth, "", nil).Code)
 	begin := func() *httptest.ResponseRecorder {
 		return request(t, s, "GET", conf.BaseURL+"/v1/account/oidc/start", "", nil)
 	}
-	for range 8 {
-		require.Equal(t, 302, request(t, s, "GET", conf.BaseURL+"/v1/account/oidc/start", "", nil, func(r *http.Request) { r.RemoteAddr = "192.0.2.1:1234" }).Code)
+	failed := func(rr *httptest.ResponseRecorder) {
+		t.Helper()
+		require.Equal(t, http.StatusSeeOther, rr.Code)
+		require.Equal(t, "/login?oidc_error=1", rr.Header().Get("Location"))
 	}
-	require.Equal(t, 429, request(t, s, "GET", conf.BaseURL+"/v1/account/oidc/start", "", nil, func(r *http.Request) { r.RemoteAddr = "192.0.2.1:1234" }).Code)
+	failed(begin())
+	require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "hello", basic).Code)
+	for _, query := range []string{"error=access_denied", "code=unavailable"} {
+		attempt := begin()
+		auth, err := url.Parse(attempt.Header().Get("Location"))
+		require.NoError(t, err)
+		nonce, challenge = auth.Query().Get("nonce"), auth.Query().Get("code_challenge")
+		callback := conf.BaseURL + "/v1/account/oidc/callback?" + query + "&state=" + auth.Query().Get("state")
+		failed(request(t, s, "GET", callback, "", nil, func(r *http.Request) { r.AddCookie(attempt.Result().Cookies()[0]) }))
+		require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "hello", basic).Code)
+	}
+	for i := 1; i <= 9; i++ {
+		rr := request(t, s, "GET", conf.BaseURL+"/v1/account/oidc/start", "", nil, func(r *http.Request) {
+			r.RemoteAddr = fmt.Sprintf("[2001:db8::%d]:1234", i)
+		})
+		if i <= 8 {
+			require.Equal(t, http.StatusFound, rr.Code)
+		} else {
+			require.Equal(t, http.StatusTooManyRequests, rr.Code)
+			require.Contains(t, rr.Body.String(), `"code":42906`)
+		}
+	}
+	require.Equal(t, int32(2), discoveries.Load())
 	start := begin()
 	require.Equal(t, 302, start.Code)
 	target, err := url.Parse(start.Header().Get("Location"))
@@ -145,16 +221,20 @@ func TestAccount_OIDC(t *testing.T) {
 	withCookie := func(cookie *http.Cookie) func(*http.Request) { return func(r *http.Request) { r.AddCookie(cookie) } }
 	cookie := start.Result().Cookies()[0]
 	require.True(t, cookie.Secure && cookie.HttpOnly)
-	require.Equal(t, 400, request(t, s, "GET", callback, "", nil).Code)
-	require.Equal(t, 400, request(t, s, "GET", callback+"&state=other", "", nil, withCookie(cookie)).Code)
-	require.Equal(t, 400, request(t, s, "GET", callback+"&code=other", "", nil, withCookie(cookie)).Code)
+	logs := captureLog(t, func() {
+		failed(request(t, s, "GET", callback, "", nil, func(r *http.Request) { r.RequestURI = r.URL.RequestURI() }))
+	})
+	require.Contains(t, logs, "missing browser cookie")
+	require.NotContains(t, logs, q.Get("state"))
+	failed(request(t, s, "GET", callback+"&state=other", "", nil, withCookie(cookie)))
+	failed(request(t, s, "GET", callback+"&code=other", "", nil, withCookie(cookie)))
 	result := request(t, s, "GET", callback, "", nil, withCookie(cookie))
 	require.Equal(t, 303, result.Code)
 	landing, err := url.Parse(result.Header().Get("Location"))
 	require.NoError(t, err)
 	require.Equal(t, "/login", landing.Path)
 	require.NotEmpty(t, landing.Query().Get("oidc"))
-	require.Equal(t, 400, request(t, s, "GET", callback, "", nil, withCookie(cookie)).Code)
+	failed(request(t, s, "GET", callback, "", nil, withCookie(cookie)))
 	finish := conf.BaseURL + "/v1/account/oidc/finish"
 	ticket := result.Result().Cookies()[1]
 	headers := map[string]string{"Origin": conf.BaseURL, "X-OIDC-Login": landing.Query().Get("oidc")}
@@ -169,9 +249,17 @@ func TestAccount_OIDC(t *testing.T) {
 	require.NotEqual(t, ticket.Name, otherTicket.Name)
 	require.Equal(t, 400, request(t, s, "POST", finish, "", headers, withCookie(otherTicket)).Code)
 	require.Equal(t, 400, request(t, s, "POST", finish, "", nil, withCookie(ticket)).Code)
-	session := request(t, s, "POST", finish, "", headers, withCookie(ticket))
+	var session *httptest.ResponseRecorder
+	logs = captureLog(t, func() {
+		session = request(t, s, "POST", finish, "", headers, withCookie(ticket))
+	})
+	require.Contains(t, logs, "Logging in user alice")
+	require.NotContains(t, logs, ticket.Value)
+	require.NotContains(t, logs, headers["X-OIDC-Login"])
 	require.Equal(t, 200, session.Code)
-	require.Equal(t, 400, request(t, s, "POST", finish, "", headers, withCookie(ticket)).Code)
+	replay := request(t, s, "POST", finish, "", headers, withCookie(ticket))
+	require.Equal(t, http.StatusBadRequest, replay.Code)
+	require.Contains(t, replay.Body.String(), `"code":40000`)
 	var login apiAccountLoginResponse
 	require.NoError(t, json.Unmarshal(session.Body.Bytes(), &login))
 	require.Equal(t, "alice", login.Username)
@@ -183,8 +271,8 @@ func TestAccount_OIDC(t *testing.T) {
 		require.NoError(t, err)
 		callback := conf.BaseURL + "/v1/account/oidc/callback?code=example&state=" + url.QueryEscape(auth.Query().Get("state"))
 		withBrowser := withCookie(attempt.Result().Cookies()[0])
-		require.Equal(t, 400, request(t, s, "GET", callback+suffix, "", nil, withBrowser).Code)
-		require.Equal(t, 400, request(t, s, "GET", callback, "", nil, withBrowser).Code)
+		failed(request(t, s, "GET", callback+suffix, "", nil, withBrowser))
+		failed(request(t, s, "GET", callback, "", nil, withBrowser))
 	}
 	for i, code := range []string{"wrong-issuer", "wrong-audience", "extra-audience", "null-party", "empty-party", "wrong-party", "wrong-multi-party", "missing-party", "expired", "future", "wrong-nonce", "unknown", "bad-signature",
 		"uppercase-iss", "uppercase-sub", "uppercase-aud", "uppercase-exp", "uppercase-iat", "uppercase-nonce",
@@ -206,8 +294,7 @@ func TestAccount_OIDC(t *testing.T) {
 			if code == "uppercase-azp" {
 				require.Equal(t, 303, rr.Code)
 			} else {
-				require.Equal(t, 400, rr.Code)
-				require.Empty(t, rr.Header().Get("Location"))
+				failed(rr)
 			}
 		})
 	}

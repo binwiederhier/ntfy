@@ -12,6 +12,7 @@ import LegalLinks from "./LegalLinks";
 import session from "../app/Session";
 import routes from "./routes";
 import { UnauthorizedError } from "../app/errors";
+import { accountOIDCStartUrl, accountOIDCFinishUrl } from "../app/utils";
 import { fadeReload } from "../app/transition";
 
 // All tabs share the same ntfy session. Hold the lock through token issuance and
@@ -51,7 +52,13 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
-    const ticket = new URLSearchParams(window.location.search).get("oidc");
+    const params = new URLSearchParams(window.location.search);
+    if (config.enable_oidc && params.get("oidc_error") === "1") {
+      window.history.replaceState(null, "", routes.login);
+      setError(t("login_oidc_failed"));
+      return;
+    }
+    const ticket = params.get("oidc");
     if (!config.enable_oidc || !ticket || session.exists()) {
       return;
     }
@@ -62,7 +69,7 @@ const Login = () => {
     }
     setBusy(true);
     const finishLogin = async () => {
-      const response = await fetch("/v1/account/oidc/finish", {
+      const response = await fetch(accountOIDCFinishUrl(window.location.origin), {
         method: "POST",
         headers: { "X-OIDC-Login": ticket },
         redirect: "error",
@@ -106,7 +113,7 @@ const Login = () => {
     <AvatarBox>
       <Typography sx={{ typography: "h6" }}>{t("login_title")}</Typography>
       {config.enable_oidc && navigator.locks && (
-        <Button fullWidth variant="outlined" disabled={busy} href="/v1/account/oidc/start" sx={{ mt: 2 }}>
+        <Button fullWidth variant="outlined" disabled={busy} href={accountOIDCStartUrl(window.location.origin)} sx={{ mt: 2 }}>
           {t("login_oidc_button")}
         </Button>
       )}

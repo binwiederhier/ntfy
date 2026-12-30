@@ -84,7 +84,7 @@ func newConfigResponse(conf *Config) *apiConfigResponse {
 	return &apiConfigResponse{
 		BaseURL:             "", // Will translate to window.location.origin
 		AppRoot:             conf.WebRoot,
-		EnableOIDC: conf.OIDCIssuer != "",
+		EnableOIDC:          conf.OIDCIssuer != "",
 		EnableLogin:         conf.EnableLogin,
 		RequireLogin:        conf.RequireLogin,
 		EnableSignup:        conf.EnableSignup,

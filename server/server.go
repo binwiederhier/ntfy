@@ -208,7 +208,7 @@ const (
 // New instantiates a new Server. It creates the cache and adds a Firebase
 // subscriber (if configured).
 func New(conf *Config) (*Server, error) {
-	login, err := newOIDCLogin(conf)
+	login, err := newOIDCLogin(conf, http.DefaultTransport)
 	if err != nil {
 		return nil, err
 	}
@@ -709,17 +709,13 @@ func (s *Server) closeDatabases() {
 
 // handle is the main entry point for all HTTP requests
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == oidcStart || r.URL.Path == oidcCallback || r.URL.Path == oidcFinish {
-		s.handleOIDC(w, r)
-		return
-	}
 	r, v, err := s.maybeAuthenticate(r) // Note: Always returns v (and r, with the client IP in its context), even on error
 	if err != nil {
 		s.handleError(w, r, v, err)
 		return
 	}
 	ev := logvr(v, r)
-	if ev.IsTrace() {
+	if ev.IsTrace() && !isOIDCPath(r.URL.Path) {
 		ev.Field("http_request", renderHTTPRequest(r)).Trace("HTTP request started")
 	} else if logvr(v, r).IsDebug() {
 		ev.Debug("HTTP request started")
@@ -836,6 +832,8 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureAdmin(s.handleAdminTiersUpdate)(w, r, v)
 	} else if r.Method == http.MethodDelete && r.URL.Path == apiTiersPath {
 		return s.ensureAdmin(s.handleAdminTiersDelete)(w, r, v)
+	} else if isOIDCPath(r.URL.Path) {
+		return s.handleOIDC(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountPath {
 		return s.ensureUserManager(s.handleAccountCreate)(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiAccountPath {

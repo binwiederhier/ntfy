@@ -929,8 +929,8 @@ Templates turn a JSON webhook body (Grafana, GitHub, Alertmanager) into a messag
 - **File** (any other value): `tpl=grafana` loads `grafana.yml` from `template-dir`, else the embedded
   `server/templates/` (`alertmanager.yml`, `github.yml`, `grafana.yml`). Names match `^[-_A-Za-z0-9]+$`.
 
-Rendering uses `template/gotext`, a patched copy of `text/template` (`ExecuteContext`, `PrintCheck`; see
-`template/gotext/README.md`), with the vendored Sprig function map (`template/sprig`).
+Rendering uses `heckel.io/text/template`, a patched copy of `text/template` (`ExecuteContext`, `PrintCheck`; see
+[ntfysh/template](https://github.com/ntfysh/template)), with the vendored Sprig function map (`template/sprig`).
 
 | Group | Functions |
 |---|---|

@@ -50,7 +50,7 @@ func checkPrintable(values ...any) {
 //	tpl := template.New("foo").Funcs(sprig.FuncMap()))
 //
 // TxtFuncMap returns the function map as a plain map[string]any, assignable to any text/template or
-// html/template FuncMap (including ntfy's vendored internal/template).
+// html/template FuncMap (including heckel.io/text/template).
 func TxtFuncMap() map[string]any {
 	return map[string]any{
 		// Date functions

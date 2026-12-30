@@ -52,7 +52,7 @@ and clear site storage (DevTools, Application tab), or use a fresh profile.
 | | `make web` / `make docs` | Build the web app into `server/site/` / the docs into `server/docs/` |
 | | `make build` | `web docs cli`: everything, slow |
 | | `make clean` | Remove `dist`, `build`, `server/docs`, `server/site` |
-| Tests | `make check` | The full gate: tests, format checks, vet, lints, staticcheck, `template-check`, `go-check` |
+| Tests | `make check` | The full gate: tests, format checks, vet, lints, staticcheck, `go-check` |
 | | `make test` / `cli-test` / `web-test` | Go and web tests / Go only / Vitest only |
 | | `make race`, `make coverage` | Go tests with `-race`; coverage summary |
 | | `make web-e2e` | Playwright end-to-end tests against a fresh local server |
@@ -68,21 +68,12 @@ and clear site storage (DevTools, Application tab), or use a fresh profile.
 | Release | `make release-checks` | Pinned Go toolchain, latest tag in `docs/install.md` and `docs/releases.md`, clean tree |
 | | `make release` / `release-snapshot` | Full pipeline and `goreleaser release` / snapshot only |
 
-## Vendored `text/template`
+## Patched `text/template`
 
-`template/gotext/` is a patched copy of the standard library's `text/template`, pinned to the Go
-version in `.go-version`.
-
-```mermaid
-flowchart LR
-    goroot["GOROOT text/template<br/>(Go = .go-version)"] --> upd["make update-template"]
-    patches["patches/*.patch"] --> upd
-    upd --> gotext["template/gotext/"]
-    gotext --> tc{"make template-check<br/>(part of make check)"}
-    tc -->|"local Go matches"| diff["content diff, fails on drift"]
-    tc -->|"local Go differs"| skip["SKIP message"]
-    rc["make release-checks"] -->|"hard-fails off the pinned toolchain"| gotext
-```
+User-supplied message templates are rendered with [`heckel.io/text/template`](https://github.com/ntfysh/template),
+a patched copy of the standard library's `text/template` (`ExecuteContext`, `PrintCheck`). It is a
+normal Go dependency with its own sync process against upstream Go; to pick up a new release, bump
+it in `go.mod`.
 
 `make go-check` is advisory: it warns when a newer upstream Go exists, and never fails.
 

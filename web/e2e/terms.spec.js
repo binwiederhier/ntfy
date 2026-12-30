@@ -5,6 +5,7 @@ import { baseURL, password, unique } from "./env.js";
 // dialog. So the server records acceptances here, but does not enforce the deadline; the Go tests
 // cover that.
 const hour = 3600;
+const day = 24 * hour;
 const now = () => Math.floor(Date.now() / 1000);
 
 // Intercepts the assignment in config.js instead of the request, which the service worker would answer
@@ -53,7 +54,9 @@ test.describe("terms dialog, anonymous", () => {
     await setTerms(page, { deadline: now() - 60 });
     await page.goto("/app");
     await expect(termsDialog(page).getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", serverConfig.terms_url);
-    await expect(termsDialog(page)).not.toContainText("You can do this until");
+    await expect(termsDialog(page)).toContainText("you will be asked again");
+    await expect(termsDialog(page).locator("strong")).toHaveCount(0); // No consequences
+    await expect(termsDialog(page)).not.toContainText("left to accept");
     await button(page, "Later").click();
     await expect(termsDialog(page)).toBeHidden();
     await subscribe(page, unique("topic")); // Everything still works
@@ -72,7 +75,6 @@ test.describe("terms dialog, logged in", () => {
     await setTerms(page, { deadline: now() + hour });
     const username = await users.create();
     await loginToDialog(page, username);
-    await expect(termsDialog(page)).toContainText("You can do this until");
     const token = await apiToken(request, username, password);
     expect((await account(request, token)).terms_accepted).toBeUndefined();
 
@@ -86,15 +88,47 @@ test.describe("terms dialog, logged in", () => {
     await expect(termsDialog(page)).toHaveCount(0);
   });
 
+  const deadlines = [
+    { deadline: 5 * day + hour, left: "5 days left to accept" },
+    { deadline: day + hour, left: "1 day left to accept" },
+    { deadline: 3 * hour, left: "Less than a day left to accept" },
+  ];
+  deadlines.forEach(({ deadline, left }) => {
+    test(`shows the consequence in bold, and the time left: ${left}`, async ({ page, users }) => {
+      await setTerms(page, { deadline: now() + deadline });
+      await loginToDialog(page, await users.create());
+      // With the time, since the deadline is rarely at the end of a day for the user
+      await expect(termsDialog(page).locator("strong")).toContainText(/before .+\d:\d\d.*, this account can no longer publish messages/);
+      await expect(termsDialog(page).getByText(left, { exact: true })).toBeVisible();
+    });
+  });
+
   test("blocks an open page when the deadline passes", async ({ page, users }) => {
     await setTerms(page, { deadline: now() + 10 });
     await loginToDialog(page, await users.create());
     await button(page, "Later").click();
     await expect(termsDialog(page)).toBeHidden();
-    await expect(termsDialog(page)).toContainText("you cannot publish or receive messages", { timeout: 15_000 });
+    await expect(termsDialog(page)).toContainText("this account cannot publish messages", { timeout: 15_000 });
+    await expect(termsDialog(page)).not.toContainText("left to accept");
     await expect(button(page, "Later")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(termsDialog(page)).toBeVisible();
+  });
+
+  test("only offers to delete the account if the user can", async ({ page, users }) => {
+    await setTerms(page, { deadline: now() - 60 });
+    await loginToDialog(page, await users.create());
+    await expect(termsDialog(page).locator("strong")).toContainText("this account cannot publish messages");
+    await expect(termsDialog(page)).toContainText("you can delete your account");
+
+    // Users from the server config cannot delete their account
+    await page.route("**/v1/account", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), provisioned: true } });
+    });
+    await page.reload();
+    await expect(termsDialog(page).locator("strong")).toContainText("this account cannot publish messages");
+    await expect(termsDialog(page)).not.toContainText("delete your account");
   });
 
   test("leaves the account page usable after the deadline", async ({ page, users }) => {
@@ -123,7 +157,7 @@ test.describe("terms dialog, topic link after the deadline", () => {
     const rejected = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/account/subscription");
     await page.goto(`/${topic}`);
     expect((await rejected).status()).toBe(403);
-    await expect(termsDialog(page)).toContainText("you cannot publish or receive messages");
+    await expect(termsDialog(page)).toContainText("this account cannot publish messages");
     await expect(page).toHaveURL(new RegExp(`/${topic}$`));
 
     await page.unroute("**/v1/account/subscription");
@@ -159,7 +193,7 @@ test.describe("terms dialog, saved credentials without a login", () => {
     await setTerms(page, { deadline: now() + hour });
     const username = await users.create();
     await saveUser(page, username, password);
-    await expect(termsDialog(page)).toContainText("You can do this until");
+    await expect(termsDialog(page).locator("strong")).toContainText("this account can no longer publish messages");
     await button(page, "I agree").click();
     await expect(termsDialog(page)).toBeHidden();
     const token = await apiToken(request, username, password);
@@ -176,7 +210,8 @@ test.describe("terms dialog, saved credentials without a login", () => {
     await setTerms(page, { deadline: now() - 60 });
     await saveUser(page, await users.create(), password);
     await page.goto("/app");
-    await expect(termsDialog(page)).toContainText("you cannot publish or receive messages");
+    await expect(termsDialog(page).locator("strong")).toContainText("the user saved in this browser cannot publish messages");
+    await expect(termsDialog(page)).toContainText("you can remove this user in the settings");
     await expect(button(page, "Later")).toHaveCount(0);
     await button(page, "Go to settings").click();
     await expect(page).toHaveURL(/\/settings$/);

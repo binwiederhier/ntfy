@@ -12,6 +12,8 @@ import DialogFooter from "./DialogFooter";
 import { usePrefCache } from "./PrefCache";
 import routes from "./routes";
 
+const dayMillis = 24 * 60 * 60 * 1000;
+
 /**
  * Asks users who have not accepted the server's current terms of service to do so. The dialog can be
  * dismissed, and comes back with the next page load. For users with an account, it stays after the
@@ -32,6 +34,8 @@ const TermsDialog = (props) => {
   const hasAccount = session.exists() || !!savedUser;
   const overdue = props.state === TERMS_STATE.OVERDUE;
   const overdueRoute = savedUser ? routes.settings : routes.account;
+  const deadline = hasAccount ? config.terms_accept_deadline : 0; // Anonymous users are never blocked
+  const daysLeft = Math.floor((deadline * 1000 - Date.now()) / dayMillis);
 
   // An error or a dismissal from before the deadline does not carry over
   useEffect(() => {
@@ -72,6 +76,13 @@ const TermsDialog = (props) => {
     props.onUpdate();
   };
 
+  let description = "terms_dialog_description";
+  if (overdue) {
+    description = savedUser ? "terms_dialog_description_overdue_saved_user" : "terms_dialog_description_overdue";
+  } else if (deadline) {
+    description = "terms_dialog_description_deadline";
+  }
+
   return (
     <Dialog
       open={open}
@@ -82,18 +93,23 @@ const TermsDialog = (props) => {
       aria-describedby="terms-dialog-description"
     >
       <DialogTitle id="terms-dialog-title">{t("terms_dialog_title")}</DialogTitle>
-      <DialogContent>
-        <DialogContentText id="terms-dialog-description">
+      <DialogContent id="terms-dialog-description">
+        <DialogContentText>
           <Trans
-            i18nKey={overdue ? "terms_dialog_description_overdue" : "terms_dialog_description"}
+            i18nKey={description}
+            values={{ date: formatDateTime(deadline, dateFormat, timeFormat) }}
             components={{
               Link: <Link href={config.terms_url} target="_blank" rel="noopener noreferrer" />,
             }}
           />
-          {!overdue && hasAccount && config.terms_accept_deadline > 0 && (
-            <> {t("terms_dialog_deadline", { date: formatDateTime(config.terms_accept_deadline, dateFormat, timeFormat) })}</>
-          )}
+          {/* Users from the server config cannot delete their account */}
+          {overdue && !savedUser && !account?.provisioned && <> {t("terms_dialog_delete_account")}</>}
         </DialogContentText>
+        {!overdue && deadline > 0 && (
+          <DialogContentText sx={{ mt: 2 }}>
+            {daysLeft > 0 ? t("terms_dialog_days_left", { count: daysLeft }) : t("terms_dialog_last_day")}
+          </DialogContentText>
+        )}
       </DialogContent>
       <DialogFooter status={error}>
         {!overdue && <Button onClick={() => setDismissed(true)}>{t("terms_dialog_button_later")}</Button>}

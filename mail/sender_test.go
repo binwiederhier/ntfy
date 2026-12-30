@@ -85,6 +85,7 @@ type testSMTPServer struct {
 	tlsConfig  *tls.Config
 	usedMech   string
 	usedTLS    bool
+	hello      string
 	received   string
 	mu         sync.Mutex
 }
@@ -126,6 +127,18 @@ func (s *testSMTPServer) authenticatedOverTLS() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.usedTLS
+}
+
+func (s *testSMTPServer) helloName() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hello
+}
+
+func (s *testSMTPServer) recordHello(line string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hello = strings.TrimSpace(line[len("EHLO"):])
 }
 
 func (s *testSMTPServer) data() string {
@@ -170,9 +183,11 @@ func (s *testSMTPServer) handle(conn net.Conn) {
 		case line == "":
 			return
 		case strings.HasPrefix(cmd, "EHLO") && s.tlsConfig != nil && !encrypted:
+			s.recordHello(line)
 			reply("250-localhost")
 			reply("250 STARTTLS")
 		case strings.HasPrefix(cmd, "EHLO"):
+			s.recordHello(line)
 			reply("250-localhost")
 			reply("250 AUTH %s", s.mechanisms)
 		case strings.HasPrefix(cmd, "STARTTLS") && s.tlsConfig != nil && !encrypted:
@@ -265,4 +280,13 @@ func TestSender_PlaceholderInToNotSubstituted(t *testing.T) {
 	sender := NewSender(smtpServer.config("phil", "secret"))
 	require.Nil(t, sender.SendEmailVerification("someone+{body}@example.com", "https://ntfy.example.com/verify"))
 	require.Contains(t, smtpServer.data(), "To: someone+{body}@example.com\n")
+}
+
+func TestSender_HelloUsesHostname(t *testing.T) {
+	smtpServer := newTestSMTPServer(t, "PLAIN")
+	sender := NewSender(smtpServer.config("phil", "secret"))
+	require.Nil(t, sender.SendEmailVerification("someone@example.com", "https://ntfy.example.com/verify"))
+	hostname, err := os.Hostname()
+	require.Nil(t, err)
+	require.Equal(t, hostname, smtpServer.helloName())
 }

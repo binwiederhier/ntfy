@@ -1,11 +1,13 @@
 package mail
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"mime"
 	"net"
 	"net/smtp"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -134,7 +136,59 @@ func (s *realSender) sendRaw(to string, message []byte) error {
 	if s.config.SMTPUser != "" {
 		auth = newPlainOrLoginAuth(s.config.SMTPUser, s.config.SMTPPass, host)
 	}
-	return smtp.SendMail(s.config.SMTPAddr, auth, s.config.From, []string{to}, message)
+	// smtp.SendMail always greets with "EHLO localhost", which some relays
+	// (e.g. smtp-relay.gmail.com) reject, and it offers no way to change the
+	// name. Run the same steps SendMail would, but greet with our hostname.
+	client, err := smtp.Dial(s.config.SMTPAddr)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if err := client.Hello(helloName()); err != nil {
+		return err
+	}
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(&tls.Config{ServerName: host}); err != nil {
+			return err
+		}
+	}
+	if auth != nil {
+		if ok, _ := client.Extension("AUTH"); !ok {
+			return errors.New("smtp: server doesn't support AUTH")
+		}
+		if err := client.Auth(auth); err != nil {
+			return err
+		}
+	}
+	if err := client.Mail(s.config.From); err != nil {
+		return err
+	}
+	if err := client.Rcpt(to); err != nil {
+		return err
+	}
+	writer, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := writer.Write(message); err != nil {
+		return err
+	}
+	if err := writer.Close(); err != nil {
+		return err
+	}
+	return client.Quit()
+}
+
+// helloName is the name sent in the SMTP EHLO greeting: this machine's
+// hostname, falling back to "localhost" when it cannot be determined or
+// contains characters that are not valid in an EHLO argument.
+func helloName() string {
+	hostname, err := os.Hostname()
+	hostname = strings.TrimSpace(hostname)
+	if err != nil || hostname == "" || strings.ContainsAny(hostname, " \t\r\n") {
+		return "localhost"
+	}
+	return hostname
 }
 
 func (s *realSender) count(ok bool) {

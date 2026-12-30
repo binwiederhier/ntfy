@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 )
 
 var (
 	errInvalidDuration = errors.New("unable to parse duration")
 	errTimeInPast      = errors.New("time is in the past")
+	ignoredSecsRegex   = regexp.MustCompile(`^:[0-5]\d\b`) // Seconds after a time like "10:30"
 	durationStrRegex   = regexp.MustCompile(`(?i)^(\d+)\s*(d|days?|h|hours?|m|mins?|minutes?|s|secs?|seconds?)$`)
 )
 
@@ -60,15 +60,6 @@ func parseRFC3339Time(s string, now time.Time) (time.Time, error) {
 		return time.Time{}, errTimeInPast
 	}
 	return t, nil
-}
-
-// ParseDateOrTime parses a date (YYYY-MM-DD, midnight UTC) or an RFC 3339 timestamp to a time.Time
-func ParseDateOrTime(s string) (time.Time, error) {
-	s = strings.TrimSpace(s)
-	if t, err := time.Parse(time.DateOnly, s); err == nil {
-		return t, nil
-	}
-	return time.Parse(time.RFC3339, s)
 }
 
 // ParseDuration is like time.ParseDuration, except that it also understands days (d), which
@@ -137,31 +128,30 @@ func parseUnixTime(s string, now time.Time) (time.Time, error) {
 }
 
 func parseNaturalTime(s string, now time.Time) (time.Time, error) {
-	r, err := when.EN.Parse(s, now) // returns "nil, nil" if no matches!
-	if err != nil || r == nil || hasUnmatchedDigits(s, r) {
-		return time.Time{}, errInvalidDuration
-	} else if r.Time.After(now) {
-		return r.Time, nil
+	t, err := parseWhen(s, now)
+	if err != nil || t.After(now) {
+		return t, err
 	}
 	// Hack: If the time is parsable, but not in the future,
 	// simply append "tomorrow, " to it.
-	s = "tomorrow, " + s
-	r, err = when.EN.Parse(s, now) // returns "nil, nil" if no matches!
-	if err != nil || r == nil || hasUnmatchedDigits(s, r) {
-		return time.Time{}, errInvalidDuration
-	} else if r.Time.After(now) {
-		return r.Time, nil
+	t, err = parseWhen("tomorrow, "+s, now)
+	if err != nil || t.After(now) {
+		return t, err
 	}
 	return time.Time{}, errInvalidDuration
 }
 
-func hasUnmatchedDigits(s string, r *when.Result) bool {
-	// Allow filler words around the matched time and trailing seconds, but never unmatched
-	// digits from a date or time that the natural-language parser ignored (e.g. "05-05" in
-	// "2027-05-05 10:00", which used to be silently delivered 24 hours later).
-	rest := s[:r.Index] + s[r.Index+len(r.Text):]
-	if strings.HasPrefix(rest, ":") {
-		rest = ":" // Seconds are ignored by the natural-language parser
+// parseWhen parses s with the "when" library, which may understand only a part of s. If it leaves out a
+// number, the result is not what the user wrote, e.g. "2027-05-05 10:00" is read as the time "05-05".
+// Seconds are the exception: "10:30:15" has always been accepted as "10:30".
+func parseWhen(s string, now time.Time) (time.Time, error) {
+	r, err := when.EN.Parse(s, now) // returns "nil, nil" if no matches!
+	if err != nil || r == nil {
+		return time.Time{}, errInvalidDuration
 	}
-	return strings.IndexFunc(rest, unicode.IsDigit) >= 0
+	before, after := s[:r.Index], ignoredSecsRegex.ReplaceAllString(s[r.Index+len(r.Text):], "")
+	if strings.ContainsAny(before+after, "0123456789") {
+		return time.Time{}, errInvalidDuration
+	}
+	return r.Time, nil
 }

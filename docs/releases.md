@@ -2550,7 +2550,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy server v2.40.1 (UNRELEASED)
+### ntfy server v2.41.0 (UNRELEASED)
 
 **Bug fixes + maintenance:**
 
@@ -2617,3 +2617,6 @@ or per subscription from the topic's menu.
 
 * Shrink and optimize the app with R8, which makes the download about half as large (the Google Play APK goes from 11.1 MB to 5.9 MB, F-Droid from 9.9 MB to 5.4 MB) ([ntfy-android#228](https://github.com/binwiederhier/ntfy-android/pull/228))
 * Fix `ForegroundServiceDidNotStartInTimeException` crash when the app's battery usage is set to "Restricted" ([#1520](https://github.com/binwiederhier/ntfy/issues/1520), [ntfy-android#229](https://github.com/binwiederhier/ntfy-android/pull/229), thanks to [@iamweasel89](https://github.com/iamweasel89) and [@Syer10](https://github.com/Syer10) for reporting)
+* Fix duplicate notifications when the same message is processed twice at the same time ([ntfy-android#190](https://github.com/binwiederhier/ntfy-android/pull/190), thanks to [@Ben-Daming](https://github.com/Ben-Daming) for the contribution)
+* Fix saved attachments losing their file extension when a file with the same name exists, e.g. `doc.pdf (1)` instead of `doc (1).pdf` ([#1854](https://github.com/binwiederhier/ntfy/issues/1854), [ntfy-android#227](https://github.com/binwiederhier/ntfy-android/pull/227), thanks to [@karljuhlthefool](https://github.com/karljuhlthefool) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
+* Fix broken URLs and mismatched users, headers and certificates when a server URL is entered with a trailing slash ([ntfy-android#106](https://github.com/binwiederhier/ntfy-android/issues/106), [ntfy-android#199](https://github.com/binwiederhier/ntfy-android/pull/199), thanks to [@mbethke](https://github.com/mbethke) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)

@@ -198,7 +198,7 @@ var (
 	errHTTPUnauthorized                              = &errHTTP{40101, http.StatusUnauthorized, "unauthorized", "https://ntfy.sh/docs/publish/#authentication", nil, nil}
 	errHTTPForbidden                                 = &errHTTP{40301, http.StatusForbidden, "forbidden", "https://ntfy.sh/docs/publish/#authentication", nil, nil}
 	errHTTPForbiddenAdminSocketOnly                  = &errHTTP{40302, http.StatusForbidden, "forbidden: this operation is only allowed over the local admin socket", "https://ntfy.sh/docs/config/#admin-socket", nil, nil}
-	errHTTPForbiddenTermsNotAccepted                 = &errHTTP{40303, http.StatusForbidden, "forbidden: please accept the Terms of Service in the web app before continuing to use the service", "", nil, nil} // Link: see termsNotAcceptedError
+	errHTTPForbiddenTermsNotAccepted                 = &errHTTP{40303, http.StatusForbidden, "forbidden: please accept the Terms of Service in the web app, or via POST /v1/account/terms, to continue using the service", "", nil, nil} // Link: see termsNotAcceptedError
 	errHTTPConflictUserExists                        = &errHTTP{40901, http.StatusConflict, "conflict: user already exists", "", nil, nil}
 	errHTTPConflictTopicReserved                     = &errHTTP{40902, http.StatusConflict, "conflict: access control entry for topic or topic pattern already exists", "", nil, nil}
 	errHTTPConflictSubscriptionExists                = &errHTTP{40903, http.StatusConflict, "conflict: topic subscription already exists", "", nil, nil}

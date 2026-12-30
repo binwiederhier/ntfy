@@ -15,6 +15,14 @@ export class UnauthorizedError extends Error {
   }
 }
 
+export class TermsNotAcceptedError extends Error {
+  static CODE = 40303; // errHTTPForbiddenTermsNotAccepted
+
+  constructor() {
+    super("Terms of service not accepted");
+  }
+}
+
 export class UserExistsError extends Error {
   static CODE = 40901; // errHTTPConflictUserExists
 
@@ -66,6 +74,10 @@ export class EmailPrimaryElsewhereError extends Error {
 export const throwAppError = async (response) => {
   if (response.status === 401 || response.status === 403) {
     console.log(`[Error] HTTP ${response.status}`, response);
+    const error = await maybeToJson(response);
+    if (error?.code === TermsNotAcceptedError.CODE) {
+      throw new TermsNotAcceptedError(); // Not an UnauthorizedError, which logs the user out
+    }
     throw new UnauthorizedError();
   }
   const error = await maybeToJson(response);

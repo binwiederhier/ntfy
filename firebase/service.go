@@ -84,7 +84,9 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
 	defer cancel()
+	start := time.Now()
 	targets, err := s.devices.TargetsForTopic(ctx, m.Topic)
+	metrics.FirebaseDeviceLookupDurationSeconds.Observe(time.Since(start).Seconds())
 	if err != nil {
 		log.Tag(tag).With(m).Err(err).Warn("Unable to look up devices for topic")
 		return
@@ -97,7 +99,9 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 	}
 	if len(eligible) == 0 {
 		return
-	} else if !publisher.AllowDeviceSends(len(eligible)) {
+	}
+	metrics.FirebaseDevicesPerMessage.Observe(float64(len(eligible)))
+	if !publisher.AllowDeviceSends(len(eligible)) {
 		for _, target := range eligible {
 			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultLimited).Inc()
 		}
@@ -106,7 +110,7 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 	}
 	now := time.Now()
 	messages := make(map[string]*messaging.Message) // Payload by platform, built once
-	queued := 0
+	queued, dropped := 0, 0
 	for _, target := range eligible {
 		fbm, ok := messages[target.Platform]
 		if !ok {
@@ -125,10 +129,15 @@ func (s *Service) Send(m *model.Message, publisher Publisher) {
 		if s.enqueue(job) {
 			queued++
 		} else {
+			dropped++
 			metrics.FirebaseDeviceSends.WithLabelValues(target.Platform, ResultDropped).Inc()
 		}
 	}
-	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(targets))
+	if dropped > 0 {
+		// Once per message, not per device: a message to a big topic can hit thousands of full queues
+		log.Tag(tag).With(m).Warn("Dropped Firebase message for %d of %d device(s), the send queues are full", dropped, len(eligible))
+	}
+	log.Tag(tag).With(m).Debug("Queued Firebase message for %d of %d device(s)", queued, len(eligible))
 }
 
 // Close stops accepting sends and gives the queued ones up to drainTimeout to go out; what
@@ -180,12 +189,16 @@ func targetUser(target *device.Target) *user.User {
 	if target.UserName == "" {
 		return nil
 	}
-	return &user.User{
+	u := &user.User{
 		ID:        target.UserID,
 		Name:      target.UserName,
 		Role:      user.Role(target.UserRole),
 		SyncTopic: target.UserSyncTopic,
 	}
+	if target.TermsAccepted > 0 {
+		u.TermsAccepted = time.Unix(target.TermsAccepted, 0)
+	}
+	return u
 }
 
 // enqueue queues the job on its device's worker, or returns false if that queue is full or the service closed
@@ -195,10 +208,12 @@ func (s *Service) enqueue(job *sendJob) bool {
 	if s.closed {
 		return false
 	}
+	metrics.FirebaseDeviceQueueDepth.Inc() // Before the worker can take the job, so the depth is never negative
 	select {
 	case s.queues[workerIndex(job.target.DeviceID)] <- job:
 		return true
 	default:
+		metrics.FirebaseDeviceQueueDepth.Dec()
 		return false
 	}
 }
@@ -206,6 +221,7 @@ func (s *Service) enqueue(job *sendJob) bool {
 func (s *Service) runWorker(queue chan *sendJob) {
 	defer s.wg.Done()
 	for job := range queue {
+		metrics.FirebaseDeviceQueueDepth.Dec()
 		if s.stopped.Load() {
 			return
 		}
@@ -217,11 +233,15 @@ func (s *Service) runWorker(queue chan *sendJob) {
 // is not queued again: the apps' polls recover lost sends.
 func (s *Service) process(job *sendJob) {
 	platform := job.target.Platform
-	if time.Since(job.queued) > jobTTL {
+	wait := time.Since(job.queued)
+	metrics.FirebaseDeviceQueueWaitSeconds.Observe(wait.Seconds())
+	if wait > jobTTL {
 		metrics.FirebaseDeviceSends.WithLabelValues(platform, ResultExpired).Inc()
 		return
 	}
+	start := time.Now()
 	result, err := s.sender.Send(job.message)
+	metrics.FirebaseDeviceSendDurationSeconds.Observe(time.Since(start).Seconds())
 	metrics.FirebaseDeviceSends.WithLabelValues(platform, result).Inc()
 	if err == nil || s.stopped.Load() {
 		return

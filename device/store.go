@@ -29,8 +29,8 @@ type Store struct {
 
 // queries holds the database-specific SQL queries.
 type queries struct {
-	selectDeviceIDByID         string
-	selectDeviceIDByFID        string
+	selectDeviceByID           string
+	selectDeviceByFID          string
 	selectDeviceCount          string
 	selectTargetsForTopic      string
 	selectExpiredTopicDelivery string
@@ -52,7 +52,7 @@ func (s *Store) Create(d *Device) (id string, requestedDelivery string, err erro
 	id = util.RandomStringPrefix(idPrefix, idLength)
 	err = db.ExecTx(s.db, func(tx *sql.Tx) error {
 		now := time.Now().Unix()
-		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, now, now); err != nil {
+		if _, err := tx.Exec(s.queries.insertDevice, id, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.RequestedDelivery, d.Delivery, d.Received.Topic, d.Received.Device, now, now); err != nil {
 			if db.IsUniqueConstraintError(err) {
 				return ErrExists
 			}
@@ -76,7 +76,7 @@ func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
 			return err
 		}
 		now := time.Now().Unix()
-		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
+		if err := tx.QueryRow(s.queries.updateDevice, d.FID, d.Platform, d.Version, d.UserID, d.LastIP, d.Delivery, d.Received.Topic, d.Received.Device, now, d.ID).Scan(&requestedDelivery); errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		} else if err != nil {
 			return err
@@ -97,26 +97,24 @@ func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
 
 // Lookup returns the ID of the row a registration with the given ID and FID updates, or "" if it
 // creates a new one: the row with the given ID, else the row that already has the FID (holding the
-// FID proves the device, as it does for sending)
-func (s *Store) Lookup(id, fid string) (string, error) {
+// FID proves the device, as it does for sending). It also returns the FID that row has now.
+func (s *Store) Lookup(id, fid string) (existingID string, existingFID string, err error) {
 	if id != "" {
-		var existing string
-		if err := s.db.QueryRow(s.queries.selectDeviceIDByID, id).Scan(&existing); err == nil {
-			return existing, nil
+		if err := s.db.QueryRow(s.queries.selectDeviceByID, id).Scan(&existingID, &existingFID); err == nil {
+			return existingID, existingFID, nil
 		} else if !errors.Is(err, sql.ErrNoRows) {
-			return "", err
+			return "", "", err
 		}
 	}
 	if fid == "" {
-		return "", nil
+		return "", "", nil
 	}
-	var existing string
-	if err := s.db.QueryRow(s.queries.selectDeviceIDByFID, fid).Scan(&existing); errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+	if err := s.db.QueryRow(s.queries.selectDeviceByFID, fid).Scan(&existingID, &existingFID); errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
 	} else if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return existing, nil
+	return existingID, existingFID, nil
 }
 
 // Remove deletes the device with the given ID and its topics. The device row goes first, as in Update, so
@@ -160,7 +158,7 @@ func (s *Store) TargetsForTopic(ctx context.Context, topic string) ([]*Target, e
 	targets := make([]*Target, 0)
 	for rows.Next() {
 		t := &Target{}
-		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID, &t.UserName, &t.UserRole, &t.UserSyncTopic); err != nil {
+		if err := rows.Scan(&t.DeviceID, &t.FID, &t.Platform, &t.UserID, &t.UserName, &t.UserRole, &t.UserSyncTopic, &t.TermsAccepted); err != nil {
 			return nil, err
 		}
 		targets = append(targets, t)

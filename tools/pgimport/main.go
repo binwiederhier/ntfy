@@ -545,6 +545,9 @@ func importTiers(sqlDB, pgDB *sql.DB) (int, error) {
 		}
 		count++
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	return count, tx.Commit()
 }
 
@@ -590,6 +593,9 @@ func importUserRows(sqlDB, pgDB *sql.DB) (int, error) {
 		}
 		count++
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	return count, tx.Commit()
 }
 
@@ -628,6 +634,9 @@ func importUserAccess(sqlDB, pgDB *sql.DB) (int, error) {
 		}
 		count++
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	return count, tx.Commit()
 }
 
@@ -664,6 +673,9 @@ func importUserTokens(sqlDB, pgDB *sql.DB) (int, error) {
 		}
 		count++
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	return count, tx.Commit()
 }
 
@@ -696,6 +708,9 @@ func importUserPhones(sqlDB, pgDB *sql.DB) (int, error) {
 			return 0, err
 		}
 		count++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
 	}
 	return count, tx.Commit()
 }
@@ -746,23 +761,52 @@ func importMessages(sqliteFile string, pgDB *sql.DB, sinceTime int64) error {
 		return fmt.Errorf("creating unique index on mid: %w", err)
 	}
 
+	count := 0
+	for rows.Next() {
+		n, err := importMessageBatch(pgDB, rows)
+		if err != nil {
+			return err
+		}
+		count += n
+		if n == batchSize {
+			fmt.Printf("  ... %d messages\n", count)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("reading messages: %w", err)
+	}
+	fmt.Printf("  Imported %d messages\n", count)
+
+	var statsValue int64
+	err = sqlDB.QueryRow(`SELECT value FROM stats WHERE key = 'messages'`).Scan(&statsValue)
+	if err == nil {
+		if _, err := pgDB.Exec(`UPDATE message_stats SET value = $1 WHERE key = 'messages'`, statsValue); err != nil {
+			return fmt.Errorf("updating message stats: %w", err)
+		}
+		fmt.Printf("  Updated message stats (count: %d)\n", statsValue)
+	}
+
+	return nil
+}
+
+// importMessageBatch starts with rows positioned on the first message of the batch.
+func importMessageBatch(pgDB *sql.DB, rows *sql.Rows) (int, error) {
 	insertQuery := `INSERT INTO message (mid, sequence_id, time, event, expires, topic, message, title, priority, tags, click, icon, actions, attachment_name, attachment_type, attachment_size, attachment_expires, attachment_url, attachment_deleted, sender, user_id, content_type, encoding, published) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24) ON CONFLICT (mid) DO NOTHING`
 
-	count := 0
-	batchCount := 0
 	tx, err := pgDB.Begin()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 
 	stmt, err := tx.Prepare(insertQuery)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer stmt.Close()
 
-	for rows.Next() {
+	count := 0
+	for {
 		var mid, sequenceID, event, topic, message, title, tags, click, icon, actions string
 		var attachmentName, attachmentType, attachmentURL, sender, userID, contentType, encoding string
 		var msgTime, expires, attachmentExpires int64
@@ -770,7 +814,7 @@ func importMessages(sqliteFile string, pgDB *sql.DB, sinceTime int64) error {
 		var attachmentSize int64
 		var attachmentDeleted, published int
 		if err := rows.Scan(&mid, &sequenceID, &msgTime, &event, &expires, &topic, &message, &title, &priority, &tags, &click, &icon, &actions, &attachmentName, &attachmentType, &attachmentSize, &attachmentExpires, &attachmentURL, &attachmentDeleted, &sender, &userID, &contentType, &encoding, &published); err != nil {
-			return fmt.Errorf("scanning message: %w", err)
+			return 0, fmt.Errorf("scanning message: %w", err)
 		}
 		mid = toUTF8(mid)
 		sequenceID = toUTF8(sequenceID)
@@ -792,45 +836,20 @@ func importMessages(sqliteFile string, pgDB *sql.DB, sinceTime int64) error {
 		attachmentDeletedBool := attachmentDeleted != 0
 		publishedBool := published != 0
 		if _, err := stmt.Exec(mid, sequenceID, msgTime, event, expires, topic, message, title, priority, tags, click, icon, actions, attachmentName, attachmentType, attachmentSize, attachmentExpires, attachmentURL, attachmentDeletedBool, sender, userID, contentType, encoding, publishedBool); err != nil {
-			return fmt.Errorf("inserting message: %w", err)
+			return 0, fmt.Errorf("inserting message: %w", err)
 		}
 		count++
-		batchCount++
-		if batchCount >= batchSize {
-			stmt.Close()
-			if err := tx.Commit(); err != nil {
-				return fmt.Errorf("committing message batch: %w", err)
-			}
-			fmt.Printf("  ... %d messages\n", count)
-			tx, err = pgDB.Begin()
-			if err != nil {
-				return err
-			}
-			stmt, err = tx.Prepare(insertQuery)
-			if err != nil {
-				return err
-			}
-			batchCount = 0
+		if count == batchSize || !rows.Next() {
+			break
 		}
 	}
-	if batchCount > 0 {
-		stmt.Close()
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("committing final message batch: %w", err)
-		}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("reading messages: %w", err)
 	}
-	fmt.Printf("  Imported %d messages\n", count)
-
-	var statsValue int64
-	err = sqlDB.QueryRow(`SELECT value FROM stats WHERE key = 'messages'`).Scan(&statsValue)
-	if err == nil {
-		if _, err := pgDB.Exec(`UPDATE message_stats SET value = $1 WHERE key = 'messages'`, statsValue); err != nil {
-			return fmt.Errorf("updating message stats: %w", err)
-		}
-		fmt.Printf("  Updated message stats (count: %d)\n", statsValue)
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("committing message batch: %w", err)
 	}
-
-	return nil
+	return count, nil
 }
 
 // Web push import
@@ -874,6 +893,9 @@ func importWebPush(sqliteFile string, pgDB *sql.DB) error {
 		}
 		count++
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("reading subscriptions: %w", err)
+	}
 	stmt.Close()
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("committing subscriptions: %w", err)
@@ -908,6 +930,9 @@ func importWebPush(sqliteFile string, pgDB *sql.DB) error {
 			return fmt.Errorf("inserting subscription topic: %w", err)
 		}
 		topicCount++
+	}
+	if err := topicRows.Err(); err != nil {
+		return fmt.Errorf("reading subscription topics: %w", err)
 	}
 	stmt.Close()
 	if err := tx.Commit(); err != nil {
@@ -1050,7 +1075,11 @@ func verifyContent(sqlDB, pgDB *sql.DB, table, sqliteQuery, pgQuery string, fail
 	for sqliteRows.Next() {
 		rowNum++
 		if !pgRows.Next() {
-			fmt.Printf("  %-25s content MISMATCH: PostgreSQL has fewer rows (at row %d)\n", table, rowNum)
+			if err := pgRows.Err(); err != nil {
+				fmt.Printf("  %-25s content ERROR reading PostgreSQL: %s\n", table, err)
+			} else {
+				fmt.Printf("  %-25s content MISMATCH: PostgreSQL has fewer rows (at row %d)\n", table, rowNum)
+			}
 			*failed = true
 			return
 		}
@@ -1077,8 +1106,18 @@ func verifyContent(sqlDB, pgDB *sql.DB, table, sqliteQuery, pgQuery string, fail
 			}
 		}
 	}
+	if err := sqliteRows.Err(); err != nil {
+		fmt.Printf("  %-25s content ERROR reading SQLite: %s\n", table, err)
+		*failed = true
+		return
+	}
 	if pgRows.Next() {
 		fmt.Printf("  %-25s content MISMATCH: PostgreSQL has more rows than SQLite\n", table)
+		*failed = true
+		return
+	}
+	if err := pgRows.Err(); err != nil {
+		fmt.Printf("  %-25s content ERROR reading PostgreSQL: %s\n", table, err)
 		*failed = true
 		return
 	}
@@ -1144,6 +1183,11 @@ func verifySampledMessages(sqlDB, pgDB *sql.DB, failed *bool) {
 				fmt.Printf("  %-25s content MISMATCH at mid=%s\n", "messages (sampled)", mid)
 			}
 		}
+	}
+	if err := rows.Err(); err != nil {
+		fmt.Printf("  %-25s content ERROR reading SQLite: %s\n", "messages (sampled)", err)
+		*failed = true
+		return
 	}
 	if mismatches > 0 {
 		if mismatches > 3 {

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 var (
@@ -137,18 +138,30 @@ func parseUnixTime(s string, now time.Time) (time.Time, error) {
 
 func parseNaturalTime(s string, now time.Time) (time.Time, error) {
 	r, err := when.EN.Parse(s, now) // returns "nil, nil" if no matches!
-	if err != nil || r == nil {
+	if err != nil || r == nil || hasUnmatchedDigits(s, r) {
 		return time.Time{}, errInvalidDuration
 	} else if r.Time.After(now) {
 		return r.Time, nil
 	}
 	// Hack: If the time is parsable, but not in the future,
 	// simply append "tomorrow, " to it.
-	r, err = when.EN.Parse("tomorrow, "+s, now) // returns "nil, nil" if no matches!
-	if err != nil || r == nil {
+	s = "tomorrow, " + s
+	r, err = when.EN.Parse(s, now) // returns "nil, nil" if no matches!
+	if err != nil || r == nil || hasUnmatchedDigits(s, r) {
 		return time.Time{}, errInvalidDuration
 	} else if r.Time.After(now) {
 		return r.Time, nil
 	}
 	return time.Time{}, errInvalidDuration
+}
+
+func hasUnmatchedDigits(s string, r *when.Result) bool {
+	// Allow filler words around the matched time and trailing seconds, but never unmatched
+	// digits from a date or time that the natural-language parser ignored (e.g. "05-05" in
+	// "2027-05-05 10:00", which used to be silently delivered 24 hours later).
+	rest := s[:r.Index] + s[r.Index+len(r.Text):]
+	if strings.HasPrefix(rest, ":") {
+		rest = ":" // Seconds are ignored by the natural-language parser
+	}
+	return strings.IndexFunc(rest, unicode.IsDigit) >= 0
 }

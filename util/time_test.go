@@ -145,6 +145,47 @@ func TestParseFutureTime_RFC3339InThePastIsAnError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestParseFutureTime_RejectsPartiallyParsedWrittenDate(t *testing.T) {
+	// A written date like "2027-05-05 10:00" is only partly matched by the natural-language
+	// parser ("05-05" -> 05:05), and the "tomorrow, " fallback turned it into a 24-hour delay.
+	now := time.Date(2027, 5, 3, 9, 0, 0, 0, time.UTC)
+	for _, input := range []string{
+		"2027-05-05 10:00",
+		"2027-05-05T10:00:00",
+		"2027-05-05",
+		"05.05.2027 10:00",
+		"May 5, 2027 10am",
+		"May 5 2027",
+		"tomorrow, 2027-05-05 10:00",
+	} {
+		t.Run(input, func(t *testing.T) {
+			_, err := ParseFutureTime(input, now)
+			require.Error(t, err)
+		})
+	}
+}
+
+func TestParseFutureTime_AcceptsNaturalLanguageWithFillerWords(t *testing.T) {
+	now := time.Date(2027, 5, 3, 9, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		input    string
+		expected time.Time
+	}{
+		{"May 5 10am", time.Date(2027, 5, 5, 10, 0, 0, 0, time.UTC)},
+		{"at 10am", time.Date(2027, 5, 3, 10, 0, 0, 0, time.UTC)},
+		{"10:30:15", time.Date(2027, 5, 3, 10, 30, 0, 0, time.UTC)},
+		{"2027-05-05T10:00:00-04:00", time.Date(2027, 5, 5, 10, 0, 0, 0, time.FixedZone("", -4*60*60))},
+		{"tomorrow, 9am", time.Date(2027, 5, 4, 9, 0, 0, 0, time.UTC)},
+		{"in 2 days 10am", time.Date(2027, 5, 5, 10, 0, 0, 0, time.UTC)},
+	} {
+		t.Run(tt.input, func(t *testing.T) {
+			got, err := ParseFutureTime(tt.input, now)
+			require.NoError(t, err)
+			require.Equal(t, tt.expected, got)
+		})
+	}
+}
+
 func TestParseFutureTime_TimezoneDST(t *testing.T) {
 	location, err := time.LoadLocation("America/New_York")
 	require.NoError(t, err)

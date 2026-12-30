@@ -4,13 +4,38 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Current stable releases
 
-| Component        | Version | Release date  |
-|------------------|---------|---------------|
-| ntfy server      | v2.41.0 | Dec 30, 2026  |
-| ntfy Android app | v1.26.0 | Dec 21, 2026  |
-| ntfy iOS app     | v1.9.0  | Dec 14, 2026  |
+| Component        | Version | Release date                   |
+|------------------|---------|--------------------------------|
+| ntfy server      | v2.41.0 | Dec 30, 2026                   |
+| ntfy Android app | v1.27.0 | Dec 30, 2026 (rollout started) |
+| ntfy iOS app     | v1.9.0  | Dec 14, 2026                   |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
+
+## ntfy Android v1.27.0
+Released December 30, 2026 (rollout started)
+
+**Features:**
+
+* Receive notifications from ntfy.sh through Firebase directly on this device instead of through Firebase topics, when the server asks for it, with a "Firebase delivery" setting to choose ([ntfy-android#215](https://github.com/binwiederhier/ntfy-android/pull/215))
+* Show a short Support ID in the settings, to help with support requests ([ntfy-android#215](https://github.com/binwiederhier/ntfy-android/pull/215))
+* Include the message title when copying selected messages ([ntfy-android#213](https://github.com/binwiederhier/ntfy-android/pull/213), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
+* Add "Select all" when selecting messages in a topic ([#2051](https://github.com/binwiederhier/ntfy/issues/2051), [ntfy-android#217](https://github.com/binwiederhier/ntfy-android/pull/217), thanks to [@mamasch19](https://github.com/mamasch19) for reporting, and [@oloubani](https://github.com/oloubani) for the contribution)
+* Show Markdown tables in the message list ([#1494](https://github.com/binwiederhier/ntfy/issues/1494), [ntfy-android#201](https://github.com/binwiederhier/ntfy-android/pull/201), thanks to [@ccbslsx](https://github.com/ccbslsx) for reporting, and [@6801318d8d](https://github.com/6801318d8d) for the contribution)
+
+**Bug fixes + maintenance:**
+
+* Fix subscriptions added through `ntfy://` links on F-Droid not using instant delivery, so messages only arrived on refresh ([ntfy-android#204](https://github.com/binwiederhier/ntfy-android/pull/204), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
+* Fix message search treating `%` and `_` as wildcards ([ntfy-android#225](https://github.com/binwiederhier/ntfy-android/issues/225), [ntfy-android#226](https://github.com/binwiederhier/ntfy-android/pull/226), thanks to [@growvv](https://github.com/growvv) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
+* Fix messages being skipped by the next poll when an earlier push was dropped, by moving the poll position only on polls and stream reads, not on pushes ([ntfy-android#221](https://github.com/binwiederhier/ntfy-android/pull/221))
+* Fix long messages staying truncated on subscriptions without instant delivery, by fetching the full message when the push was cut to fit Firebase's size limit ([#1515](https://github.com/binwiederhier/ntfy/issues/1515), [ntfy-android#186](https://github.com/binwiederhier/ntfy-android/pull/186), thanks to [@lerrrii](https://github.com/lerrrii) for reporting, and [@tomballgithub](https://github.com/tomballgithub) for the contribution)
+* Fix a possible crash when log lines are scrubbed while scrub terms are added ([ntfy-android#184](https://github.com/binwiederhier/ntfy-android/pull/184), thanks to [@jpantonow](https://github.com/jpantonow) for the contribution)
+* Update dependencies: Firebase Messaging 26, and newer AndroidX core, activity and fragment libraries
+
+**Languages:**
+
+* Update translations from Weblate. Thanks to all the contributors!
+* Add Arabic (العربية) and Hungarian (Magyar) to the language selector
 
 ## ntfy server v2.41.0
 Released December 30, 2026
@@ -2601,30 +2626,6 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 **Bug fixes + maintenance:**
 
 * Move the patched copy of Go's `text/template` (execution deadline, print check) out of `template/gotext` into its own module, [heckel.io/text/template](https://github.com/ntfysh/template), so that other projects can use it ([#2332](https://github.com/binwiederhier/ntfy/issues/2332), thanks to [@gecube](https://github.com/gecube) for reporting)
-
-### ntfy Android v1.27.0 (UNRELEASED)
-
-**Features:**
-
-* Receive notifications from ntfy.sh through Firebase directly on this device instead of through Firebase topics, when the server asks for it, with a "Firebase delivery" setting to choose ([ntfy-android#215](https://github.com/binwiederhier/ntfy-android/pull/215))
-* Show a short Support ID in the settings, to help with support requests ([ntfy-android#215](https://github.com/binwiederhier/ntfy-android/pull/215))
-* Include the message title when copying selected messages ([ntfy-android#213](https://github.com/binwiederhier/ntfy-android/pull/213), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
-* Add "Select all" when selecting messages in a topic ([#2051](https://github.com/binwiederhier/ntfy/issues/2051), [ntfy-android#217](https://github.com/binwiederhier/ntfy-android/pull/217), thanks to [@mamasch19](https://github.com/mamasch19) for reporting, and [@oloubani](https://github.com/oloubani) for the contribution)
-* Show Markdown tables in the message list ([#1494](https://github.com/binwiederhier/ntfy/issues/1494), [ntfy-android#201](https://github.com/binwiederhier/ntfy-android/pull/201), thanks to [@ccbslsx](https://github.com/ccbslsx) for reporting, and [@6801318d8d](https://github.com/6801318d8d) for the contribution)
-
-**Bug fixes + maintenance:**
-
-* Fix subscriptions added through `ntfy://` links on F-Droid not using instant delivery, so messages only arrived on refresh ([ntfy-android#204](https://github.com/binwiederhier/ntfy-android/pull/204), thanks to [@Perlover](https://github.com/Perlover) for the contribution)
-* Fix message search treating `%` and `_` as wildcards ([ntfy-android#225](https://github.com/binwiederhier/ntfy-android/issues/225), [ntfy-android#226](https://github.com/binwiederhier/ntfy-android/pull/226), thanks to [@growvv](https://github.com/growvv) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
-* Fix messages being skipped by the next poll when an earlier push was dropped, by moving the poll position only on polls and stream reads, not on pushes ([ntfy-android#221](https://github.com/binwiederhier/ntfy-android/pull/221))
-* Fix long messages staying truncated on subscriptions without instant delivery, by fetching the full message when the push was cut to fit Firebase's size limit ([#1515](https://github.com/binwiederhier/ntfy/issues/1515), [ntfy-android#186](https://github.com/binwiederhier/ntfy-android/pull/186), thanks to [@lerrrii](https://github.com/lerrrii) for reporting, and [@tomballgithub](https://github.com/tomballgithub) for the contribution)
-* Fix a possible crash when log lines are scrubbed while scrub terms are added ([ntfy-android#184](https://github.com/binwiederhier/ntfy-android/pull/184), thanks to [@jpantonow](https://github.com/jpantonow) for the contribution)
-* Update dependencies: Firebase Messaging 26, and newer AndroidX core, activity and fragment libraries
-
-**Languages:**
-
-* Update translations from Weblate. Thanks to all the contributors!
-* Add Arabic (العربية) and Hungarian (Magyar) to the language selector
 
 ### ntfy Android v1.28.0 (UNRELEASED)
 

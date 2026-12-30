@@ -58,7 +58,7 @@ flowchart LR
 ```
 web/
   index.html        shell + inline splash script (theme from localStorage)
-  vite.config.js    Vite + VitePWA config
+  vite.config.mjs   Vite + VitePWA config
   public/config.js  dev-only example config; deleted from the build
   public/sw.js      service worker source (imports back into src/)
   public/static/langs/  translations (Weblate)

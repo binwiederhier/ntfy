@@ -111,6 +111,7 @@ func (s *Server) handleAccountGet(w http.ResponseWriter, r *http.Request, v *vis
 		response.Role = string(u.Role)
 		response.SyncTopic = u.SyncTopic
 		response.Provisioned = u.Provisioned
+		response.TermsAccepted = unixOrZero(u.TermsAccepted)
 		if u.Prefs != nil {
 			if u.Prefs.Language != nil {
 				response.Language = *u.Prefs.Language
@@ -215,6 +216,19 @@ func (s *Server) handleAccountGet(w http.ResponseWriter, r *http.Request, v *vis
 		response.Role = string(user.RoleAnonymous)
 	}
 	return s.writeJSON(w, response)
+}
+
+// handleAccountTermsAccept stores that the user accepted the current terms of service. There is no request
+// body: calling the endpoint is the acceptance.
+func (s *Server) handleAccountTermsAccept(w http.ResponseWriter, r *http.Request, v *visitor) error {
+	if s.config.TermsURL == "" {
+		return errHTTPNotFound
+	}
+	logvr(v, r).Tag(tagAccount).Info("User accepted the terms of service")
+	if err := s.userManager.AcceptTerms(v.User().ID); err != nil {
+		return err
+	}
+	return s.writeJSON(w, newSuccessResponse())
 }
 
 func (s *Server) handleAccountDelete(w http.ResponseWriter, r *http.Request, v *visitor) error {

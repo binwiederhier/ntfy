@@ -37,6 +37,7 @@ require (
 	github.com/stripe/stripe-go/v74 v74.30.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
+	heckel.io/text/template v0.1.0
 )
 
 require (

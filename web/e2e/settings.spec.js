@@ -1,5 +1,5 @@
 import { test, expect, account, apiToken, login, selectPref, subscribe } from "./fixtures.js";
-import { baseURL, unique } from "./env.js";
+import { adminToken, baseURL, unique } from "./env.js";
 
 test("settings page renders", async ({ page }) => {
   await page.goto("/settings");
@@ -28,6 +28,43 @@ test("notification prefs sync to the account", async ({ page, request, users }) 
   await selectPref(page, "Delete notifications", "Never");
   const token = await apiToken(request, username);
   await expect.poll(async () => (await account(request, token)).notification).toEqual({ sound: "none", min_priority: 5, delete_after: 0 });
+});
+
+test.describe("server version", () => {
+  test("is shown to admins in the sidebar", async ({ page, admin }) => {
+    const { version } = await (await admin.get("/v1/version")).json();
+    const { username } = await (await admin.get("/v1/account")).json();
+    await page.addInitScript(
+      ([user, token]) => {
+        localStorage.setItem("user", user);
+        localStorage.setItem("token", token);
+      },
+      [username, adminToken()],
+    );
+    const requests = [];
+    page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
+    // The sidebar is in the DOM twice (mobile and big screen drawer), only one of them is visible
+    await expect(page.getByText(`Version ${version}`, { exact: true }).filter({ visible: true })).toBeVisible();
+    expect(requests.filter((path) => path === "/v1/version")).toHaveLength(1);
+  });
+
+  test("is not requested or shown for anyone else", async ({ page, users }) => {
+    const requests = [];
+    page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText(/^Version /)).toHaveCount(0);
+
+    await login(page, await users.create());
+    await page.goto("/settings");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
+    await expect(page.getByText(/^Version /)).toHaveCount(0);
+    expect(requests).toContain("/v1/account");
+    expect(requests).not.toContain("/v1/version");
+  });
 });
 
 test("theme", async ({ page }) => {

@@ -33,6 +33,7 @@ const (
 	DefaultFirebasePollInterval                 = 20 * time.Minute       // ~poll topic (iOS), max. 2-3 times per hour (see docs)
 	DefaultFirebaseQuotaExceededPenaltyDuration = 10 * time.Minute       // Time that over-users are locked out of Firebase if it returns "quota exceeded"
 	DefaultStripePriceCacheDuration             = 3 * time.Hour          // Time to keep Stripe prices cached in memory before a refresh is needed
+	DefaultTermsDeadlineSpread                  = time.Minute            // Time over which streams end after the terms deadline, so that not all clients reconnect at once
 	DefaultClusterBatchLinger                   = 500 * time.Millisecond // How long fan-out messages wait to form a per-peer batch
 	DefaultClusterRole                          = cluster.RoleActive     // Active nodes take client traffic, lead and fence
 	DefaultClusterDrainDelay                    = 15 * time.Second       // On shutdown, how long a draining node withdraws (not ready, still serves everything); with the drain duration, fits systemd's default stop timeout (90s)
@@ -63,6 +64,7 @@ var DefaultBanWeights = []string{
 	banWeight(errHTTPTooManyRequestsLimitAuthFailure, 2),   // Brute-force auth flood: bans at half the threshold
 	banWeight(errHTTPInsufficientStorageUnifiedPush, 0.05), // An app server pushing to many offline phones is not an attack
 	banWeight(errHTTPGoneUnifiedPushTopicAbandoned, 0.05),  // The same app servers, told a subscription is gone
+	banWeight(errHTTPForbiddenTermsNotAccepted, 0.05),      // Apps retrying after the deadline; a ban would keep the user from accepting
 }
 
 // banWeight formats a "CODE:WEIGHT" ban-feed default from an ntfy error, so the codes stay in sync with
@@ -230,14 +232,17 @@ type Config struct {
 	StripeWebhookKey                     string
 	StripePriceCacheDuration             time.Duration
 	BillingContact                       string
-	TermsURL                             string   // If set, signups must accept the terms of service at this URL
-	PrivacyURL                           string   // If set, the web app links to the privacy policy at this URL
-	LegalNoticeURL                       string   // If set, the web app links to the legal notice (imprint) at this URL
-	EnableSignup                         bool     // Enable creation of accounts via API and UI
-	OIDCIssuer                           string   // HTTPS issuer URL for OpenID Connect discovery
-	OIDCClientID                         string   // Client ID registered with the issuer
-	OIDCClientSecret                     string   // Secret for the confidential OpenID Connect client
-	OIDCUsers                            []string // Username:subject mappings for provisioned users
+	TermsURL                             string        // If set, signups must accept the terms of service at this URL
+	TermsLastUpdated                     time.Time     // If set, users who have not accepted the terms since then are asked to
+	TermsAcceptDeadline                  time.Time     // If set, users who still have to accept the terms lose access to topics from then on
+	TermsDeadlineSpread                  time.Duration // How long after the deadline it takes to end the open streams of these users
+	PrivacyURL                           string        // If set, the web app links to the privacy policy at this URL
+	LegalNoticeURL                       string        // If set, the web app links to the legal notice (imprint) at this URL
+	EnableSignup                         bool          // Enable creation of accounts via API and UI
+	OIDCIssuer                           string        // HTTPS issuer URL for OpenID Connect discovery
+	OIDCClientID                         string        // Client ID registered with the issuer
+	OIDCClientSecret                     string        // Secret for the confidential OpenID Connect client
+	OIDCUsers                            []string      // Username:subject mappings for provisioned users
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics
@@ -374,6 +379,9 @@ func NewConfig() *Config {
 		StripePriceCacheDuration:             DefaultStripePriceCacheDuration,
 		BillingContact:                       "",
 		TermsURL:                             "",
+		TermsLastUpdated:                     time.Time{},
+		TermsAcceptDeadline:                  time.Time{},
+		TermsDeadlineSpread:                  DefaultTermsDeadlineSpread,
 		PrivacyURL:                           "",
 		LegalNoticeURL:                       "",
 		EnableSignup:                         false,

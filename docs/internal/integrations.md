@@ -303,7 +303,7 @@ sequenceDiagram
     P->>S: publish
     S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
-    D-->>F: targets: id, fid, platform, user name, role, sync topic
+    D-->>F: targets: id, fid, platform, user name, role, sync topic, terms accepted
     loop each target
         F->>U: Authorize(read), ACL cache
     end
@@ -344,9 +344,22 @@ sequenceDiagram
   are left, it goes to no device (`limited`). Topic delivery is not affected.
 - **Shutdown:** `Server.Stop` closes the service before the databases. `Close` drains the queues for up to
   `drainTimeout` (5 seconds); after that, workers send nothing more and leave the database alone.
-- **Metric:** `ntfy_firebase_device_sends_total{platform, result}` with `ok`, `unregistered`, `invalid_argument`,
-  `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the
-  unsent `dropped`, `expired` and `limited`.
+- **Metrics:** see the table below. Apart from `ntfy_devices_total`, they cover what the database never sees. It is set by the
+  leader (`countDevices`) and cleared by the other nodes (`clearDeviceGauges`), so `max` or `sum` across nodes is the
+  leader's count; the rest are per node, and durations are histograms in seconds. The rollout and correctness
+  breakdowns (by delivery, by version, delivery mismatches, received counts) are queries on the `device` table,
+  collected into Prometheus by postgres_exporter on the stats host (private devops repo), not by ntfy.
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `ntfy_firebase_device_sends_total{platform, result}` | counter | Sends by result: `ok`, `unregistered`, `invalid_argument`, `sender_id_mismatch`, `quota_exceeded`, `unavailable`, `internal`, `third_party_auth`, `timeout`, `other`, and the unsent `dropped`, `expired` and `limited` |
+| `ntfy_devices_total` | gauge | Registered devices, the registry size the growth alert watches |
+| `ntfy_firebase_device_registrations_total{platform, result}` | counter | `POST /v1/devices`: `created`, `updated`, `fid_changed` (an update that replaced the FID), `conflict` (409), `invalid` (400; platform `unknown` if it isn't one), `limited` (429, the creation or change limit) and `error` (500, the database failed) |
+| `ntfy_firebase_device_lookup_duration_seconds` | histogram | `TargetsForTopic`, once per publish; its count is the number of publishes looked up |
+| `ntfy_firebase_devices_per_message` | histogram | Devices a message may go to (they get the event and may read the topic), only for messages that go to at least one; its sum is the sends asked for, before the budget and the queues |
+| `ntfy_firebase_device_queue_depth` | gauge | Sends waiting for a worker, across all workers; the limit is `queueLimit` |
+| `ntfy_firebase_device_queue_wait_seconds` | histogram | From queued to taken by a worker, buckets up to `jobTTL`; expired jobs are above the last bucket |
+| `ntfy_firebase_device_send_duration_seconds` | histogram | One FCM call including the SDK's retries, buckets up to `sendTimeout` |
 
 Known limits: the target query runs on every publish and is not cached; a topic with more devices than fit in the
 queues loses the overflow; an update can overtake its original, since each publish looks up its targets in its own
@@ -916,8 +929,8 @@ Templates turn a JSON webhook body (Grafana, GitHub, Alertmanager) into a messag
 - **File** (any other value): `tpl=grafana` loads `grafana.yml` from `template-dir`, else the embedded
   `server/templates/` (`alertmanager.yml`, `github.yml`, `grafana.yml`). Names match `^[-_A-Za-z0-9]+$`.
 
-Rendering uses `template/gotext`, a patched copy of `text/template` (`ExecuteContext`, `PrintCheck`; see
-`template/gotext/README.md`), with the vendored Sprig function map (`template/sprig`).
+Rendering uses `heckel.io/text/template`, a patched copy of `text/template` (`ExecuteContext`, `PrintCheck`; see
+[ntfysh/template](https://github.com/ntfysh/template)), with the vendored Sprig function map (`template/sprig`).
 
 | Group | Functions |
 |---|---|

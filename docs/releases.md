@@ -6,11 +6,60 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 | Component        | Version | Release date  |
 |------------------|---------|---------------|
-| ntfy server      | v2.39.0 | Dec 20, 2026  |
+| ntfy server      | v2.41.0 | Dec 30, 2026  |
 | ntfy Android app | v1.26.0 | Dec 21, 2026  |
-| ntfy iOS app     | v1.7.0  | May 30, 2026  |
+| ntfy iOS app     | v1.9.0  | Dec 14, 2026  |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
+
+## ntfy server v2.41.0
+Released December 30, 2026
+
+This release lets server admins ask existing users to accept the terms of service, and to accept them again whenever
+they change (`terms-last-updated`, `terms-accept-deadline`). The web app now asks for a login when a protected topic is
+opened by its URL, and shows the server version to admins. It is also a security release: a crafted regular expression
+in a message template can no longer exhaust the server's memory. Upgrading is recommended.
+
+**Security:**
+
+* Reject message template regular expressions whose instruction count multiplied by their capture group count is too large, so a crafted pattern can no longer make a single publish allocate tens of megabytes and let a short burst exhaust a small server's memory ([GHSA-gmvg-72jh-7qq2](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-gmvg-72jh-7qq2), thanks to [@ashwnn](https://github.com/ashwnn) for reporting)
+
+**Features:**
+
+* Add `terms-last-updated` and `terms-accept-deadline` options: existing users are asked in the web app to accept the terms of service, and again whenever the terms change. Accounts that have not accepted them by the deadline cannot publish or subscribe until they do. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2389](https://github.com/binwiederhier/ntfy/pull/2389))
+
+**Bug fixes + maintenance:**
+
+* Add Prometheus metrics for per-device Firebase delivery: device registrations by result, devices per message, the send queue's depth and wait, and FCM send and device lookup durations ([#2329](https://github.com/binwiederhier/ntfy/pull/2329))
+* Web app: ask for a login when opening a protected topic by its URL, instead of showing a topic that never connects; if the logged-in user has no access, say so. Topics that anyone can publish to, but not read, ask for a login as well ([#1502](https://github.com/binwiederhier/ntfy/issues/1502), [#2384](https://github.com/binwiederhier/ntfy/pull/2384), thanks to [@TheDcoder](https://github.com/TheDcoder) for reporting and [@ilias-t](https://github.com/ilias-t) for the fix)
+* Web app: show the server version to admins at the bottom of the sidebar ([#2103](https://github.com/binwiederhier/ntfy/issues/2103), [#2307](https://github.com/binwiederhier/ntfy/pull/2307), thanks to [@James-Oakley](https://github.com/James-Oakley) for reporting and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
+
+## ntfy server v2.40.0
+Released December 28, 2026
+
+This release adds notification search to the web app and fixes web push for long messages and for Firefox for Android.
+It is also a security release: password reset links no longer work once the password or the recovery e-mail address
+has changed, and `ntfy subscribe --poll --from-config` no longer sends one subscription's credentials to the others.
+Upgrading is recommended.
+
+**Security:**
+
+* Fix `ntfy subscribe --poll --from-config` sending one subscription's token or password to the other subscriptions in `client.yml`, including topics on other servers ([GHSA-8cfh-8jc6-w47r](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-8cfh-8jc6-w47r), thanks to [@PettingFishV](https://github.com/PettingFishV) for reporting)
+* Invalidate outstanding password-reset links when the account password is changed, or when the recovery e-mail address is changed or removed, so a link that was already mailed out can no longer be redeemed after the owner has secured the account ([GHSA-m9m8-2vc6-xgv4](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-m9m8-2vc6-xgv4), thanks to [@dpfkdlemtp](https://github.com/dpfkdlemtp) for reporting)
+
+**Features:**
+
+* Web app: search notifications by title, message and tags, in a topic or across all of them, via the search icon or Ctrl+F ([#1207](https://github.com/binwiederhier/ntfy/issues/1207), [#2213](https://github.com/binwiederhier/ntfy/pull/2213), [#2399](https://github.com/binwiederhier/ntfy/pull/2399), thanks to [@frederik-hossak](https://github.com/frederik-hossak) for reporting, and [@wisssssssz](https://github.com/wisssssssz) for the contribution)
+* Per-device Firebase delivery: a device registration (`POST /v1/devices`) can now carry how many Firebase messages the app received over the last 24 hours, by FCM topic and by device, and the server stores the latest counts with the device, to show whether per-device delivery works ([#2390](https://github.com/binwiederhier/ntfy/pull/2390), [#2394](https://github.com/binwiederhier/ntfy/pull/2394))
+
+**Bug fixes + maintenance:**
+
+* Fix publishing as JSON failing with a 500 error if the message is longer than the message size limit; the message now becomes an attachment, like for a regular publish ([#2341](https://github.com/binwiederhier/ntfy/issues/2341), [#2348](https://github.com/binwiederhier/ntfy/pull/2348), thanks to [@linhchicot](https://github.com/linhchicot) for the contribution)
+* Fix long messages removing the web push subscriptions of all web app users on a topic, by cutting the message in the push to fit the Web Push size limit, and by keeping the subscription if a push does not fit ([#2340](https://github.com/binwiederhier/ntfy/issues/2340), [#2354](https://github.com/binwiederhier/ntfy/pull/2354), thanks to [@linhchicot](https://github.com/linhchicot) for the contribution)
+* Fix web push notifications not arriving in Firefox for Android (HTTP 413 from Mozilla's push service, which also removed the subscription), by using a smaller Web Push record size for Mozilla endpoints, cutting long messages to fit it, and keeping the subscription if a push is too large ([#2202](https://github.com/binwiederhier/ntfy/issues/2202), [#2308](https://github.com/binwiederhier/ntfy/pull/2308), thanks to [@Shourai](https://github.com/Shourai) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
+* Fix durations with uppercase units, such as `2D`, `1H` or `30 Minutes`, being rejected with "unable to parse duration", e.g. in the `X-Delay` header ([#2259](https://github.com/binwiederhier/ntfy/pull/2259), thanks to [@adityajai119](https://github.com/adityajai119) for the contribution)
+* Web app: fix the terms of service, privacy policy and legal notice links turning light green once visited (seen in Firefox); they now stay gray, and turn green with an underline on hover
+* Apply a subscription's `if:` filters and the configured `default-command` when polling with `ntfy subscribe --poll --from-config`, which previously ignored both. With `default-command` set, `--poll` now runs the command for each message instead of printing the raw JSON
 
 ## ntfy server v2.39.0
 Released December 22, 2026
@@ -63,6 +112,30 @@ if you use a self-hosted server. It also fixes a handful of bugs, most of them c
 * Fix mixed light/dark UI when the app is opened from a notification with dark mode set in the app ([ntfy-android#206](https://github.com/binwiederhier/ntfy-android/pull/206), thanks to [@heunghingwan](https://github.com/heunghingwan) for the contribution)
 * Ask for the local network permission on Android 17 when using a self-hosted server ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))
 * Update build tools and dependencies: compile and target SDK 37 (Android 17), Gradle 9.9.4, Android Gradle Plugin 9.5.3, Kotlin 2.4.21, and newer AndroidX, Material, OkHttp, Gson, Glide and Firebase Messaging libraries ([ntfy-android#219](https://github.com/binwiederhier/ntfy-android/pull/219))
+
+## ntfy iOS app v1.9.0
+Released December 14, 2026
+
+This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
+which break through silent mode and Focus. Critical alerts can be turned on for all subscriptions in the settings,
+or per subscription from the topic's menu.
+
+**Features:**
+
+* Add display names for subscriptions, shown in the subscription list and as the topic title, and set via "Rename" in the topic's menu ([ntfy-ios#63](https://github.com/binwiederhier/ntfy-ios/pull/63), [ntfy-ios#50](https://github.com/binwiederhier/ntfy-ios/pull/50), [#1314](https://github.com/binwiederhier/ntfy/issues/1314), thanks to [@patricksthannon](https://github.com/patricksthannon) for reporting, and [@williamwmy](https://github.com/williamwmy) and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Deliver max priority (priority 5) notifications as critical alerts that bypass silent mode and Focus, opt-in via the new "Critical alerts for max priority" setting ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), [ntfy-ios#46](https://github.com/binwiederhier/ntfy-ios/pull/46), [#1235](https://github.com/binwiederhier/ntfy/issues/1235), thanks to [@miklos-szel](https://github.com/miklos-szel) for reporting, and [@am7590](https://github.com/am7590) for the contribution)
+* Override the critical alerts setting per subscription (use global, on or off) from the topic's menu ([ntfy-ios#66](https://github.com/binwiederhier/ntfy-ios/pull/66), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Ask for critical alert permission at first launch, together with the notification permission ([ntfy-ios#70](https://github.com/binwiederhier/ntfy-ios/pull/70), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Apply the attachment auto-download size setting to all attachment types, not just images ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+
+**Bug fixes + maintenance:**
+
+* Restore the native swipe-to-go-back gesture in the topic detail view ([ntfy-ios#45](https://github.com/binwiederhier/ntfy-ios/pull/45), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix saved attachments being left "in use" so they couldn't be deleted in the Files app ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Improve poll request subscription matching for protected topics so notifications resolve to the real message content, with better logging ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
+* Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
 ## ntfy server v2.38.4
 Released December 8, 2026
@@ -791,7 +864,7 @@ went through all queries multiple times and reviewed the logic over and over aga
 which took lots of evenings.
 
 I'll not instantly switch ntfy.sh over. Instead, I'm kindly asking the community to test the Postgres support and report back to me
-if things are working (or not working). There is a [one-off migration tool](https://github.com/binwiederhier/ntfy/tree/main/tools/pgimport) (entirely written by AI) that you can use to migrate.
+if things are working (or not working). There is a [one-off migration tool](https://github.com/binwiederhier/ntfy/tree/v2.40.0/tools/pgimport) (entirely written by AI) that you can use to migrate.
 
 **Features:**
 
@@ -2523,44 +2596,13 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Not released yet
 
-### ntfy server v2.40.0 (UNRELEASED)
-
-**Features:**
-
-* Web app: search notifications by title, message and tags, in a topic or across all of them, via the search icon or Ctrl+F ([#1207](https://github.com/binwiederhier/ntfy/issues/1207), [#2213](https://github.com/binwiederhier/ntfy/pull/2213), [#2399](https://github.com/binwiederhier/ntfy/pull/2399), thanks to [@frederik-hossak](https://github.com/frederik-hossak) for reporting, and [@wisssssssz](https://github.com/wisssssssz) for the contribution)
+### ntfy server v2.42.0 (UNRELEASED)
 
 * Web app: add optional [OpenID Connect sign-in](config.md#openid-connect) for provisioned users on a single server ([#1596](https://github.com/binwiederhier/ntfy/issues/1596), [#2405](https://github.com/binwiederhier/ntfy/pull/2405))
 
 **Bug fixes + maintenance:**
 
-* Fix publishing as JSON failing with a 500 error if the message is longer than the message size limit; the message now becomes an attachment, like for a regular publish ([#2341](https://github.com/binwiederhier/ntfy/issues/2341), [#2348](https://github.com/binwiederhier/ntfy/pull/2348), thanks to [@linhchicot](https://github.com/linhchicot) for the contribution)
-* Fix long messages removing the web push subscriptions of all web app users on a topic, by cutting the message in the push to fit the Web Push size limit, and by keeping the subscription if a push does not fit ([#2340](https://github.com/binwiederhier/ntfy/issues/2340), [#2354](https://github.com/binwiederhier/ntfy/pull/2354), thanks to [@linhchicot](https://github.com/linhchicot) for the contribution)
-* Fix web push notifications not arriving in Firefox for Android (HTTP 413 from Mozilla's push service, which also removed the subscription), by using a smaller Web Push record size for Mozilla endpoints, cutting long messages to fit it, and keeping the subscription if a push is too large ([#2202](https://github.com/binwiederhier/ntfy/issues/2202), [#2308](https://github.com/binwiederhier/ntfy/pull/2308), thanks to [@Shourai](https://github.com/Shourai) for reporting, and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
-* Fix durations with uppercase units, such as `2D`, `1H` or `30 Minutes`, being rejected with "unable to parse duration", e.g. in the `X-Delay` header ([#2259](https://github.com/binwiederhier/ntfy/pull/2259), thanks to [@adityajai119](https://github.com/adityajai119) for the contribution)
-* Web app: fix the terms of service, privacy policy and legal notice links turning light green once visited (seen in Firefox); they now stay gray, and turn green with an underline on hover
-
-### ntfy iOS app v1.9.0 (UNRELEASED)
-
-This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
-which break through silent mode and Focus. Critical alerts can be turned on for all subscriptions in the settings,
-or per subscription from the topic's menu.
-
-**Features:**
-
-* Add display names for subscriptions, shown in the subscription list and as the topic title, and set via "Rename" in the topic's menu ([ntfy-ios#63](https://github.com/binwiederhier/ntfy-ios/pull/63), [ntfy-ios#50](https://github.com/binwiederhier/ntfy-ios/pull/50), [#1314](https://github.com/binwiederhier/ntfy/issues/1314), thanks to [@patricksthannon](https://github.com/patricksthannon) for reporting, and [@williamwmy](https://github.com/williamwmy) and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Deliver max priority (priority 5) notifications as critical alerts that bypass silent mode and Focus, opt-in via the new "Critical alerts for max priority" setting ([ntfy-ios#44](https://github.com/binwiederhier/ntfy-ios/pull/44), [ntfy-ios#46](https://github.com/binwiederhier/ntfy-ios/pull/46), [#1235](https://github.com/binwiederhier/ntfy/issues/1235), thanks to [@miklos-szel](https://github.com/miklos-szel) for reporting, and [@am7590](https://github.com/am7590) for the contribution)
-* Override the critical alerts setting per subscription (use global, on or off) from the topic's menu ([ntfy-ios#66](https://github.com/binwiederhier/ntfy-ios/pull/66), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Ask for critical alert permission at first launch, together with the notification permission ([ntfy-ios#70](https://github.com/binwiederhier/ntfy-ios/pull/70), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Apply the attachment auto-download size setting to all attachment types, not just images ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
-
-**Bug fixes + maintenance:**
-
-* Restore the native swipe-to-go-back gesture in the topic detail view ([ntfy-ios#45](https://github.com/binwiederhier/ntfy-ios/pull/45), thanks to [@am7590](https://github.com/am7590) for the contribution)
-* Fix saved attachments being left "in use" so they couldn't be deleted in the Files app ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
-* Improve poll request subscription matching for protected topics so notifications resolve to the real message content, with better logging ([ntfy-ios#43](https://github.com/binwiederhier/ntfy-ios/pull/43), thanks to [@am7590](https://github.com/am7590) for the contribution)
-* Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
-* Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Move the patched copy of Go's `text/template` (execution deadline, print check) out of `template/gotext` into its own module, [heckel.io/text/template](https://github.com/ntfysh/template), so that other projects can use it ([#2332](https://github.com/binwiederhier/ntfy/issues/2332), thanks to [@gecube](https://github.com/gecube) for reporting)
 
 ### ntfy Android v1.27.0 (UNRELEASED)
 
@@ -2580,3 +2622,19 @@ or per subscription from the topic's menu.
 * Fix long messages staying truncated on subscriptions without instant delivery, by fetching the full message when the push was cut to fit Firebase's size limit ([#1515](https://github.com/binwiederhier/ntfy/issues/1515), [ntfy-android#186](https://github.com/binwiederhier/ntfy-android/pull/186), thanks to [@lerrrii](https://github.com/lerrrii) for reporting, and [@tomballgithub](https://github.com/tomballgithub) for the contribution)
 * Fix a possible crash when log lines are scrubbed while scrub terms are added ([ntfy-android#184](https://github.com/binwiederhier/ntfy-android/pull/184), thanks to [@jpantonow](https://github.com/jpantonow) for the contribution)
 * Update dependencies: Firebase Messaging 26, and newer AndroidX core, activity and fragment libraries
+
+**Languages:**
+
+* Update translations from Weblate. Thanks to all the contributors!
+* Add Arabic (العربية) and Hungarian (Magyar) to the language selector
+
+### ntfy Android v1.28.0 (UNRELEASED)
+
+**Bug fixes + maintenance:**
+
+* Shrink and optimize the app with R8, which makes the download about half as large (the Google Play APK goes from 11.1 MB to 5.9 MB, F-Droid from 9.9 MB to 5.4 MB) ([ntfy-android#228](https://github.com/binwiederhier/ntfy-android/pull/228))
+* Fix `ForegroundServiceDidNotStartInTimeException` crash when the app's battery usage is set to "Restricted" ([#1520](https://github.com/binwiederhier/ntfy/issues/1520), [ntfy-android#229](https://github.com/binwiederhier/ntfy-android/pull/229), thanks to [@iamweasel89](https://github.com/iamweasel89) and [@Syer10](https://github.com/Syer10) for reporting)
+* Fix duplicate notifications when the same message is processed twice at the same time ([ntfy-android#190](https://github.com/binwiederhier/ntfy-android/pull/190), thanks to [@Ben-Daming](https://github.com/Ben-Daming) for the contribution)
+* Fix saved attachments losing their file extension when a file with the same name exists, e.g. `doc.pdf (1)` instead of `doc (1).pdf` ([#1854](https://github.com/binwiederhier/ntfy/issues/1854), [ntfy-android#227](https://github.com/binwiederhier/ntfy-android/pull/227), thanks to [@karljuhlthefool](https://github.com/karljuhlthefool) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
+* Fix broken URLs and mismatched users, headers and certificates when a server URL is entered with a trailing slash ([ntfy-android#106](https://github.com/binwiederhier/ntfy-android/issues/106), [ntfy-android#199](https://github.com/binwiederhier/ntfy-android/pull/199), thanks to [@mbethke](https://github.com/mbethke) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)
+* Remove uploading logs to nopaste.net, which was shut down; copying logs to the clipboard still works ([ntfy-android#233](https://github.com/binwiederhier/ntfy-android/pull/233))

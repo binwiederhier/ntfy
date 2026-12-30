@@ -407,6 +407,7 @@ type apiAccountResponse struct {
 	Role          string                     `json:"role,omitempty"`
 	SyncTopic     string                     `json:"sync_topic,omitempty"`
 	Provisioned   bool                       `json:"provisioned,omitempty"`
+	TermsAccepted int64                      `json:"terms_accepted,omitempty"` // Unix timestamp; unset if never accepted
 	Language      string                     `json:"language,omitempty"`
 	DateFormat    string                     `json:"date_format,omitempty"`
 	TimeFormat    string                     `json:"time_format,omitempty"`
@@ -442,6 +443,8 @@ type apiConfigResponse struct {
 	EnableWebPush       bool     `json:"enable_web_push"`
 	BillingContact      string   `json:"billing_contact"`
 	TermsURL            string   `json:"terms_url"`
+	TermsLastUpdated    int64    `json:"terms_last_updated"`    // Unix timestamp; 0 if not set
+	TermsAcceptDeadline int64    `json:"terms_accept_deadline"` // Unix timestamp; 0 if not set
 	PrivacyURL          string   `json:"privacy_url"`
 	LegalNoticeURL      string   `json:"legal_notice_url"`
 	WebPushPublicKey    string   `json:"web_push_public_key"`

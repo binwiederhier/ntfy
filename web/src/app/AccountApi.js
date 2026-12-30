@@ -16,10 +16,13 @@ import {
   accountReservationUrl,
   accountSettingsUrl,
   accountSubscriptionUrl,
+  accountTermsUrl,
   accountTokenUrl,
   accountUrl,
+  maybeWithAuth,
   maybeWithBearerAuth,
   tiersUrl,
+  versionUrl,
   withBasicAuth,
   withBearerAuth,
 } from "./utils";
@@ -101,6 +104,28 @@ class AccountApi {
     return account;
   }
 
+  /**
+   * Returns the account of a user whose credentials are saved in the browser, without a login (see
+   * UserManager), or null if the server does not accept them. Unlike get(), this does not notify the
+   * listener: the app only shows the account of the logged-in user.
+   */
+  async getForUser(user) {
+    const url = accountUrl(config.base_url);
+    console.log(`[AccountApi] Fetching account of saved user ${user.username} ${url}`);
+    try {
+      const response = await fetchOrThrow(url, {
+        headers: maybeWithAuth({}, user),
+      });
+      const account = await response.json(); // May throw SyntaxError
+      return account.role === Role.ANONYMOUS ? null : account; // Saved without a password
+    } catch (e) {
+      if (e instanceof UnauthorizedError) {
+        return null;
+      }
+      throw e;
+    }
+  }
+
   async delete(password) {
     const url = accountUrl(config.base_url);
     console.log(`[AccountApi] Deleting user account ${url}`);
@@ -123,6 +148,18 @@ class AccountApi {
         password: currentPassword,
         new_password: newPassword,
       }),
+    });
+  }
+
+  /**
+   * Accepts the terms of service as the logged-in user, or as the given user with saved credentials
+   */
+  async acceptTerms(savedUser = null) {
+    const url = accountTermsUrl(config.base_url);
+    console.log(`[AccountApi] Accepting the terms of service ${url}`);
+    await fetchOrThrow(url, {
+      method: "POST",
+      headers: savedUser ? maybeWithAuth({}, savedUser) : withBearerAuth({}, session.token()),
     });
   }
 
@@ -269,6 +306,16 @@ class AccountApi {
     const response = await fetchOrThrow(url); // No auth needed!
     this.tiers = await response.json(); // May throw SyntaxError
     return this.tiers;
+  }
+
+  // Admin only: the server rejects this for anyone else
+  async version() {
+    const url = versionUrl(config.base_url);
+    console.log(`[AccountApi] Fetching server version ${url}`);
+    const response = await fetchOrThrow(url, {
+      headers: withBearerAuth({}, session.token()),
+    });
+    return (await response.json()).version; // May throw SyntaxError
   }
 
   async createBillingSubscription(tier, interval) {
@@ -518,6 +565,7 @@ class AccountApi {
 export const Role = {
   ADMIN: "admin",
   USER: "user",
+  ANONYMOUS: "anonymous",
 };
 
 // Maps to server.visitorLimitBasis in server/visitor.go

@@ -13,6 +13,13 @@ import (
 const (
 	maxRegexPatternLength = 1024
 	maxRegexProgramInsts  = 5000
+
+	// maxRegexCaptureWords bounds len(prog.Inst)*prog.NumCap, the worst-case ints the NFA holds for
+	// captures: one thread per instruction, each sized from the pattern's NumCap, so regexMatch
+	// pays it as much as regexReplaceAll (GHSA-gmvg-72jh-7qq2). 4 MB a call, against 38 MB for the
+	// reported pattern. Only ~21x above a real log-parsing template (228124): re-measure before
+	// tightening.
+	maxRegexCaptureWords = 500000
 )
 
 // regexMatch checks if a string matches a regular expression pattern.
@@ -238,8 +245,8 @@ func regexQuoteMeta(s string) string {
 	return regexp.QuoteMeta(s)
 }
 
-// compileRegex compiles a user-supplied pattern, rejecting patterns that are too long or that
-// compile to a program larger than maxRegexProgramInsts, before handing it to regexp.Compile.
+// compileRegex compiles a user-supplied pattern, rejecting it if it exceeds any of the limits
+// above, before handing it to regexp.Compile.
 func compileRegex(regex string) (*regexp.Regexp, error) {
 	if len(regex) > maxRegexPatternLength {
 		return nil, fmt.Errorf("regex pattern length %d exceeds limit of %d", len(regex), maxRegexPatternLength)
@@ -254,6 +261,9 @@ func compileRegex(regex string) (*regexp.Regexp, error) {
 	}
 	if len(prog.Inst) > maxRegexProgramInsts {
 		return nil, fmt.Errorf("regex program size %d exceeds limit of %d", len(prog.Inst), maxRegexProgramInsts)
+	}
+	if captureWords := len(prog.Inst) * prog.NumCap; captureWords > maxRegexCaptureWords {
+		return nil, fmt.Errorf("regex capture cost %d exceeds limit of %d", captureWords, maxRegexCaptureWords)
 	}
 	return regexp.Compile(regex)
 }

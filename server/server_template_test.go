@@ -291,7 +291,7 @@ func TestServer_MessageTemplate_ExecuteErrorNamesParameter(t *testing.T) {
 
 func TestServer_MessageTemplate_EqCyclicValueDoesNotCrashServer(t *testing.T) {
 	// Comparing a self-referential value with eq/ne formats the operand into the "non-comparable"
-	// error with %v (template/gotext/funcs.go). fmt has no cycle detection, so formatting recurses
+	// error with %v (text/template funcs.go). fmt has no cycle detection, so formatting recurses
 	// until the Go runtime aborts the whole process with "fatal error: stack overflow": an exit,
 	// not a recoverable panic, so one anonymous publish takes the server down
 	// (GHSA-c2h8-3v6x-r22r). The crash cannot be observed in-process, so the publishes run in a

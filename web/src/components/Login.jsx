@@ -8,7 +8,7 @@ import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import accountApi from "../app/AccountApi";
 import AvatarBox from "./AvatarBox";
-import LegalLinks from "./LegalLinks";
+import Footer from "./Footer";
 import session from "../app/Session";
 import routes from "./routes";
 import { UnauthorizedError } from "../app/errors";
@@ -190,7 +190,7 @@ const Login = () => {
           )}
         </Box>
       </Box>
-      <LegalLinks sx={{ justifyContent: "center", mt: 2 }} />
+      <Footer sx={{ justifyContent: "center", mt: 2 }} />
     </AvatarBox>
   );
 };

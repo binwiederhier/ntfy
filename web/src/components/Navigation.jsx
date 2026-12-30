@@ -35,7 +35,7 @@ import ArticleIcon from "@mui/icons-material/Article";
 import { Trans, useTranslation } from "react-i18next";
 import CelebrationIcon from "@mui/icons-material/Celebration";
 import SubscribeDialog from "./SubscribeDialog";
-import LegalLinks from "./LegalLinks";
+import Footer, { useVersion } from "./Footer";
 import { openUrl, topicDisplayName, topicUrl } from "../app/utils";
 import routes from "./routes";
 import { ConnectionState } from "../app/Connection";
@@ -55,7 +55,8 @@ import prefs from "../app/Prefs";
 const navWidth = 280;
 
 const Navigation = (props) => {
-  const navigationList = <NavList {...props} />;
+  const version = useVersion(); // Fetched here, since the list is rendered twice (mobile and big screen drawer)
+  const navigationList = <NavList {...props} version={version} />;
   return (
     <Box component="nav" role="navigation" sx={{ width: { sm: Navigation.width }, flexShrink: { sm: 0 } }}>
       {/* Mobile drawer; only shown if menu icon clicked (mobile open) and display is small */}
@@ -209,7 +210,7 @@ const NavList = (props) => {
           <ListItemText primary={t("nav_button_subscribe")} />
         </ListItemButton>
       </List>
-      <LegalLinks sx={{ px: 2, py: 1.5 }} />
+      <Footer version={props.version} sx={{ px: 2, py: 1.5 }} />
       {showUpgradeBanner && (
         // The text background gradient didn't seem to do well with switching between light/dark mode,
         // So adding a `key` forces React to replace the entire component when the theme changes

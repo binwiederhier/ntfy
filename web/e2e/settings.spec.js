@@ -31,7 +31,7 @@ test("notification prefs sync to the account", async ({ page, request, users }) 
 });
 
 test.describe("server version", () => {
-  test("is shown to admins", async ({ page, admin }) => {
+  test("is shown to admins in the sidebar", async ({ page, admin }) => {
     const { version } = await (await admin.get("/v1/version")).json();
     const { username } = await (await admin.get("/v1/account")).json();
     await page.addInitScript(
@@ -41,8 +41,13 @@ test.describe("server version", () => {
       },
       [username, adminToken()],
     );
+    const requests = [];
+    page.on("request", (r) => requests.push(new URL(r.url()).pathname));
     await page.goto("/settings");
-    await expect(page.getByText(`Version ${version}`, { exact: true })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // The sidebar is in the DOM twice (mobile and big screen drawer), only one of them is visible
+    await expect(page.getByText(`Version ${version}`, { exact: true }).filter({ visible: true })).toBeVisible();
+    expect(requests.filter((path) => path === "/v1/version")).toHaveLength(1);
   });
 
   test("is not requested or shown for anyone else", async ({ page, users }) => {

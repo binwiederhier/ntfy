@@ -69,7 +69,7 @@ const TermsDialog = (props) => {
     }
     setAccepting(false);
     if (session.exists()) {
-      setAccount({ ...account, terms_accepted: Math.floor(Date.now() / 1000) });
+      setAccount({ ...account, terms_accepted: config.terms_last_updated });
     } else if (savedUser) {
       setDismissed(true); // Until the account is fetched again
     }

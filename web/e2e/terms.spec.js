@@ -88,6 +88,15 @@ test.describe("terms dialog, logged in", () => {
     await expect(termsDialog(page)).toHaveCount(0);
   });
 
+  test("closes once accepted if the browser's clock is behind", async ({ page, users }) => {
+    await page.clock.setFixedTime((now() - day) * 1000);
+    await setTerms(page, {});
+    await loginToDialog(page, await users.create());
+    await page.route("**/v1/account", (route) => route.abort()); // Or the refetch hides the bug
+    await button(page, "I agree").click();
+    await expect(termsDialog(page)).toBeHidden();
+  });
+
   const deadlines = [
     { deadline: 5 * day + hour, left: "5 days left to accept" },
     { deadline: day + hour, left: "1 day left to accept" },

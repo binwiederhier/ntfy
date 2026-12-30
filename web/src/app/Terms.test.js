@@ -61,6 +61,18 @@ describe("Terms.state", () => {
     expect(terms.state(null)).toBe(TERMS_STATE.DUE);
   });
 
+  it("remembers what anonymous users accepted if the browser's clock is behind", () => {
+    vi.setSystemTime(new Date((updated - 1) * 1000));
+    terms.acceptAnonymously();
+    expect(terms.state(null)).toBe(TERMS_STATE.ACCEPTED);
+  });
+
+  it("asks anonymous users again if the terms changed before they accepted on a page loaded earlier", () => {
+    terms.acceptAnonymously();
+    config.terms_last_updated = updated + 3600;
+    expect(terms.state(null)).toBe(TERMS_STATE.DUE);
+  });
+
   it("uses the account's acceptance for logged-in users, not the browser's", () => {
     terms.acceptAnonymously();
     logIn();

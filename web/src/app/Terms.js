@@ -11,13 +11,8 @@ export const TERMS_STATE = {
 };
 
 /**
- * Tells whether the user still has to accept the server's current terms of service.
- *
- * The acceptance of users with an account is stored with that account, and the server enforces the
- * deadline (see Manager.Authorize in user/manager.go). That includes users who did not log in, but
- * saved the credentials of an account, e.g. in the subscribe dialog (see useTermsState). Anonymous
- * users are asked, but never blocked; localStorage only remembers that they accepted, so they are not
- * asked again.
+ * Tells whether the user still has to accept the server's current terms of service. Accounts store when
+ * they accepted on the server, which enforces the deadline; anonymous users are asked, but never blocked.
  */
 class Terms {
   /**
@@ -36,7 +31,7 @@ class Terms {
       return TERMS_STATE.ACCEPTED;
     }
     if (!hasAccount) {
-      return this.anonymousAcceptedAt() >= config.terms_last_updated ? TERMS_STATE.ACCEPTED : TERMS_STATE.DUE;
+      return this.anonymousAcceptedVersion() >= config.terms_last_updated ? TERMS_STATE.ACCEPTED : TERMS_STATE.DUE;
     }
     if (!account || account.role === Role.ADMIN || (account.terms_accepted || 0) >= config.terms_last_updated) {
       return TERMS_STATE.ACCEPTED;
@@ -44,12 +39,13 @@ class Terms {
     return config.terms_accept_deadline && Date.now() >= config.terms_accept_deadline * 1000 ? TERMS_STATE.OVERDUE : TERMS_STATE.DUE;
   }
 
-  anonymousAcceptedAt() {
+  // The terms_last_updated they accepted, not the time: the browser's clock may be wrong
+  anonymousAcceptedVersion() {
     return Number(localStorage.getItem(LOCALSTORAGE_KEY)) || 0;
   }
 
   acceptAnonymously() {
-    localStorage.setItem(LOCALSTORAGE_KEY, Math.floor(Date.now() / 1000).toString());
+    localStorage.setItem(LOCALSTORAGE_KEY, config.terms_last_updated.toString());
   }
 }
 

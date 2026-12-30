@@ -180,7 +180,7 @@ func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
 		registerTestDevice(t, s, "uninstalled", "", device.DeliveryDevice, "mytopic")
 		sender.SetProbeResult("uninstalled", firebase.ResultUnregistered)
 		for _, fid := range []string{"alive", "uninstalled"} {
-			id, err := s.devices.Lookup("", fid)
+			id, _, err := s.devices.Lookup("", fid)
 			require.Nil(t, err)
 			ageDevice(t, s, conf, id, deviceDeliveryProbeAfter+time.Hour)
 		}
@@ -191,7 +191,7 @@ func TestFirebaseService_ManagerProbesStaleDevices(t *testing.T) {
 			count, err := s.devices.Count()
 			return err == nil && count == 1
 		})
-		id, err := s.devices.Lookup("", "alive")
+		id, _, err := s.devices.Lookup("", "alive")
 		require.Nil(t, err)
 		require.NotEmpty(t, id)
 	})
@@ -261,6 +261,35 @@ func TestFirebaseService_SendBudgetFollowsTier(t *testing.T) {
 		waitFor(t, func() bool {
 			return len(sender.FIDs()) == devices
 		})
+	})
+}
+
+func TestFirebaseService_TermsOverdue(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		configureTestTerms(conf, -time.Hour)
+		s, sender := newTestServerWithFirebaseService(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, true))
+		registerTestDevice(t, s, "ios-phil", testUserID(t, s, "phil"), device.DeliveryDevice, "mytopic")
+		registerTestDevice(t, s, "ios-ben", testUserID(t, s, "ben"), device.DeliveryDevice, "mytopic")
+
+		rr := request(t, s, "PUT", "/mytopic", "hi", nil)
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) >= 1
+		})
+		time.Sleep(100 * time.Millisecond)
+		require.Equal(t, []string{"ios-ben"}, sender.FIDs())
+
+		// The registration survives, so sends resume once they accept
+		require.Nil(t, s.userManager.AcceptTerms(testUserID(t, s, "phil")))
+		rr = request(t, s, "PUT", "/mytopic", "hi again", nil)
+		require.Equal(t, 200, rr.Code)
+		waitFor(t, func() bool {
+			return len(sender.FIDs()) == 3
+		})
+		require.Contains(t, sender.FIDs(), "ios-phil")
 	})
 }
 

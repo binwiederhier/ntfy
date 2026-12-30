@@ -95,6 +95,8 @@ func newConfigResponse(conf *Config) *apiConfigResponse {
 		EnableWebPush:       conf.WebPushPublicKey != "",
 		BillingContact:      conf.BillingContact,
 		TermsURL:            conf.TermsURL,
+		TermsLastUpdated:    unixOrZero(conf.TermsLastUpdated),
+		TermsAcceptDeadline: unixOrZero(conf.TermsAcceptDeadline),
 		PrivacyURL:          conf.PrivacyURL,
 		LegalNoticeURL:      conf.LegalNoticeURL,
 		WebPushPublicKey:    conf.WebPushPublicKey,

@@ -166,3 +166,16 @@ func TestParseFutureTime_TimezoneDST(t *testing.T) {
 		})
 	}
 }
+
+func TestParseDateOrTime(t *testing.T) {
+	d, err := ParseDateOrTime("2026-12-24")
+	require.Nil(t, err)
+	require.Equal(t, time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC), d)
+	d, err = ParseDateOrTime(" 2026-12-24T18:00:00+01:00 ")
+	require.Nil(t, err)
+	require.Equal(t, int64(1798131600), d.Unix())
+	for _, s := range []string{"", "24.12.2026", "2026-13-01", "2026-12-24 18:00", "30d"} {
+		_, err := ParseDateOrTime(s)
+		require.Error(t, err, s)
+	}
+}

@@ -2556,6 +2556,12 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 * Reject message template regular expressions whose instruction count multiplied by their capture group count is too large, so a crafted pattern can no longer make a single publish allocate tens of megabytes and let a short burst exhaust a small server's memory ([GHSA-gmvg-72jh-7qq2](https://github.com/binwiederhier/ntfy/security/advisories/GHSA-gmvg-72jh-7qq2), thanks to [@ashwnn](https://github.com/ashwnn) for reporting)
 
+**Bug fixes + maintenance:**
+
+* Add Prometheus metrics for per-device Firebase delivery: device registrations by result, devices per message, the send queue's depth and wait, and FCM send and device lookup durations ([#2329](https://github.com/binwiederhier/ntfy/pull/2329))
+* Web app: ask for a login when opening a protected topic by its URL, instead of showing a topic that never connects; if the logged-in user has no access, say so. Topics that anyone can publish to, but not read, ask for a login as well ([#1502](https://github.com/binwiederhier/ntfy/issues/1502), [#2384](https://github.com/binwiederhier/ntfy/pull/2384), thanks to [@TheDcoder](https://github.com/TheDcoder) for reporting and [@ilias-t](https://github.com/ilias-t) for the fix)
+* Web app: show the server version to admins at the bottom of the sidebar ([#2103](https://github.com/binwiederhier/ntfy/issues/2103), [#2307](https://github.com/binwiederhier/ntfy/pull/2307), thanks to [@James-Oakley](https://github.com/James-Oakley) for reporting and [@jsrkamal2002](https://github.com/jsrkamal2002) for the contribution)
+
 ### ntfy iOS app v1.9.0 (UNRELEASED)
 
 This release adds **display names** for subscriptions and **opt-in critical alerts** for max priority notifications,
@@ -2578,6 +2584,12 @@ or per subscription from the topic's menu.
 * Fix crash when sending a test notification ([ntfy-ios#42](https://github.com/binwiederhier/ntfy-ios/pull/42), thanks to [@am7590](https://github.com/am7590) for the contribution)
 * Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 * Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+
+### ntfy server v2.40.0 (UNRELEASED)
+
+**Features:**
+
+* Add `terms-last-updated` and `terms-accept-deadline` options: existing users are asked in the web app to accept the terms of service, and again whenever the terms change. Accounts that have not accepted them by the deadline cannot publish or subscribe until they do. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2389](https://github.com/binwiederhier/ntfy/pull/2389))
 
 ### ntfy Android v1.27.0 (UNRELEASED)
 
@@ -2608,3 +2620,7 @@ or per subscription from the topic's menu.
 **Bug fixes + maintenance:**
 
 * Shrink and optimize the app with R8, which makes the download about half as large (the Google Play APK goes from 11.1 MB to 5.9 MB, F-Droid from 9.9 MB to 5.4 MB) ([ntfy-android#228](https://github.com/binwiederhier/ntfy-android/pull/228))
+* Fix `ForegroundServiceDidNotStartInTimeException` crash when the app's battery usage is set to "Restricted" ([#1520](https://github.com/binwiederhier/ntfy/issues/1520), [ntfy-android#229](https://github.com/binwiederhier/ntfy-android/pull/229), thanks to [@iamweasel89](https://github.com/iamweasel89) and [@Syer10](https://github.com/Syer10) for reporting)
+* Fix duplicate notifications when the same message is processed twice at the same time ([ntfy-android#190](https://github.com/binwiederhier/ntfy-android/pull/190), thanks to [@Ben-Daming](https://github.com/Ben-Daming) for the contribution)
+* Fix saved attachments losing their file extension when a file with the same name exists, e.g. `doc.pdf (1)` instead of `doc (1).pdf` ([#1854](https://github.com/binwiederhier/ntfy/issues/1854), [ntfy-android#227](https://github.com/binwiederhier/ntfy-android/pull/227), thanks to [@karljuhlthefool](https://github.com/karljuhlthefool) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
+* Fix broken URLs and mismatched users, headers and certificates when a server URL is entered with a trailing slash ([ntfy-android#106](https://github.com/binwiederhier/ntfy-android/issues/106), [ntfy-android#199](https://github.com/binwiederhier/ntfy-android/pull/199), thanks to [@mbethke](https://github.com/mbethke) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)

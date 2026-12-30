@@ -535,6 +535,33 @@ func TestServer_WebPush_Publish_SkipsAnonymousAfterAccessChange(t *testing.T) {
 	})
 }
 
+func TestServer_WebPush_Publish_SkipsTermsOverdueAndResumes(t *testing.T) {
+	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
+		conf := configureAuth(t, newTestConfigWithWebPush(t, databaseURL))
+		conf.AuthAccessCacheEnabled = accessCache
+		configureTestTerms(conf, -time.Hour)
+		s := newTestServer(t, conf)
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, false))
+		push := newTestWebPushReceiver(t)
+		addSubscriptionForUser(t, s, push.URL("/ben"), testUserID(t, s, "ben"), "alerts")
+		addSubscriptionForUser(t, s, push.URL("/anon"), "", "alerts")
+
+		// Neither delivered, nor can the subscription be renewed
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, map[string]int{"/anon": 1}, push.Counts())
+		response := request(t, s, "POST", "/v1/webpush", payloadForTopics(t, []string{"alerts"}, testWebPushEndpoint), map[string]string{
+			"Authorization": util.BasicAuth("ben", "ben"),
+		})
+		require.Equal(t, 403, response.Code)
+		require.Equal(t, 40303, toHTTPError(t, response.Body.String()).Code)
+
+		// Delivered again without re-subscribing once the terms are accepted
+		require.Nil(t, s.userManager.AcceptTerms(testUserID(t, s, "ben")))
+		publishWebPushTestMessage(s, "alerts")
+		require.Equal(t, map[string]int{"/anon": 2, "/ben": 1}, push.Counts())
+	})
+}
+
 func TestServer_WebPush_Publish_SkipsSoftDeletedUser(t *testing.T) {
 	forEachBackendAndAccessCache(t, func(t *testing.T, databaseURL string, accessCache bool) {
 		s := newTestServerWithWebPushAuth(t, databaseURL, accessCache, user.PermissionReadWrite)

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -142,6 +143,7 @@ var (
 	apiAccountTokenPath                                  = "/v1/account/token"
 	apiAccountPasswordPath                               = "/v1/account/password"
 	apiAccountSettingsPath                               = "/v1/account/settings"
+	apiAccountTermsPath                                  = "/v1/account/terms"
 	apiAccountSubscriptionPath                           = "/v1/account/subscription"
 	apiAccountReservationPath                            = "/v1/account/reservation"
 	apiAccountPhonePath                                  = "/v1/account/phone"
@@ -325,6 +327,8 @@ func New(conf *Config) (*Server, error) {
 			DatabaseURL:               conf.DatabaseURL,
 			StartupQueries:            conf.AuthStartupQueries,
 			DefaultAccess:             conf.AuthDefault,
+			TermsLastUpdated:          conf.TermsLastUpdated,
+			TermsAcceptDeadline:       conf.TermsAcceptDeadline,
 			ProvisionEnabled:          true, // Enable provisioning of users and access
 			Users:                     conf.AuthUsers,
 			Access:                    conf.AuthAccess,
@@ -844,16 +848,18 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureUser(s.withAccountSync(s.handleAccountTokenDelete))(w, r, v)
 	} else if r.Method == http.MethodPatch && r.URL.Path == apiAccountSettingsPath {
 		return s.ensureUser(s.withAccountSync(s.handleAccountSettingsChange))(w, r, v)
+	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountTermsPath {
+		return s.ensureUser(s.withAccountSync(s.handleAccountTermsAccept))(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountSubscriptionPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountSubscriptionAdd))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountSubscriptionAdd)))(w, r, v)
 	} else if r.Method == http.MethodPatch && r.URL.Path == apiAccountSubscriptionPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountSubscriptionChange))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountSubscriptionChange)))(w, r, v)
 	} else if r.Method == http.MethodDelete && r.URL.Path == apiAccountSubscriptionPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountSubscriptionDelete))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountSubscriptionDelete)))(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountReservationPath {
-		return s.ensureUser(s.withAccountSync(s.handleAccountReservationAdd))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountReservationAdd)))(w, r, v)
 	} else if r.Method == http.MethodDelete && apiAccountReservationSingleRegex.MatchString(r.URL.Path) {
-		return s.ensureUser(s.withAccountSync(s.handleAccountReservationDelete))(w, r, v)
+		return s.ensureUser(s.ensureTermsAccepted(s.withAccountSync(s.handleAccountReservationDelete)))(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountBillingSubscriptionPath {
 		return s.ensurePaymentsEnabled(s.ensureUser(s.handleAccountBillingSubscriptionCreate))(w, r, v) // Account sync via incoming Stripe webhook
 	} else if r.Method == http.MethodGet && apiAccountBillingSubscriptionCheckoutSuccessRegex.MatchString(r.URL.Path) {
@@ -1785,7 +1791,7 @@ func (s *Server) handleSubscribeHTTP(w http.ResponseWriter, r *http.Request, v *
 		return s.sendOldMessages(w, topics, since, scheduled, v, sub)
 	}
 	w.Header().Set("Incremental", "?1") // Ask proxies to forward the stream without buffering (RFC 10036)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := s.subscribeContext(v)
 	defer cancel()
 	if testHookBeforeSubscribe != nil {
 		testHookBeforeSubscribe()
@@ -1869,7 +1875,7 @@ func (s *Server) handleSubscribeWS(w http.ResponseWriter, r *http.Request, v *vi
 	defer conn.Close()
 
 	// Subscription connections can be canceled externally, see topic.CancelSubscribersExceptUser
-	cancelCtx, cancel := context.WithCancel(context.Background())
+	cancelCtx, cancel := s.subscribeContext(v)
 	defer cancel()
 
 	// Use errgroup to run WebSocket reader and writer in Go routines
@@ -1986,6 +1992,20 @@ func (s *Server) handleSubscribeWS(w http.ResponseWriter, r *http.Request, v *vi
 		return &errWebSocketPostUpgrade{err}
 	}
 	return nil
+}
+
+// subscribeContext returns the context of a subscription, and the function to cancel it from outside, see
+// topic.CancelSubscribersExceptUser. If the user has yet to accept the current terms of service, it ends
+// after the deadline: they may have accepted since they subscribed, but then the client's reconnect succeeds.
+// It ends at a random time within TermsDeadlineSpread, so that not all clients reconnect at once.
+func (s *Server) subscribeContext(v *visitor) (context.Context, context.CancelFunc) {
+	if s.userManager != nil {
+		if deadline := s.userManager.TermsDeadline(v.User()); !deadline.IsZero() {
+			spread := time.Duration(rand.Float64() * float64(s.config.TermsDeadlineSpread))
+			return context.WithDeadline(context.Background(), deadline.Add(spread))
+		}
+	}
+	return context.WithCancel(context.Background())
 }
 
 func parseSubscribeParams(r *http.Request) (poll bool, since model.SinceMarker, scheduled bool, filters *queryFilter, err error) {

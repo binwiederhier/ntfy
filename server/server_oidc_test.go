@@ -264,7 +264,6 @@ func TestAccount_OIDC(t *testing.T) {
 	require.NoError(t, json.Unmarshal(session.Body.Bytes(), &login))
 	require.Equal(t, "alice", login.Username)
 	require.True(t, user.ValidToken(login.Token))
-	require.Equal(t, 200, request(t, s, "GET", "/v1/account", "", map[string]string{"Authorization": util.BearerAuth(login.Token)}).Code)
 	for _, suffix := range []string{"&iss=https://other.example", "&error=access_denied"} {
 		attempt := begin()
 		auth, err := url.Parse(attempt.Header().Get("Location"))
@@ -292,10 +291,24 @@ func TestAccount_OIDC(t *testing.T) {
 			callback := conf.BaseURL + "/v1/account/oidc/callback?code=" + code + "&state=" + url.QueryEscape(values.Get("state"))
 			rr := request(t, s, "GET", callback, "", nil, fromClient, withCookie(attempt.Result().Cookies()[0]))
 			if code == "uppercase-azp" {
-				require.Equal(t, 303, rr.Code)
+				require.Equal(t, http.StatusSeeOther, rr.Code)
+				target, err := url.Parse(rr.Header().Get("Location"))
+				require.NoError(t, err)
+				require.NotEmpty(t, target.Query().Get("oidc"))
+				require.False(t, target.Query().Has("oidc_error"))
 			} else {
 				failed(rr)
 			}
 		})
 	}
+
+	sessionAuth := map[string]string{"Authorization": util.BearerAuth(login.Token)}
+	require.Equal(t, "alice", getAccount(t, s, sessionAuth).Username)
+	require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "from OIDC", sessionAuth).Code)
+	sse := request(t, s, "GET", "/alerts/sse?poll=1&since=all", "", sessionAuth)
+	require.Equal(t, http.StatusOK, sse.Code)
+	require.Contains(t, sse.Body.String(), "from OIDC")
+	require.Equal(t, http.StatusForbidden, request(t, s, "GET", "/other/sse?poll=1", "", sessionAuth).Code)
+	require.Equal(t, http.StatusOK, request(t, s, "DELETE", "/v1/account/token", "", sessionAuth).Code)
+	require.Equal(t, http.StatusUnauthorized, request(t, s, "POST", "/alerts", "after logout", sessionAuth).Code)
 }

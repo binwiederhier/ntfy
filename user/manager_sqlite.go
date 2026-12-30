@@ -82,6 +82,7 @@ const (
 	sqliteUpdateUserRoleQuery           = `UPDATE user SET role = ? WHERE user = ?`
 	sqliteUpdateUserProvisionedQuery    = `UPDATE user SET provisioned = ? WHERE user = ?`
 	sqliteUpdateUserPrefsQuery          = `UPDATE user SET prefs = ? WHERE id = ?`
+	sqliteUpdateUserTermsAcceptedQuery  = `UPDATE user SET terms_accepted = ? WHERE id = ? AND (terms_accepted IS NULL OR terms_accepted <= ?)`
 	sqliteUpdateUserTierQuery           = `UPDATE user SET tier_id = (SELECT id FROM tier WHERE code = ?) WHERE user = ?`
 	sqliteUpdateUserDeletedQuery        = `UPDATE user SET deleted = ? WHERE id = ?`
 	sqliteDeleteUserQuery               = `DELETE FROM user WHERE user = ?`
@@ -248,6 +249,7 @@ const (
 	sqliteDeleteMagicLinkByHashQuery   = `DELETE FROM user_magic_link WHERE token_hash = ?`
 	sqliteDeleteVerifyScopeQuery       = `DELETE FROM user_magic_link WHERE kind = ? AND user_id = ? AND email = ?`
 	sqliteDeleteResetScopeQuery        = `DELETE FROM user_magic_link WHERE kind = ? AND user_id = ?`
+	sqliteDeleteResetScopeByUserQuery  = `DELETE FROM user_magic_link WHERE kind = ? AND user_id = (SELECT id FROM user WHERE user = ?)`
 	sqliteSelectPendingEmailsQuery     = `SELECT email FROM user_magic_link WHERE kind = ? AND user_id = ? ORDER BY email`
 	sqliteDeleteExpiredMagicLinksQuery = `DELETE FROM user_magic_link WHERE expires < ?`
 
@@ -275,6 +277,7 @@ var sqliteQueries = queries{
 	updateUserRole:                 sqliteUpdateUserRoleQuery,
 	updateUserProvisioned:          sqliteUpdateUserProvisionedQuery,
 	updateUserPrefs:                sqliteUpdateUserPrefsQuery,
+	updateUserTermsAccepted:        sqliteUpdateUserTermsAcceptedQuery,
 	updateUserTier:                 sqliteUpdateUserTierQuery,
 	updateUserDeleted:              sqliteUpdateUserDeletedQuery,
 	deleteUser:                     sqliteDeleteUserQuery,
@@ -331,6 +334,7 @@ var sqliteQueries = queries{
 	deleteMagicLinkByHash:          sqliteDeleteMagicLinkByHashQuery,
 	deleteMagicLinkEmailVerify:     sqliteDeleteVerifyScopeQuery,
 	deleteMagicLinkResetPassword:   sqliteDeleteResetScopeQuery,
+	deleteMagicLinkResetByUsername: sqliteDeleteResetScopeByUserQuery,
 	selectPendingEmails:            sqliteSelectPendingEmailsQuery,
 	deleteExpiredMagicLinks:        sqliteDeleteExpiredMagicLinksQuery,
 	updateBilling:                  sqliteUpdateBillingQuery,

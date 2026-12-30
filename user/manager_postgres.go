@@ -76,6 +76,7 @@ const (
 	postgresUpdateUserRoleQuery           = `UPDATE "user" SET role = $1 WHERE user_name = $2`
 	postgresUpdateUserProvisionedQuery    = `UPDATE "user" SET provisioned = $1 WHERE user_name = $2`
 	postgresUpdateUserPrefsQuery          = `UPDATE "user" SET prefs = $1 WHERE id = $2`
+	postgresUpdateUserTermsAcceptedQuery  = `UPDATE "user" SET terms_accepted = $1 WHERE id = $2 AND (terms_accepted IS NULL OR terms_accepted <= $3)`
 	postgresUpdateUserTierQuery           = `UPDATE "user" SET tier_id = (SELECT id FROM tier WHERE code = $1) WHERE user_name = $2`
 	postgresUpdateUserDeletedQuery        = `UPDATE "user" SET deleted = $1 WHERE id = $2`
 	postgresDeleteUserQuery               = `DELETE FROM "user" WHERE user_name = $1`
@@ -249,6 +250,7 @@ const (
 	postgresDeleteMagicLinkByHashQuery   = `DELETE FROM user_magic_link WHERE token_hash = $1`
 	postgresDeleteVerifyScopeQuery       = `DELETE FROM user_magic_link WHERE kind = $1 AND user_id = $2 AND email = $3`
 	postgresDeleteResetScopeQuery        = `DELETE FROM user_magic_link WHERE kind = $1 AND user_id = $2`
+	postgresDeleteResetScopeByUserQuery  = `DELETE FROM user_magic_link WHERE kind = $1 AND user_id = (SELECT id FROM "user" WHERE user_name = $2)`
 	postgresSelectPendingEmailsQuery     = `SELECT email FROM user_magic_link WHERE kind = $1 AND user_id = $2 ORDER BY email`
 	postgresDeleteExpiredMagicLinksQuery = `DELETE FROM user_magic_link WHERE expires < $1`
 
@@ -277,6 +279,7 @@ var postgresQueries = queries{
 	updateUserRole:                 postgresUpdateUserRoleQuery,
 	updateUserProvisioned:          postgresUpdateUserProvisionedQuery,
 	updateUserPrefs:                postgresUpdateUserPrefsQuery,
+	updateUserTermsAccepted:        postgresUpdateUserTermsAcceptedQuery,
 	updateUserTier:                 postgresUpdateUserTierQuery,
 	updateUserDeleted:              postgresUpdateUserDeletedQuery,
 	deleteUser:                     postgresDeleteUserQuery,
@@ -333,6 +336,7 @@ var postgresQueries = queries{
 	deleteMagicLinkByHash:          postgresDeleteMagicLinkByHashQuery,
 	deleteMagicLinkEmailVerify:     postgresDeleteVerifyScopeQuery,
 	deleteMagicLinkResetPassword:   postgresDeleteResetScopeQuery,
+	deleteMagicLinkResetByUsername: postgresDeleteResetScopeByUserQuery,
 	selectPendingEmails:            postgresSelectPendingEmailsQuery,
 	deleteExpiredMagicLinks:        postgresDeleteExpiredMagicLinksQuery,
 	updateBilling:                  postgresUpdateBillingQuery,

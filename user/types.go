@@ -22,7 +22,7 @@ type User struct {
 	Billing       *Billing
 	SyncTopic     string
 	Provisioned   bool      // Whether the user was provisioned by the config file
-	TermsAccepted time.Time // When the user accepted the terms of service at signup; zero if they never did
+	TermsAccepted time.Time // When the user last accepted the terms of service; zero if they never did
 	Deleted       bool      // Whether the user was soft-deleted
 }
 
@@ -53,7 +53,8 @@ type Auther interface {
 	Authenticate(identifier, password string) (*User, error)
 
 	// Authorize returns nil if the given user has access to the given topic using the desired
-	// permission. The user param may be nil to signal an anonymous user.
+	// permission. The user param may be nil to signal an anonymous user. It returns
+	// ErrTermsNotAccepted if the user has no access to any topic until they accept the terms of service.
 	Authorize(user *User, topic string, perm Permission) error
 }
 
@@ -318,6 +319,8 @@ type Config struct {
 	DatabaseURL                  string                 // Database connection string (PostgreSQL)
 	StartupQueries               string                 // Queries to run on startup, e.g. to create initial users or tiers (SQLite only)
 	DefaultAccess                Permission             // Default permission if no ACL matches
+	TermsLastUpdated             time.Time              // When the terms of service last changed; users must have accepted them since (zero: nothing to accept)
+	TermsAcceptDeadline          time.Time              // When users who have not accepted the current terms lose access to all topics (zero: never)
 	ProvisionEnabled             bool                   // Hack: Enable auto-provisioning of users and access grants, disabled for "ntfy user" commands
 	Users                        []*User                // Predefined users to create on startup
 	Access                       map[string][]*Grant    // Predefined access grants to create on startup (username -> []*Grant)
@@ -335,6 +338,7 @@ type Config struct {
 var (
 	ErrUnauthenticated        = errors.New("unauthenticated")
 	ErrUnauthorized           = errors.New("unauthorized")
+	ErrTermsNotAccepted       = errors.New("terms of service not accepted")
 	ErrInvalidArgument        = errors.New("invalid argument")
 	ErrUserNotFound           = errors.New("user not found")
 	ErrUserExists             = errors.New("user already exists")
@@ -371,6 +375,7 @@ type queries struct {
 	updateUserRole                 string
 	updateUserProvisioned          string
 	updateUserPrefs                string
+	updateUserTermsAccepted        string
 	updateUserTier                 string
 	updateUserDeleted              string
 	deleteUser                     string
@@ -434,13 +439,14 @@ type queries struct {
 	updateEmailClearPrimary string
 
 	// Magic link queries (email verification + password reset)
-	insertMagicLink              string
-	selectMagicLinkByHash        string
-	deleteMagicLinkByHash        string
-	deleteMagicLinkEmailVerify   string // Delete pending email_verify rows for (user_id, email)
-	deleteMagicLinkResetPassword string // Delete the active password_reset row for user_id
-	selectPendingEmails          string // Pending (unverified) email addresses for a user
-	deleteExpiredMagicLinks      string
+	insertMagicLink                string
+	selectMagicLinkByHash          string
+	deleteMagicLinkByHash          string
+	deleteMagicLinkEmailVerify     string // Delete pending email_verify rows for (user_id, email)
+	deleteMagicLinkResetPassword   string // Delete the active password_reset row for user_id
+	deleteMagicLinkResetByUsername string // Same, keyed by username (password writes only have the name)
+	selectPendingEmails            string // Pending (unverified) email addresses for a user
+	deleteExpiredMagicLinks        string
 
 	// Billing queries
 	updateBilling string

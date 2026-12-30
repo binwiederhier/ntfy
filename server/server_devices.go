@@ -31,6 +31,16 @@ const (
 	deviceChangeLimitRefill   = time.Minute
 	deviceLimitKeyPrefix      = "device:"
 
+	// Results of a registration, the "result" label of the device registrations metric
+	deviceRegistrationCreated    = "created"
+	deviceRegistrationUpdated    = "updated"
+	deviceRegistrationFIDChanged = "fid_changed" // An update that also replaced the FID
+	deviceRegistrationConflict   = "conflict"    // 409: the row changed since the lookup
+	deviceRegistrationInvalid    = "invalid"     // 400: the app sent something it should not have
+	deviceRegistrationLimited    = "limited"     // 429: the device creation or change limit
+	deviceRegistrationError      = "error"       // 500: the database failed
+	devicePlatformUnknown        = "unknown"     // Platform label of a registration without a valid platform
+
 	// Device send limit = daily message limit x this, so a topic with many devices can't turn each publish into
 	// thousands of FCM sends (see visitor.deviceSendRule). A message to more devices than the publisher has left
 	// goes to none of them.
@@ -81,15 +91,19 @@ var (
 func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	req, err := readJSONWithLimit[apiDeviceRequest](r.Body, deviceRequestBodyBytesLimit, false)
 	if err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(devicePlatformUnknown, deviceRegistrationInvalid).Inc()
 		return errHTTPBadRequestDeviceInvalid
 	} else if err := validateDeviceRequest(req); err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(devicePlatformLabel(req.Platform), deviceRegistrationInvalid).Inc()
 		return err
 	}
-	existingID, err := s.devices.Lookup(req.ID, req.FID)
+	existingID, existingFID, err := s.devices.Lookup(req.ID, req.FID)
 	if err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(req.Platform, deviceRegistrationError).Inc()
 		return err
 	}
 	if err := s.deviceRegistrationAllowed(v, existingID); err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(req.Platform, deviceRegistrationLimited).Inc()
 		return err
 	}
 	u := v.User()
@@ -102,7 +116,9 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		}
 		seen[t.Topic] = true
 		if s.userManager != nil {
-			if err := s.userManager.Authorize(u, t.Topic, user.PermissionRead); err != nil {
+			if err := s.userManager.Authorize(u, t.Topic, user.PermissionRead); errors.Is(err, user.ErrTermsNotAccepted) {
+				return s.termsNotAcceptedError() // Not about this topic: fail, so the device keeps what it registered before
+			} else if err != nil {
 				rejected = append(rejected, &apiDeviceRejectedTopic{
 					Topic: t.Topic,
 					Code:  errHTTPForbidden.Code,
@@ -123,10 +139,16 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		Delivery:          req.Delivery,
 		Topics:            topics,
 	}
+	if req.Received != nil {
+		d.Received = device.Received{
+			Topic:  max(req.Received.Topic, 0),
+			Device: max(req.Received.Device, 0),
+		}
+	}
 	if d.Delivery == "" {
 		d.Delivery = device.DeliveryTopic // Apps start on FCM topics
 	}
-	requestedDelivery, err := s.saveDevice(d, existingID)
+	requestedDelivery, err := s.saveDevice(d, existingID, existingFID)
 	if err != nil {
 		return err
 	}
@@ -137,6 +159,14 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		RequestedDelivery: requestedDelivery,
 		Rejected:          rejected,
 	})
+}
+
+// devicePlatformLabel is the platform label for a registration, which for an invalid one may be anything
+func devicePlatformLabel(platform string) string {
+	if platform == device.PlatformAndroid || platform == device.PlatformIOS {
+		return platform
+	}
+	return devicePlatformUnknown
 }
 
 // handleDeviceDelete removes a registration. Knowing the ID is the proof of ownership; unknown IDs
@@ -152,21 +182,29 @@ func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request, v *v
 	return s.writeJSON(w, newSuccessResponse())
 }
 
-// saveDevice creates or updates the row the limits were checked for (existingID, from Lookup), and sets d.ID.
-// If the row changed since the lookup (deleted, or its FID taken by another registration), it fails rather
-// than skip the limits; the app's retry looks it up again.
-func (s *Server) saveDevice(d *device.Device, existingID string) (requestedDelivery string, err error) {
+// saveDevice creates or updates the row the limits were checked for (existingID and its FID, from Lookup), sets
+// d.ID and counts the result. If the row changed since the lookup (deleted, or its FID taken by another
+// registration), it fails rather than skip the limits; the app's retry looks it up again.
+func (s *Server) saveDevice(d *device.Device, existingID, existingFID string) (requestedDelivery string, err error) {
+	result := deviceRegistrationCreated
 	if existingID == "" {
 		d.ID, requestedDelivery, err = s.devices.Create(d)
 	} else {
+		result = deviceRegistrationUpdated
+		if d.FID != existingFID {
+			result = deviceRegistrationFIDChanged
+		}
 		d.ID = existingID
 		requestedDelivery, err = s.devices.Update(d)
 	}
 	if errors.Is(err, device.ErrNotFound) || errors.Is(err, device.ErrExists) {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, deviceRegistrationConflict).Inc()
 		return "", errHTTPConflictDeviceChanged
 	} else if err != nil {
+		metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, deviceRegistrationError).Inc()
 		return "", err
 	}
+	metrics.FirebaseDeviceRegistrations.WithLabelValues(d.Platform, result).Inc()
 	return requestedDelivery, nil
 }
 
@@ -192,8 +230,7 @@ func (s *Server) deviceRegistrationAllowed(v *visitor, existingID string) error 
 	return nil
 }
 
-// countDevices exports the registry size as a gauge. Only the leader counts, since the registry is shared
-// and a count over every row is not free.
+// countDevices exports the registry size; only the leader counts, since the registry is shared
 func (s *Server) countDevices() {
 	if s.devices == nil {
 		return
@@ -204,6 +241,12 @@ func (s *Server) countDevices() {
 		return
 	}
 	metrics.Devices.Set(float64(count))
+}
+
+// clearDeviceGauges removes the device count of a node that is not the leader (anymore), so that max() over
+// the nodes is the leader's count, not a stale one
+func clearDeviceGauges() {
+	metrics.Devices.Set(0)
 }
 
 // pruneDevices deletes the devices on FCM topics that stopped registering (see deviceTopicDeliveryExpiry), and

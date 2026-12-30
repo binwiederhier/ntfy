@@ -2,7 +2,7 @@ import * as React from "react";
 import { Suspense, useContext, useEffect, useState, useMemo } from "react";
 import { Box, Toolbar, CssBaseline, Backdrop, CircularProgress, useMediaQuery, ThemeProvider, createTheme } from "@mui/material";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AllSubscriptions, SingleSubscription } from "./Notifications";
 import { darkTheme, lightTheme } from "./theme";
@@ -14,8 +14,9 @@ import userManager from "../app/UserManager";
 import { findSubscriptionForRoute, getKebabCaseLangStr, darkModeEnabled, updateFavicon } from "../app/utils";
 import ErrorBoundary from "./ErrorBoundary";
 import routes from "./routes";
-import { useAccountListener, useBackgroundProcesses, useConnectionListeners, useWebPushTopics } from "./hooks";
+import { useAccountListener, useBackgroundProcesses, useConnectionListeners, useTermsState, useWebPushTopics } from "./hooks";
 import PublishDialog from "./PublishDialog";
+import TermsDialog from "./TermsDialog";
 import Messaging from "./Messaging";
 import Login from "./Login";
 import Signup from "./Signup";
@@ -25,6 +26,7 @@ import PasswordReset from "./PasswordReset";
 import PasswordResetRequest from "./PasswordResetRequest";
 import initI18n from "../app/i18n"; // Translations!
 import prefs from "../app/Prefs";
+import { TERMS_STATE } from "../app/Terms";
 import RTLCacheProvider from "./RTLCacheProvider";
 import session from "../app/Session";
 import AccountContext from "./AccountContext";
@@ -116,20 +118,33 @@ const AuthLayout = () => {
 
 const Layout = () => {
   const params = useParams();
+  const location = useLocation();
   const { account, setAccount } = useContext(AccountContext);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [sendDialogOpenMode, setSendDialogOpenMode] = useState("");
+  const [notificationSearch, setNotificationSearch] = useState("");
   const users = useLiveQuery(() => userManager.all());
   const subscriptions = useLiveQuery(() => subscriptionManager.all());
   // Preloaded here so the All view (and single topics, via filter) have data on mount -- no empty
   // frame when switching.
   const allNotifications = useLiveQuery(() => subscriptionManager.getAllNotifications());
-  const webPushTopics = useWebPushTopics();
+  const { state: termsState, savedUser: termsSavedUser, update: updateTerms } = useTermsState(account, users);
+  const webPushTopics = useWebPushTopics(termsState);
   const subscriptionsWithoutInternal = subscriptions?.filter((s) => !s.internal);
   const newNotificationsCount = subscriptionsWithoutInternal?.reduce((prev, cur) => prev + cur.new, 0) || 0;
   const selected = findSubscriptionForRoute(subscriptionsWithoutInternal || [], params, config.base_url);
+  const isNotificationView = location.pathname === routes.app || (!!params.topic && !!selected);
+  const showNotificationSearch =
+    isNotificationView && !!allNotifications?.some((notification) => !selected || notification.subscriptionId === selected.id);
 
-  useConnectionListeners(account, subscriptions, users, webPushTopics);
+  useEffect(() => setNotificationSearch(""), [location.pathname, showNotificationSearch]);
+
+  const updateNotificationSearch = (query) => {
+    setNotificationSearch(query);
+    document.getElementById("main")?.scrollTo(0, 0);
+  };
+
+  useConnectionListeners(account, subscriptions, users, webPushTopics, termsState);
   useAccountListener(setAccount);
   useBackgroundProcesses();
   useEffect(() => updateTitle(newNotificationsCount), [newNotificationsCount]);
@@ -144,7 +159,13 @@ const Layout = () => {
   return (
     <PrefCacheProvider>
       <Box sx={{ display: "flex" }}>
-        <ActionBar selected={selected} onMobileDrawerToggle={() => setMobileDrawerOpen(!mobileDrawerOpen)} />
+        <ActionBar
+          selected={selected}
+          onMobileDrawerToggle={() => setMobileDrawerOpen(!mobileDrawerOpen)}
+          showNotificationSearch={showNotificationSearch}
+          notificationSearch={notificationSearch}
+          onNotificationSearchChange={updateNotificationSearch}
+        />
         <Navigation
           subscriptions={subscriptionsWithoutInternal}
           selectedSubscription={selected}
@@ -159,10 +180,15 @@ const Layout = () => {
               subscriptions: subscriptionsWithoutInternal,
               selected,
               allNotifications,
+              notificationSearch,
             }}
           />
         </Main>
-        <Messaging selected={selected} dialogOpenMode={sendDialogOpenMode} onDialogOpenModeChange={setSendDialogOpenMode} />
+        {/* Its publish dialog also opens when a file is dragged in, and would cover the terms dialog */}
+        {termsState !== TERMS_STATE.OVERDUE && (
+          <Messaging selected={selected} dialogOpenMode={sendDialogOpenMode} onDialogOpenModeChange={setSendDialogOpenMode} />
+        )}
+        <TermsDialog state={termsState} savedUser={termsSavedUser} onUpdate={updateTerms} />
       </Box>
     </PrefCacheProvider>
   );

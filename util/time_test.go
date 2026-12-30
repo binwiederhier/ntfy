@@ -71,6 +71,14 @@ func TestParseDuration(t *testing.T) {
 	d, err = ParseDuration("0")
 	require.Nil(t, err)
 	require.Equal(t, time.Duration(0), d)
+
+	d, err = ParseDuration("2D")
+	require.Nil(t, err)
+	require.Equal(t, 48*time.Hour, d)
+
+	d, err = ParseDuration("30 Minutes")
+	require.Nil(t, err)
+	require.Equal(t, 30*time.Minute, d)
 }
 
 func TestFormatDuration(t *testing.T) {
@@ -156,5 +164,18 @@ func TestParseFutureTime_TimezoneDST(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, 24*time.Hour, got.Sub(test.now))
 		})
+	}
+}
+
+func TestParseDateOrTime(t *testing.T) {
+	d, err := ParseDateOrTime("2026-12-24")
+	require.Nil(t, err)
+	require.Equal(t, time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC), d)
+	d, err = ParseDateOrTime(" 2026-12-24T18:00:00+01:00 ")
+	require.Nil(t, err)
+	require.Equal(t, int64(1798131600), d.Unix())
+	for _, s := range []string{"", "24.12.2026", "2026-13-01", "2026-12-24 18:00", "30d"} {
+		_, err := ParseDateOrTime(s)
+		require.Error(t, err, s)
 	}
 }

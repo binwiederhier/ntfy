@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
 	"heckel.io/ntfy/v2/db"
@@ -1723,6 +1724,43 @@ func TestMigrationFrom1(t *testing.T) {
 	require.Equal(t, PermissionRead, everyoneGrants[0].Permission)
 
 	checkMigratedSqliteSchema(t, filename)
+}
+
+func TestMigrationFrom1UsernameReadError(t *testing.T) {
+	db, err := sql.Open("sqlite3", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+
+	// Fail once on the second username. A later query to copy the first user
+	// can still succeed, so the migration must catch the original read error.
+	conn, err := db.Conn(t.Context())
+	require.NoError(t, err)
+	failed := false
+	require.NoError(t, conn.Raw(func(driverConn any) error {
+		return driverConn.(*sqlite3.SQLiteConn).RegisterFunc("username", func(name string) (string, error) {
+			if name == "second" && !failed {
+				failed = true
+				return "", errors.New("username read failed")
+			}
+			return name, nil
+		}, true)
+	}))
+	require.NoError(t, conn.Close())
+	_, err = db.Exec(`
+		CREATE TABLE user (name TEXT, pass TEXT, role TEXT);
+		INSERT INTO user VALUES ('first', '', 'user'), ('second', '', 'user');
+		ALTER TABLE user ADD COLUMN user TEXT AS (username(name));
+		CREATE TABLE access (user TEXT, topic TEXT, read INT, write INT);
+		CREATE TABLE schemaVersion (id INT PRIMARY KEY, version INT);
+		INSERT INTO schemaVersion VALUES (1, 1);
+	`)
+	require.NoError(t, err)
+
+	err = schema.Migrate(db, schema.SQLite, schemaStore, sqliteCreateTables, sqliteMigrations)
+	require.ErrorContains(t, err, "username read failed")
+	var version int
+	require.NoError(t, db.QueryRow("SELECT version FROM schemaVersion").Scan(&version))
+	require.Equal(t, 1, version)
 }
 
 func TestMigrationFrom4(t *testing.T) {

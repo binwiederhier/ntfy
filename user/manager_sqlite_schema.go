@@ -508,7 +508,7 @@ func sqliteMigrateFrom1(tx *sql.Tx) error {
 		}
 		usernames = append(usernames, username)
 	}
-	if err := rows.Close(); err != nil {
+	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, username := range usernames {

@@ -238,7 +238,6 @@ type Config struct {
 	OIDCClientID                         string
 	OIDCClientSecret                     string
 	OIDCUsers                            []string
-	OIDCDisablePasswordLogin             bool
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics

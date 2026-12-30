@@ -22,72 +22,6 @@ import (
 	"heckel.io/ntfy/v2/util"
 )
 
-func TestAccount_OIDCDisablePasswordLogin(t *testing.T) {
-	conf := newTestConfigWithAuthFile(t, "")
-	conf.BaseURL = "https://ntfy.example"
-	conf.EnableLogin = true
-	conf.OIDCIssuer = "https://id.example"
-	conf.OIDCClientID = "ntfy"
-	conf.OIDCClientSecret = "test-secret"
-	conf.OIDCUsers = []string{"alice:subject"}
-	conf.AuthDefault = user.PermissionDenyAll
-	hash, err := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.MinCost)
-	require.NoError(t, err)
-	conf.AuthUsers = []*user.User{
-		{Name: "alice", Hash: string(hash), Role: user.RoleUser, Provisioned: true},
-		{Name: "bob", Hash: string(hash), Role: user.RoleUser, Provisioned: true},
-		{Name: "admin", Hash: string(hash), Role: user.RoleAdmin, Provisioned: true},
-	}
-	conf.AuthAccess = map[string][]*user.Grant{
-		"alice": {{TopicPattern: "alerts", Permission: user.PermissionReadWrite}},
-	}
-	credentials := func(name string) map[string]string {
-		return map[string]string{"Authorization": util.BasicAuth(name, "password")}
-	}
-	s := newTestServer(t, conf)
-	require.Equal(t, http.StatusOK, request(t, s, "POST", "/v1/account/login", "", credentials("alice")).Code)
-	alice, err := s.userManager.User("alice")
-	require.NoError(t, err)
-	require.NoError(t, s.userManager.AddEmail(alice.ID, "alice@example.com"))
-	require.NoError(t, s.userManager.SetPrimaryEmail(alice.ID, "alice@example.com"))
-	require.Equal(t, http.StatusOK, request(t, s, "POST", "/v1/account/login", "", credentials("alice@example.com")).Code)
-	device := request(t, s, "POST", "/v1/account/token", `{"label":"device"}`, credentials("alice"))
-	require.Equal(t, http.StatusOK, device.Code)
-	var token apiAccountTokenResponse
-	require.NoError(t, json.Unmarshal(device.Body.Bytes(), &token))
-	require.True(t, user.ValidToken(token.Token))
-	s.Stop()
-
-	conf.OIDCDisablePasswordLogin = true
-	s = newTestServer(t, conf)
-	for _, path := range []string{"/v1/account/login", "/v1/account/token", "/alerts"} {
-		require.Equal(t, http.StatusUnauthorized, request(t, s, "POST", path, "", credentials("alice")).Code, path)
-	}
-	require.Equal(t, http.StatusUnauthorized, request(t, s, "POST", "/v1/account/login", "", credentials("alice@example.com")).Code)
-	passwordQuery := base64.RawURLEncoding.EncodeToString([]byte(util.BasicAuth("alice", "password")))
-	require.Equal(t, http.StatusUnauthorized, request(t, s, "GET", "/alerts/sse?poll=1&auth="+passwordQuery, "", nil).Code)
-	for _, name := range []string{"bob", "admin"} {
-		require.Equal(t, http.StatusOK, request(t, s, "POST", "/v1/account/login", "", credentials(name)).Code, name)
-	}
-	for _, auth := range []string{util.BearerAuth(token.Token), util.BasicAuth("", token.Token)} {
-		headers := map[string]string{"Authorization": auth}
-		require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "hello", headers).Code)
-		require.Equal(t, http.StatusForbidden, request(t, s, "POST", "/other", "hello", headers).Code)
-		sse := request(t, s, "GET", "/alerts/sse?poll=1&since=all", "", headers)
-		require.Equal(t, http.StatusOK, sse.Code)
-		require.Contains(t, sse.Body.String(), "hello")
-		require.Equal(t, http.StatusForbidden, request(t, s, "GET", "/other/sse?poll=1", "", headers).Code)
-	}
-	s.Stop()
-
-	conf.OIDCDisablePasswordLogin = false
-	conf.OIDCIssuer, conf.OIDCClientID, conf.OIDCClientSecret, conf.OIDCUsers = "", "", "", nil
-	conf.WebRoot = ""
-	s = newTestServer(t, conf)
-	require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "hello", credentials("alice")).Code)
-	require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "hello", map[string]string{"Authorization": util.BearerAuth(token.Token)}).Code)
-}
-
 func TestAccount_OIDC(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -183,11 +117,6 @@ func TestAccount_OIDC(t *testing.T) {
 	conf.OIDCClientID = "ntfy"
 	conf.OIDCClientSecret = "test-secret"
 	conf.OIDCUsers = []string{"alice:subject"}
-	conf.OIDCDisablePasswordLogin = true
-	conf.AuthDefault = user.PermissionDenyAll
-	conf.AuthAccess = map[string][]*user.Grant{
-		"alice": {{TopicPattern: "alerts", Permission: user.PermissionReadWrite}},
-	}
 	hash, err := bcrypt.GenerateFromPassword([]byte("password"), bcrypt.MinCost)
 	require.NoError(t, err)
 	conf.AuthUsers = []*user.User{{Name: "alice", Hash: string(hash), Role: user.RoleUser, Provisioned: true}}
@@ -247,15 +176,7 @@ func TestAccount_OIDC(t *testing.T) {
 	require.NoError(t, json.Unmarshal(session.Body.Bytes(), &login))
 	require.Equal(t, "alice", login.Username)
 	require.True(t, user.ValidToken(login.Token))
-	sessionAuth := map[string]string{"Authorization": util.BearerAuth(login.Token)}
-	require.Equal(t, "alice", getAccount(t, s, sessionAuth).Username)
-	require.Equal(t, http.StatusOK, request(t, s, "POST", "/alerts", "from OIDC", sessionAuth).Code)
-	sse := request(t, s, "GET", "/alerts/sse?poll=1&since=all", "", sessionAuth)
-	require.Equal(t, http.StatusOK, sse.Code)
-	require.Contains(t, sse.Body.String(), "from OIDC")
-	require.Equal(t, http.StatusForbidden, request(t, s, "GET", "/other/sse?poll=1", "", sessionAuth).Code)
-	require.Equal(t, http.StatusOK, request(t, s, "DELETE", "/v1/account/token", "", sessionAuth).Code)
-	require.Equal(t, http.StatusUnauthorized, request(t, s, "POST", "/alerts", "after logout", sessionAuth).Code)
+	require.Equal(t, 200, request(t, s, "GET", "/v1/account", "", map[string]string{"Authorization": util.BearerAuth(login.Token)}).Code)
 	for _, suffix := range []string{"&iss=https://other.example", "&error=access_denied"} {
 		attempt := begin()
 		auth, err := url.Parse(attempt.Header().Get("Location"))

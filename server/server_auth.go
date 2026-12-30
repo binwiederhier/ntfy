@@ -85,7 +85,7 @@ func supportedAuthHeader(value string) bool {
 	return strings.HasPrefix(value, "basic ") || strings.HasPrefix(value, "bearer ")
 }
 
-func (s *Server) authenticateBasicAuth(r *http.Request, value string) (*user.User, error) {
+func (s *Server) authenticateBasicAuth(r *http.Request, value string) (user *user.User, err error) {
 	r.Header.Set("Authorization", value)
 	username, password, ok := r.BasicAuth()
 	if !ok {
@@ -93,17 +93,7 @@ func (s *Server) authenticateBasicAuth(r *http.Request, value string) (*user.Use
 	} else if username == "" {
 		return s.authenticateBearerAuth(r, password) // Treat password as token
 	}
-	u, err := s.userManager.Authenticate(username, password)
-	if err != nil {
-		return nil, err
-	}
-	// Match the canonical account so the policy also applies to email login.
-	if s.oidc != nil {
-		if _, disabled := s.oidc.passwordDisabled[u.Name]; disabled {
-			return nil, user.ErrUnauthenticated
-		}
-	}
-	return u, nil
+	return s.userManager.Authenticate(username, password)
 }
 
 func (s *Server) authenticateBearerAuth(r *http.Request, token string) (*user.User, error) {

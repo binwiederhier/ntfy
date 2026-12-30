@@ -78,6 +78,7 @@ var flagsServe = append(
 	altsrc.NewStringSliceFlag(&cli.StringSliceFlag{Name: "disallowed-topics", Aliases: []string{"disallowed_topics"}, EnvVars: []string{"NTFY_DISALLOWED_TOPICS"}, Usage: "topics that are not allowed to be used"}),
 	altsrc.NewStringFlag(&cli.StringFlag{Name: "web-root", Aliases: []string{"web_root"}, EnvVars: []string{"NTFY_WEB_ROOT"}, Value: "/", Usage: "sets root of the web app (e.g. /, or /app), or disables it (disable)"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-signup", Aliases: []string{"enable_signup"}, EnvVars: []string{"NTFY_ENABLE_SIGNUP"}, Value: false, Usage: "allows users to sign up via the web app, or API"}),
+	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "require-signup-email", Aliases: []string{"require_signup_email"}, EnvVars: []string{"NTFY_REQUIRE_SIGNUP_EMAIL"}, Value: false, Usage: "require a verified email address to sign up via the web app, or API"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-login", Aliases: []string{"enable_login"}, EnvVars: []string{"NTFY_ENABLE_LOGIN"}, Value: false, Usage: "allows users to log in via the web app, or API"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "enable-reservations", Aliases: []string{"enable_reservations"}, EnvVars: []string{"NTFY_ENABLE_RESERVATIONS"}, Value: false, Usage: "allows users to reserve topics (if their tier allows it)"}),
 	altsrc.NewBoolFlag(&cli.BoolFlag{Name: "require-login", Aliases: []string{"require_login"}, EnvVars: []string{"NTFY_REQUIRE_LOGIN"}, Value: false, Usage: "all actions via the web app requires a login"}),
@@ -213,6 +214,7 @@ func execServe(c *cli.Context) error {
 	disallowedTopics := c.StringSlice("disallowed-topics")
 	webRoot := c.String("web-root")
 	enableSignup := c.Bool("enable-signup")
+	requireSignupEmail := c.Bool("require-signup-email")
 	enableLogin := c.Bool("enable-login")
 	requireLogin := c.Bool("require-login")
 	enableReservations := c.Bool("enable-reservations")
@@ -438,6 +440,8 @@ func execServe(c *cli.Context) error {
 		return errors.New("if set, legal-notice-url must start with http:// or https://")
 	} else if enableSignup && !enableLogin {
 		return errors.New("cannot set enable-signup without also setting enable-login")
+	} else if requireSignupEmail && (!enableSignup || smtpSenderAddr == "") {
+		return errors.New("if require-signup-email is set, enable-signup and smtp-sender-addr must also be set")
 	} else if requireLogin && !enableLogin {
 		return errors.New("cannot set require-login without also setting enable-login")
 	} else if !payments.Available && (stripeSecretKey != "" || stripeWebhookKey != "") {
@@ -634,6 +638,7 @@ func execServe(c *cli.Context) error {
 	conf.PrivacyURL = privacyURL
 	conf.LegalNoticeURL = legalNoticeURL
 	conf.EnableSignup = enableSignup
+	conf.RequireSignupEmail = requireSignupEmail
 	conf.EnableLogin = enableLogin
 	conf.RequireLogin = requireLogin
 	conf.EnableReservations = enableReservations

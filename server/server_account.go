@@ -20,6 +20,8 @@ const (
 	tokenExpiryDuration          = 72 * time.Hour // Extend tokens by this much
 	emailVerificationTokenExpiry = 24 * time.Hour // Magic-link lifetime for email verification
 	passwordResetTokenExpiry     = time.Hour      // Magic-link lifetime for password reset (higher-privilege -> shorter)
+	signupTokenExpiry            = 24 * time.Hour // Magic-link lifetime for sign-ups that require an email address
+	signupEmailCooldown          = time.Minute    // At most one sign-up mail per address in this time
 )
 
 func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request, v *visitor) error {
@@ -50,6 +52,9 @@ func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request, v *
 	if existingUser, _ := s.userManager.User(newAccount.Username); existingUser != nil {
 		return errHTTPConflictUserExists
 	}
+	if s.config.RequireSignupEmail && !u.IsAdmin() {
+		return s.handleAccountCreatePending(w, r, v, newAccount, acceptTerms)
+	}
 	logvr(v, r).Tag(tagAccount).Field("user_name", newAccount.Username).Info("Creating user %s", newAccount.Username)
 	if err := s.userManager.AddUser(newAccount.Username, newAccount.Password, user.RoleUser, false, acceptTerms); err != nil {
 		if errors.Is(err, user.ErrInvalidArgument) {
@@ -67,6 +72,42 @@ func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request, v *
 		} else if err := s.enqueueEmailVerification(u.ID, newAccount.Email); err != nil {
 			logvr(v, r).Tag(tagAccount).Err(err).Warn("Failed to send signup email verification")
 		}
+	}
+	return s.writeJSON(w, newSuccessResponse())
+}
+
+// handleAccountCreatePending is the sign-up when require-signup-email is set: instead of creating
+// the account, it stores a pending sign-up and emails a link. The account is created when the
+// link is opened (handleAccountEmailVerify), which proves that the address is the user's. The
+// response does not tell whether the address already belongs to an account, or whether a mail
+// was sent at all.
+func (s *Server) handleAccountCreatePending(w http.ResponseWriter, r *http.Request, v *visitor, newAccount *apiAccountCreateRequest, acceptTerms bool) error {
+	if s.mailer == nil {
+		return errHTTPBadRequestSignupNotEnabled // Cannot happen, the flag requires smtp-sender-addr
+	} else if newAccount.Email == "" {
+		return errHTTPBadRequestSignupEmailRequired
+	} else if !user.AllowedUsername(newAccount.Username) {
+		return errHTTPBadRequestInvalidUsername
+	}
+	// Rate limit (the mail counts against the visitor's email quota)
+	if d := v.EmailAllowed(); !d.OK {
+		return errHTTPTooManyRequestsLimitEmails.WithLimitDecision(d)
+	}
+	logvr(v, r).Tag(tagAccount).Field("user_name", newAccount.Username).Info("Starting sign-up of user %s, waiting for email verification", newAccount.Username)
+	token, err := s.userManager.AddSignup(newAccount.Username, newAccount.Password, newAccount.Email, acceptTerms, signupTokenExpiry, signupEmailCooldown)
+	if errors.Is(err, user.ErrSignupCooldown) {
+		logvr(v, r).Tag(tagAccount).Field("user_name", newAccount.Username).Debug("Not sending sign-up mail, the address was sent one a moment ago")
+		return s.writeJSON(w, newSuccessResponse())
+	} else if errors.Is(err, user.ErrUserExists) {
+		return errHTTPConflictUserExists
+	} else if errors.Is(err, user.ErrInvalidArgument) {
+		return errHTTPBadRequestInvalidUsername
+	} else if err != nil {
+		return err
+	}
+	v.AccountActionPerformed()
+	if err := s.mailer.SendEmailVerification(newAccount.Email, s.config.BaseURL+webAppEmailVerifyPathPrefix+token); err != nil {
+		return err
 	}
 	return s.writeJSON(w, newSuccessResponse())
 }
@@ -750,6 +791,9 @@ func (s *Server) handleAccountEmailAdd(w http.ResponseWriter, r *http.Request, v
 // (POST /v1/account/email/verify): it validates the raw token, adds the address to the user's
 // verified emails, and -- if the user has no primary yet -- promotes it. No auth is required;
 // the token binds the action to a user, so the click works from a logged-out mail client.
+//
+// The same link and endpoint serve sign-ups that wait for their email address (require-signup-email):
+// if the token is not an email verification, it is tried as a sign-up, which creates the account.
 func (s *Server) handleAccountEmailVerify(w http.ResponseWriter, r *http.Request, v *visitor) error {
 	req, err := readJSONWithLimit[apiAccountEmailVerifyRequest](r.Body, jsonBodyBytesLimit, false)
 	if err != nil {
@@ -759,7 +803,7 @@ func (s *Server) handleAccountEmailVerify(w http.ResponseWriter, r *http.Request
 	}
 	m, err := s.userManager.VerifyEmail(req.Token)
 	if errors.Is(err, user.ErrMagicLinkNotFound) {
-		return errHTTPBadRequestEmailVerificationLinkInvalid
+		return s.handleAccountSignupVerify(w, r, v, req.Token)
 	} else if err != nil {
 		return err
 	}
@@ -767,7 +811,20 @@ func (s *Server) handleAccountEmailVerify(w http.ResponseWriter, r *http.Request
 	// Refresh the verified user's other sessions. The request is unauthenticated (v.User() is
 	// usually nil), so resolve the user from the token row and publish to their sync topic.
 	s.publishSyncEventForUserIDAsync(v, m.UserID)
-	return s.writeJSON(w, newSuccessResponse())
+	return s.writeJSON(w, &apiAccountEmailVerifyResponse{Success: true})
+}
+
+// handleAccountSignupVerify creates the account of a pending sign-up from its link token. A
+// username that was taken in the meantime makes the link as good as invalid.
+func (s *Server) handleAccountSignupVerify(w http.ResponseWriter, r *http.Request, v *visitor, token string) error {
+	signup, err := s.userManager.VerifySignup(token)
+	if errors.Is(err, user.ErrMagicLinkNotFound) || errors.Is(err, user.ErrUserExists) {
+		return errHTTPBadRequestEmailVerificationLinkInvalid
+	} else if err != nil {
+		return err
+	}
+	logvr(v, r).Tag(tagAccount).Fields(log.Context{"user_name": signup.Username, "email": signup.Email}).Info("Email verified, created user %s", signup.Username)
+	return s.writeJSON(w, &apiAccountEmailVerifyResponse{Success: true, AccountCreated: true})
 }
 
 // handleAccountEmailDelete removes an email address, whether verified or still pending

@@ -2552,6 +2552,10 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ### ntfy server v2.40.1 (UNRELEASED)
 
+**Features:**
+
+* Add `require-signup-email` to require a verified email address to sign up: the account is only created once the link sent to the address is opened, see [sign-up email verification](config.md#sign-up-email-verification)
+
 **Bug fixes + maintenance:**
 
 * Add Prometheus metrics for per-device Firebase delivery: device registrations by result, devices per message, the send queue's depth and wait, and FCM send and device lookup durations ([#2329](https://github.com/binwiederhier/ntfy/pull/2329))

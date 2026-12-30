@@ -87,6 +87,7 @@ func newConfigResponse(conf *Config) *apiConfigResponse {
 		EnableLogin:         conf.EnableLogin,
 		RequireLogin:        conf.RequireLogin,
 		EnableSignup:        conf.EnableSignup,
+		RequireSignupEmail:  conf.RequireSignupEmail,
 		EnablePayments:      conf.StripeSecretKey != "",
 		EnableCalls:         conf.TwilioAccount != "",
 		EnableEmails:        conf.SMTPSenderFrom != "",

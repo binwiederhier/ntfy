@@ -370,15 +370,17 @@ class AccountApi {
 
   // verifyEmailToken performs verification from the magic-link landing page. It is unauthenticated:
   // the token identifies the account, so this works even when clicked from a logged-out browser.
+  // If the link was a sign-up link (require-signup-email), the answer has account_created set.
   async verifyEmailToken(token) {
     const url = accountEmailVerifyUrl(config.base_url);
     console.log(`[AccountApi] Verifying email token ${url}`);
-    await fetchOrThrow(url, {
+    const response = await fetchOrThrow(url, {
       method: "POST",
       body: JSON.stringify({
         token,
       }),
     });
+    return response.json(); // May throw SyntaxError
   }
 
   // resendEmailVerification re-sends the magic link for a pending (unverified) address.

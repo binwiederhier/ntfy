@@ -1805,6 +1805,33 @@ ntfy tier add \
   pro
 ```
 
+## Sign-up email verification
+If you allow people to sign up (`enable-signup`), you can require a verified email address for it by setting
+`require-signup-email`. When it is set:
+
+* The signup page in the web app asks for an email address, and the server sends a link to it. The account is
+  only created once that link is opened. Until then there is no account: no login, no tokens, no publishing as
+  that user. The link is valid for 24 hours.
+* The address becomes the account's verified primary email, which is used to log in and to reset the password.
+* Signups through the API must send an `email`, or they are rejected with HTTP 400 (error code 40074). The
+  response is the same whether or not the address already belongs to an account.
+* Signing up again with the same username replaces the earlier link. An address is sent at most one sign-up
+  email per minute, and sign-up emails count against the [e-mail limits](#e-mail-limits) and account creation
+  limits of the visitor.
+
+Accounts created by an admin (e.g. via `ntfy user add`), provisioned users, and accounts that existed before
+`require-signup-email` was set are not affected, and are not asked for an email address. The flag requires
+`enable-signup` and [`smtp-sender-addr`](#e-mail-notifications) (and with it `base-url` and `smtp-sender-from`).
+
+``` yaml
+base-url: "https://ntfy.example.com"
+enable-login: true
+enable-signup: true
+require-signup-email: true
+smtp-sender-addr: "smtp.example.com:587"
+smtp-sender-from: "ntfy@example.com"
+```
+
 ## Terms of service
 If you want people to agree to terms of service before they create an account, set `terms-url` to the address
 of your terms. When it is set:
@@ -2708,6 +2735,7 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `ban-weights`                              | `NTFY_BAN_WEIGHTS`                              | *list of KEY:WEIGHT*                                | `42909:2`, `50701:0.05`, `41002:0.05`| Abuse ban-feed: per-code strike weights (exact code, family `429*`, or `*`; longest match wins; `0` exempts). See [Banning bad actors](#banning-bad-actors-fail2ban)                                                                     |
 | `web-root`                                 | `NTFY_WEB_ROOT`                                 | *path*, e.g. `/` or `/app`, or `disable`            | `/`               | Sets root of the web app (e.g. /, or /app), or disables it entirely (disable)                                                                                                                                                           |
 | `enable-signup`                            | `NTFY_ENABLE_SIGNUP`                            | *boolean* (`true` or `false`)                       | `false`           | Allows users to sign up via the web app, or API                                                                                                                                                                                         |
+| `require-signup-email`                     | `NTFY_REQUIRE_SIGNUP_EMAIL`                     | *boolean* (`true` or `false`)                       | `false`           | Requires an email address to sign up; the account is created once the address is verified, see [sign-up email verification](#sign-up-email-verification)                                                                                |
 | `enable-login`                             | `NTFY_ENABLE_LOGIN`                             | *boolean* (`true` or `false`)                       | `false`           | Allows users to log in via the web app, or API                                                                                                                                                                                          |
 | `enable-reservations`                      | `NTFY_ENABLE_RESERVATIONS`                      | *boolean* (`true` or `false`)                       | `false`           | Allows users to reserve topics (if their tier allows it)                                                                                                                                                                                |
 | `require-login`                            | `NTFY_REQUIRE_LOGIN`                            | *boolean* (`true` or `false`)                       | `false`           | All actions via the web app require a login                                                                                                                                                                                             |
@@ -2793,6 +2821,7 @@ OPTIONS:
    --disallowed-topics value, --disallowed_topics value [ --disallowed-topics value, --disallowed_topics value ]          topics that are not allowed to be used [$NTFY_DISALLOWED_TOPICS]
    --web-root value, --web_root value                                                                                     sets root of the web app (e.g. /, or /app), or disables it (disable) (default: "/") [$NTFY_WEB_ROOT]
    --enable-signup, --enable_signup                                                                                       allows users to sign up via the web app, or API (default: false) [$NTFY_ENABLE_SIGNUP]
+   --require-signup-email, --require_signup_email                                                                         require a verified email address to sign up via the web app, or API (default: false) [$NTFY_REQUIRE_SIGNUP_EMAIL]
    --enable-login, --enable_login                                                                                         allows users to log in via the web app, or API (default: false) [$NTFY_ENABLE_LOGIN]
    --enable-reservations, --enable_reservations                                                                           allows users to reserve topics (if their tier allows it) (default: false) [$NTFY_ENABLE_RESERVATIONS]
    --upstream-base-url value, --upstream_base_url value                                                                   forward poll request to an upstream server, this is needed for iOS push notifications for self-hosted servers [$NTFY_UPSTREAM_BASE_URL]

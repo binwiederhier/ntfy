@@ -871,3 +871,20 @@ func TestServe_CacheBatchSizeEnvVars(t *testing.T) {
 		})
 	}
 }
+
+func TestCLI_Serve_RequireSignupEmailValidation(t *testing.T) {
+	authFile := filepath.Join(t.TempDir(), "user.db")
+	tests := map[string][]string{
+		"without enable-signup":    {"--auth-file=" + authFile, "--enable-login", "--base-url=https://ntfy.example.com", "--smtp-sender-addr=localhost:25", "--smtp-sender-from=ntfy@example.com"},
+		"without smtp-sender-addr": {"--auth-file=" + authFile, "--enable-login", "--enable-signup", "--base-url=https://ntfy.example.com"},
+	}
+	for name, args := range tests {
+		t.Run(name, func(t *testing.T) {
+			configFile := newEmptyFile(t) // Avoid issues with existing server.yml file on system
+			app, _, _, _ := newTestApp()
+			err := app.Run(append([]string{"ntfy", "serve", "--config=" + configFile, "--require-signup-email"}, args...))
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "if require-signup-email is set, enable-signup and smtp-sender-addr must also be set")
+		})
+	}
+}

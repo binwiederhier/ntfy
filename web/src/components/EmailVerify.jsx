@@ -8,16 +8,22 @@ import { useTranslation } from "react-i18next";
 import accountApi from "../app/AccountApi";
 import AvatarBox from "./AvatarBox";
 import routes from "./routes";
+import session from "../app/Session";
 
 // Verification states for the email-verify landing page
 const STATUS_VERIFYING = "verifying";
 const STATUS_SUCCESS = "success";
+const STATUS_ACCOUNT_CREATED = "account_created";
 const STATUS_ERROR = "error";
 
 // EmailVerify is the magic-link landing page for email verification. It performs the verification
 // via a POST (the GET that loads this page has no side effects, so link prefetchers / scanners
 // cannot consume the single-use token). The raw token is stripped from the URL on load to keep
 // it out of browser history and Referer headers.
+//
+// With require-signup-email, the same link also finishes a sign-up: the account is created when it
+// is opened, and the page leads to the login. A failed link of someone who is not logged in was
+// most likely such a sign-up link, so it leads back to the sign-up.
 const EmailVerify = () => {
   const { t } = useTranslation();
   const { token } = useParams();
@@ -34,14 +40,16 @@ const EmailVerify = () => {
     window.history.replaceState(null, "", routes.account);
     (async () => {
       try {
-        await accountApi.verifyEmailToken(token);
-        setStatus(STATUS_SUCCESS);
+        const response = await accountApi.verifyEmailToken(token);
+        setStatus(response.account_created ? STATUS_ACCOUNT_CREATED : STATUS_SUCCESS);
       } catch (e) {
         console.log(`[EmailVerify] Verification failed`, e);
         setStatus(STATUS_ERROR);
       }
     })();
   }, [token]);
+
+  const signupFailed = status === STATUS_ERROR && config.require_signup_email && !session.exists();
 
   return (
     <AvatarBox>
@@ -63,7 +71,31 @@ const EmailVerify = () => {
           </Button>
         </>
       )}
-      {status === STATUS_ERROR && (
+      {status === STATUS_ACCOUNT_CREATED && (
+        <>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <CheckCircleOutlineIcon color="success" sx={{ fontSize: 28 }} />
+            <Typography sx={{ typography: "h6" }}>{t("email_verify_account_created_title")}</Typography>
+          </Box>
+          <Typography sx={{ mt: 1, textAlign: "center" }}>{t("email_verify_account_created_description")}</Typography>
+          <Button onClick={() => navigate(routes.login)} variant="contained" sx={{ mt: 2 }}>
+            {t("login_form_button_submit")}
+          </Button>
+        </>
+      )}
+      {signupFailed && (
+        <>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <ErrorOutlineIcon color="error" sx={{ fontSize: 28 }} />
+            <Typography sx={{ typography: "h6" }}>{t("email_verify_error_title")}</Typography>
+          </Box>
+          <Typography sx={{ mt: 1, textAlign: "center" }}>{t("email_verify_error_description_signup")}</Typography>
+          <Button onClick={() => navigate(routes.signup)} variant="contained" sx={{ mt: 2 }}>
+            {t("signup_form_button_submit")}
+          </Button>
+        </>
+      )}
+      {status === STATUS_ERROR && !signupFailed && (
         <>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <ErrorOutlineIcon color="error" sx={{ fontSize: 28 }} />

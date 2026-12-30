@@ -63,6 +63,55 @@ describe("AccountApi.login", () => {
   });
 });
 
+describe("AccountApi.acceptTerms", () => {
+  it("POSTs to the terms URL as the logged-in user", async () => {
+    fetchMock.mockResolvedValue(ok());
+    await accountApi.acceptTerms();
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://ntfy.sh/v1/account/terms");
+    expect(options.method).toBe("POST");
+    expect(options.headers.Authorization).toBe("Bearer test-token");
+  });
+
+  it("POSTs as a user with saved credentials", async () => {
+    fetchMock.mockResolvedValue(ok());
+    await accountApi.acceptTerms({ username: "phil", password: "secret" });
+    await accountApi.acceptTerms({ username: "phil", token: "tk_saved" });
+    expect(fetchMock.mock.calls.map(([, options]) => options.headers.Authorization)).toEqual([
+      `Basic ${btoa("phil:secret")}`,
+      "Bearer tk_saved",
+    ]);
+  });
+});
+
+describe("AccountApi.getForUser", () => {
+  const user = { username: "phil", password: "secret" };
+
+  it("returns the account of the saved credentials, without notifying the listener", async () => {
+    fetchMock.mockResolvedValue(ok({ username: "phil", role: "user" }));
+    const listener = vi.fn();
+    accountApi.registerListener(listener);
+
+    expect(await accountApi.getForUser(user)).toEqual({ username: "phil", role: "user" });
+    expect(listener).not.toHaveBeenCalled();
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://ntfy.sh/v1/account");
+    expect(options.headers.Authorization).toBe(`Basic ${btoa("phil:secret")}`);
+  });
+
+  it("returns null if the credentials are wrong, or empty", async () => {
+    fetchMock.mockResolvedValue({ status: 401, json: async () => ({}) });
+    expect(await accountApi.getForUser(user)).toBeNull();
+    fetchMock.mockResolvedValue(ok({ username: "*", role: "anonymous" }));
+    expect(await accountApi.getForUser({ username: "phil", password: "" })).toBeNull();
+  });
+
+  it("throws on other errors, since the account is not known then", async () => {
+    fetchMock.mockResolvedValue({ status: 500, json: async () => ({}) });
+    await expect(accountApi.getForUser(user)).rejects.toThrow("Unexpected response 500");
+  });
+});
+
 describe("AccountApi.create", () => {
   it("POSTs username/password and defaults email to an empty string and the terms to not accepted", async () => {
     fetchMock.mockResolvedValue(ok());

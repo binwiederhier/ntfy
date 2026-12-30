@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+	"time"
 
 	"heckel.io/ntfy/v2/util"
 )
@@ -208,4 +209,12 @@ func isMarkdownContentType(contentType string) bool {
 		return strings.ToLower(contentType) == "text/markdown"
 	}
 	return strings.ToLower(mediaType) == "text/markdown"
+}
+
+// unixOrZero returns the Unix timestamp of t, or 0 if t is not set
+func unixOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
 }

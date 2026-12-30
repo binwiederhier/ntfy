@@ -2581,6 +2581,12 @@ or per subscription from the topic's menu.
 * Fix subscriptions and users being saved off the Core Data queue, which could keep them from being stored ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 * Add unit tests, linting and CI ([ntfy-ios#62](https://github.com/binwiederhier/ntfy-ios/pull/62), [ntfy-ios#65](https://github.com/binwiederhier/ntfy-ios/pull/65), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
+### ntfy server v2.40.0 (UNRELEASED)
+
+**Features:**
+
+* Add `terms-last-updated` and `terms-accept-deadline` options: existing users are asked in the web app to accept the terms of service, and again whenever the terms change. Accounts that have not accepted them by the deadline cannot publish or subscribe until they do. Unset by default, so nothing changes for existing servers. See [terms of service](config.md#terms-of-service) ([#2389](https://github.com/binwiederhier/ntfy/pull/2389))
+
 ### ntfy Android v1.27.0 (UNRELEASED)
 
 **Features:**

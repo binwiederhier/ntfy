@@ -116,7 +116,9 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request, v 
 		}
 		seen[t.Topic] = true
 		if s.userManager != nil {
-			if err := s.userManager.Authorize(u, t.Topic, user.PermissionRead); err != nil {
+			if err := s.userManager.Authorize(u, t.Topic, user.PermissionRead); errors.Is(err, user.ErrTermsNotAccepted) {
+				return s.termsNotAcceptedError() // Not about this topic: fail, so the device keeps what it registered before
+			} else if err != nil {
 				rejected = append(rejected, &apiDeviceRejectedTopic{
 					Topic: t.Topic,
 					Code:  errHTTPForbidden.Code,

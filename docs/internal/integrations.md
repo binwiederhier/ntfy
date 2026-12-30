@@ -303,7 +303,7 @@ sequenceDiagram
     P->>S: publish
     S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
-    D-->>F: targets: id, fid, platform, user name, role, sync topic
+    D-->>F: targets: id, fid, platform, user name, role, sync topic, terms accepted
     loop each target
         F->>U: Authorize(read), ACL cache
     end

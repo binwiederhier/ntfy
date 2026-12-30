@@ -18,6 +18,8 @@ var config = {
   enable_web_push: true,
   billing_contact: "",
   terms_url: "",
+  terms_last_updated: 0, // Unix timestamp
+  terms_accept_deadline: 0, // Unix timestamp
   privacy_url: "",
   legal_notice_url: "",
   web_push_public_key: "",

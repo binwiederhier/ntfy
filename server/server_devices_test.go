@@ -294,6 +294,40 @@ func TestServer_Devices_RejectsUnreadableTopics(t *testing.T) {
 	})
 }
 
+func TestServer_Devices_TermsOverdue(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		conf := newTestConfigWithAuthFile(t, databaseURL)
+		configureTestTerms(conf, -time.Hour)
+		s := newTestServerWithDevices(t, conf)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		phil := map[string]string{"Authorization": util.BasicAuth("phil", "phil")}
+		body := `{"fid":"fid-phil", "platform":"ios", "version":"1.0", "delivery":"device", "topics":[{"topic":"mytopic"}]}`
+
+		registerTestDevice(t, s, "fid-phil", testUserID(t, s, "phil"), device.DeliveryDevice, "mytopic", "other")
+		requireTopics := func(topics map[string]int) {
+			for topic, count := range topics {
+				targets, err := s.devices.TargetsForTopic(context.Background(), topic)
+				require.Nil(t, err)
+				require.Len(t, targets, count, topic)
+			}
+		}
+
+		// The request fails as a whole, so the device keeps the topics it registered before
+		rr := request(t, s, "POST", "/v1/devices", body, phil)
+		require.Equal(t, 403, rr.Code)
+		httpErr := toHTTPError(t, rr.Body.String())
+		require.Equal(t, 40303, httpErr.Code)
+		require.Equal(t, testTermsURL, httpErr.Link)
+		requireTopics(map[string]int{"mytopic": 1, "other": 1})
+
+		rr = request(t, s, "POST", "/v1/account/terms", "", phil)
+		require.Equal(t, 200, rr.Code)
+		rr = request(t, s, "POST", "/v1/devices", body, phil)
+		require.Equal(t, 200, rr.Code, rr.Body.String())
+		requireTopics(map[string]int{"mytopic": 1, "other": 0})
+	})
+}
+
 func TestServer_Devices_RegisterStoresUser(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		conf := newTestConfigWithAuthFile(t, databaseURL)

@@ -62,6 +62,15 @@ func parseRFC3339Time(s string, now time.Time) (time.Time, error) {
 	return t, nil
 }
 
+// ParseDateOrTime parses a date (YYYY-MM-DD, midnight UTC) or an RFC 3339 timestamp to a time.Time
+func ParseDateOrTime(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t, nil
+	}
+	return time.Parse(time.RFC3339, s)
+}
+
 // ParseDuration is like time.ParseDuration, except that it also understands days (d), which
 // translates to 24 hours, e.g. "2d" or "20h".
 func ParseDuration(s string) (time.Duration, error) {
@@ -75,7 +84,7 @@ func ParseDuration(s string) (time.Duration, error) {
 		if err != nil {
 			return 0, errInvalidDuration
 		}
-		switch unit := matches[2][0:1]; unit {
+		switch unit := strings.ToLower(matches[2][0:1]); unit {
 		case "d":
 			return time.Duration(number) * 24 * time.Hour, nil
 		case "h":

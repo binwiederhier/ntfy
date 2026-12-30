@@ -23,6 +23,11 @@ you may want to edit the `default-host` option:
 default-host: https://ntfy.myhost.com
 ```
 
+!!! info
+    Without a config file, the ntfy CLI expands short topic names like `mytopic` to `https://ntfy.sh/mytopic`. If you
+    self-host, set `default-host` for every user and machine that runs the CLI, or pass the full topic URL
+    (e.g. `ntfy publish ntfy.myhost.com/mytopic "Hi"`).
+
 ## Publish messages
 You can send messages with the ntfy CLI using the `ntfy publish` command (or any of its aliases `pub`, `send` or 
 `trigger`). There are a lot of examples on the page about [publishing messages](../publish.md), but here are a few
@@ -268,6 +273,12 @@ I hope this shows how powerful this command is. Here's a short video that demons
 If most (or all) of your subscriptions use the same credentials, you can set defaults in `client.yml`. Use `default-user` and `default-password` or `default-token` (but not both).
 You can also specify a `default-command` that will run when a message is received. If a subscription does not include credentials to use or does not have a command, the defaults
 will be used, otherwise, the subscription settings will override the defaults.
+
+!!! info
+    Adding `--poll` makes each subscription a single request instead of a stream, and it is otherwise treated the same:
+    its `if:` filters are applied, and its `command` (or `default-command`) runs for every message returned. Earlier
+    versions ignored both when polling and always printed the raw JSON instead, so a `client.yml` with a
+    `default-command` will now run that command on `ntfy subscribe --poll --from-config`.
 
 !!! warning
     Because the `default-user`, `default-password`, and `default-token` will be sent for each topic that does not have its own username/password (even if the topic does not

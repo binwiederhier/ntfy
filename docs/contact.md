@@ -35,7 +35,10 @@ Please include your ntfy.sh username when contacting support so we can verify yo
 
 ## Security issues
 
-If you discover a security vulnerability, please report it responsibly via [security@mail.ntfy.sh](mailto:security@mail.ntfy.sh). See also: [SECURITY.md](https://github.com/binwiederhier/ntfy/blob/main/SECURITY.md).
+If you discover a security vulnerability, please report it privately by
+[opening a GitHub security advisory](https://github.com/binwiederhier/ntfy/security/advisories/new) (preferred). If you
+cannot open an advisory, please email [security@mail.ntfy.sh](mailto:security@mail.ntfy.sh) instead. Please do not open a
+public issue. See also: [SECURITY.md](https://github.com/binwiederhier/ntfy/blob/main/SECURITY.md).
 
 ## Abuse reports
 

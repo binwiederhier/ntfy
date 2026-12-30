@@ -38,13 +38,11 @@ type Device struct {
 	Received          Received
 }
 
-// Received counts the app's messages over the last 24 hours by the path each first arrived on, so a flip from FCM
-// topics to device delivery shows whether messages still arrive by push (poll means push missed them)
+// Received counts the FCM messages the app got over the last 24 hours by FCM path, so a flip from FCM topics to device
+// delivery shows whether pushes still arrive
 type Received struct {
 	Topic  int // FCM topic message
 	Device int // FCM message to the device's FID
-	Stream int // Instant delivery (WebSocket or JSON stream)
-	Poll   int // Poll, i.e. missed by push
 }
 
 // Target is a device registered for a topic, as read by the Firebase service. The user fields are those that read
@@ -57,6 +55,7 @@ type Target struct {
 	UserName      string
 	UserRole      string
 	UserSyncTopic string
+	TermsAccepted int64 // Unix time the user last accepted the terms of service; 0 if never
 }
 
 // Context returns the logging context for the device; the ID and FID are secrets, so only prefixes are logged

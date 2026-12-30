@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -131,6 +132,18 @@ func (s *Server) ensureAdmin(next handleFunc) handleFunc {
 	})
 }
 
+// ensureTermsAccepted rejects users who did not accept the terms of service by the deadline. It is for the
+// account endpoints that change a user's topics; for requests to a topic, userManager.Authorize checks this.
+// Without it, they could open a reserved topic to everyone, and then use it anonymously.
+func (s *Server) ensureTermsAccepted(next handleFunc) handleFunc {
+	return s.ensureUserManager(func(w http.ResponseWriter, r *http.Request, v *visitor) error {
+		if s.userManager.TermsOverdue(v.User()) {
+			return s.termsNotAcceptedError()
+		}
+		return next(w, r, v)
+	})
+}
+
 func (s *Server) ensureCallsEnabled(next handleFunc) handleFunc {
 	return func(w http.ResponseWriter, r *http.Request, v *visitor) error {
 		if s.config.TwilioAccount == "" || s.userManager == nil {
@@ -198,9 +211,22 @@ func (s *Server) authorizeTopic(next handleFunc, perm user.Permission) handleFun
 		for _, t := range topics {
 			if err := s.userManager.Authorize(u, t.ID, perm); err != nil {
 				logvr(v, r).With(t).Err(err).Debug("Access to topic %s not authorized", t.ID)
-				return errHTTPForbidden.With(t)
+				return s.forbiddenError(err).With(t)
 			}
 		}
 		return next(w, r, v)
 	}
+}
+
+// forbiddenError returns the HTTP error for an error of userManager.Authorize
+func (s *Server) forbiddenError(err error) *errHTTP {
+	if errors.Is(err, user.ErrTermsNotAccepted) {
+		return s.termsNotAcceptedError()
+	}
+	return errHTTPForbidden
+}
+
+// termsNotAcceptedError returns errHTTPForbiddenTermsNotAccepted with a link to the server's terms of service
+func (s *Server) termsNotAcceptedError() *errHTTP {
+	return errHTTPForbiddenTermsNotAccepted.WithLink(s.config.TermsURL)
 }

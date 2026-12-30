@@ -229,9 +229,14 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Selfhost.dev](https://selfhost.dev/deploy/ntfy/) - One-click ntfy server on Selfhost.dev
 - [Hmunmawi](https://github.com/priyevsingh/hmunmawi) - Mac menu bar app that sends App Store Connect alerts (reviews, sales, release status) via ntfy (Swift)
 - [Jupiter USDC Price Alerts](https://github.com/Nicxx2/jupiter-usdc-price-alerts) - Self-hosted Solana token price and RSI alerts, with an ntfy topic per token
+- [sahko-ntfy](https://github.com/wiks-sq/sahko-ntfy) - Finnish electricity spot price alerts: daily cheapest block and price-spike warnings (Python)
+- [Vestigo](https://github.com/cmgfender/playtracker) - Self-hosted video game playtime tracker; sends milestones, 100% completions and a weekly summary to an ntfy topic (JS)
+- [Strait](https://github.com/daniad6/strait) - Lets a friend use your home internet connection directly, device to device, with no server or relay; uses ntfy topics (ntfy.sh or your own server) to exchange sealed, encrypted meeting info before connecting (Rust)
+- [cpanel-ntfy](https://github.com/arabyhost/cpanel-ntfy) - Alerts from inside a cPanel hosting account: disk space, sites down, certificates, PHP errors and failed cron jobs, without root (PHP)
 
 ## Blog + forum posts
 
+- [How to get cPanel alerts on your phone](https://arabyhost.com/en/guides/cpanel-ntfy-alerts/) - arabyhost.com - 12/2026
 - [How to know if an EA is working on MT5, and get a phone alert when the terminal stops](https://techkick.me/blog/how-to-know-if-ea-is-working) - techkick.me - 12/2026
 - [Self-host ntfy on a managed VPS: push notifications from your own server](https://www.simafri.com/en/guides/self-host-ntfy/) - simafri.com - 11/2026
 - [Get a free alert when a web page changes (price, stock, version), using GitHub Actions](https://caelum-kr-11.github.io/blog/website-change-alert-github-actions.html) - caelum-kr-11.github.io - 11/2026

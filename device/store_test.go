@@ -72,7 +72,7 @@ func newTestDevice(fid string, topics ...string) *device.Device {
 // register looks up the row and creates or updates it, as the server does
 func register(t *testing.T, store *device.Store, d *device.Device) string {
 	t.Helper()
-	existing, err := store.Lookup(d.ID, d.FID)
+	existing, _, err := store.Lookup(d.ID, d.FID)
 	require.Nil(t, err)
 	if existing == "" {
 		id, _, err := store.Create(d)
@@ -165,15 +165,19 @@ func TestStoreCreate(t *testing.T) {
 
 func TestStoreTargetsCarryUser(t *testing.T) {
 	forEachBackendWithUsers(t, func(t *testing.T, store *device.Store, _ *db.DB, manager *user.Manager) {
-		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false, false))
-		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false, false))
+		require.Nil(t, manager.AddUser("phil", "phil", user.RoleAdmin, false, true))
+		require.Nil(t, manager.AddUser("ben", "ben", user.RoleUser, false, true))
+		require.Nil(t, manager.AddUser("john", "john", user.RoleUser, false, false))
 		phil, err := manager.User("phil")
 		require.Nil(t, err)
 		ben, err := manager.User("ben")
 		require.Nil(t, err)
+		john, err := manager.User("john")
+		require.Nil(t, err)
 		users := map[string]string{
 			"fid-phil": phil.ID,
 			"fid-ben":  ben.ID,
+			"fid-john": john.ID,
 			"fid-gone": "u_doesnotexist",
 			"fid-anon": "",
 		}
@@ -186,7 +190,7 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 
 		targets, err := store.TargetsForTopic(context.Background(), "news")
 		require.Nil(t, err)
-		require.Len(t, targets, 4)
+		require.Len(t, targets, 5)
 		byFID := make(map[string]*device.Target)
 		for _, target := range targets {
 			byFID[target.FID] = target
@@ -194,9 +198,14 @@ func TestStoreTargetsCarryUser(t *testing.T) {
 		require.Equal(t, "phil", byFID["fid-phil"].UserName)
 		require.Equal(t, string(user.RoleAdmin), byFID["fid-phil"].UserRole)
 		require.Equal(t, phil.SyncTopic, byFID["fid-phil"].UserSyncTopic)
+		require.WithinDuration(t, time.Now(), phil.TermsAccepted, 5*time.Second)
+		require.Equal(t, phil.TermsAccepted.Unix(), byFID["fid-phil"].TermsAccepted)
+		require.Equal(t, "john", byFID["fid-john"].UserName)
+		require.Equal(t, int64(0), byFID["fid-john"].TermsAccepted) // Never accepted
 		for _, fid := range []string{"fid-ben", "fid-gone", "fid-anon"} {
 			require.Equal(t, "", byFID[fid].UserName, fid) // Deleted, unknown and anonymous devices read as anonymous
 			require.Equal(t, "", byFID[fid].UserRole, fid)
+			require.Equal(t, int64(0), byFID[fid].TermsAccepted, fid)
 		}
 	})
 }
@@ -253,7 +262,7 @@ func TestStoreUpdateFIDMovesFromOtherRow(t *testing.T) {
 
 		require.Empty(t, targetFIDs(t, store, "news"))
 		require.Equal(t, []string{"fidB"}, targetFIDs(t, store, "alerts"))
-		existing, err := store.Lookup(idB, "")
+		existing, _, err := store.Lookup(idB, "")
 		require.Nil(t, err)
 		require.Equal(t, "", existing)
 		count, err := store.Count()
@@ -266,19 +275,21 @@ func TestStoreLookup(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))
 
-		existing, err := store.Lookup(id, "other")
+		existing, existingFID, err := store.Lookup(id, "other")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		require.Equal(t, "fid1", existingFID) // The row's FID, not the one asked for
+
+		existing, existingFID, err = store.Lookup("", "fid1")
+		require.Nil(t, err)
+		require.Equal(t, id, existing)
+		require.Equal(t, "fid1", existingFID)
+
+		existing, _, err = store.Lookup("d_unknownunknownunknownun", "fid1")
 		require.Nil(t, err)
 		require.Equal(t, id, existing)
 
-		existing, err = store.Lookup("", "fid1")
-		require.Nil(t, err)
-		require.Equal(t, id, existing)
-
-		existing, err = store.Lookup("d_unknownunknownunknownun", "fid1")
-		require.Nil(t, err)
-		require.Equal(t, id, existing)
-
-		existing, err = store.Lookup("", "fid2")
+		existing, _, err = store.Lookup("", "fid2")
 		require.Nil(t, err)
 		require.Equal(t, "", existing)
 	})
@@ -368,7 +379,7 @@ func TestStoreCreateFailsIfFIDExists(t *testing.T) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))
 		_, _, err := store.Create(newTestDevice("fid1", "news"))
 		require.ErrorIs(t, err, device.ErrExists)
-		existing, err := store.Lookup("", "fid1")
+		existing, _, err := store.Lookup("", "fid1")
 		require.Nil(t, err)
 		require.Equal(t, id, existing)
 		require.Equal(t, []string{"fid1"}, targetFIDs(t, store, "alerts"))
@@ -625,9 +636,9 @@ func createWithAge(t *testing.T, store *device.Store, d *db.DB, fid, delivery st
 func TestStoreSavesReceivedCounts(t *testing.T) {
 	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
 		dev := newTestDevice("fid1", "news")
-		dev.Received = device.Received{Topic: 1, Device: 2, Stream: 3, Poll: 4}
+		dev.Received = device.Received{Topic: 1, Device: 2}
 		id := register(t, store, dev)
-		require.Equal(t, device.Received{Topic: 1, Device: 2, Stream: 3, Poll: 4}, receivedCounts(t, d, id))
+		require.Equal(t, device.Received{Topic: 1, Device: 2}, receivedCounts(t, d, id))
 
 		// A registration replaces the counts: they are the app's sums over the last 24 hours
 		dev.Received = device.Received{Device: 7}
@@ -639,7 +650,7 @@ func TestStoreSavesReceivedCounts(t *testing.T) {
 func receivedCounts(t *testing.T, d *db.DB, id string) device.Received {
 	t.Helper()
 	var r device.Received
-	row := d.QueryRow(`SELECT received_topic, received_device, received_stream, received_poll FROM device WHERE id = $1`, id)
-	require.Nil(t, row.Scan(&r.Topic, &r.Device, &r.Stream, &r.Poll))
+	row := d.QueryRow(`SELECT received_topic, received_device FROM device WHERE id = $1`, id)
+	require.Nil(t, row.Scan(&r.Topic, &r.Device))
 	return r
 }

@@ -1,18 +1,21 @@
 import { useParams } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import subscriptionManager from "../app/SubscriptionManager";
 import { disallowedTopic, expandSecureUrl, topicUrl } from "../app/utils";
 import routes from "./routes";
+import api from "../app/Api";
+import userManager from "../app/UserManager";
 import connectionManager from "../app/ConnectionManager";
 import poller from "../app/Poller";
 import pruner from "../app/Pruner";
 import session from "../app/Session";
 import accountApi from "../app/AccountApi";
 import versionChecker from "../app/VersionChecker";
-import { UnauthorizedError } from "../app/errors";
+import { TermsNotAcceptedError, UnauthorizedError } from "../app/errors";
 import notifier from "../app/Notifier";
 import prefs from "../app/Prefs";
+import terms, { TERMS_STATE } from "../app/Terms";
 import { EVENT_MESSAGE_DELETE, EVENT_MESSAGE_CLEAR, SW_PERIODIC_SYNC_EXTEND_TOKEN_TAG } from "../app/events";
 
 /**
@@ -23,14 +26,20 @@ import { EVENT_MESSAGE_DELETE, EVENT_MESSAGE_CLEAR, SW_PERIODIC_SYNC_EXTEND_TOKE
  * When Web Push is enabled, we do not need to connect to our home server via WebSocket, since notifications
  * will be delivered via Web Push. However, we still need to connect to other servers via WebSocket, or for internal
  * topics, such as sync topics (st_...).
+ *
+ * If the user is overdue to accept the terms of service, we do not connect to our home server at all.
  */
-export const useConnectionListeners = (account, subscriptions, users, webPushTopics) => {
+export const useConnectionListeners = (account, subscriptions, users, webPushTopics, termsState) => {
+  const overdue = termsState === TERMS_STATE.OVERDUE;
   const wsSubscriptions = useMemo(
-    () => (subscriptions && webPushTopics ? subscriptions.filter((s) => !webPushTopics.includes(s.topic)) : []),
+    () =>
+      subscriptions && webPushTopics
+        ? subscriptions.filter((s) => !webPushTopics.includes(s.topic) && !(overdue && s.baseUrl === config.base_url))
+        : [],
     // wsSubscriptions should stay stable unless the list of subscription IDs changes. Without the memo, the connection
     // listener calls a refresh for no reason. This isn't a problem due to the makeConnectionId, but it triggers an
     // unnecessary recomputation for every received message.
-    [JSON.stringify({ subscriptions: subscriptions?.map(({ id }) => id), webPushTopics })],
+    [JSON.stringify({ subscriptions: subscriptions?.map(({ id }) => id), webPushTopics, overdue })],
   );
 
   // Register listeners for incoming messages, and connection state changes
@@ -117,13 +126,34 @@ export const useConnectionListeners = (account, subscriptions, users, webPushTop
   }, [wsSubscriptions, users]);
 };
 
+// Checks read access to a topic on this server, with the saved user if there is one. Returns null if access is
+// granted, or the topic and the user that was denied (no username means nobody is logged in).
+const checkAccess = async (topic) => {
+  const user = await userManager.get(config.base_url); // May be undefined
+  try {
+    if (await api.topicAuth(config.base_url, topic, user)) {
+      return null;
+    }
+  } catch (e) {
+    console.log(`[Hooks] Checking access to ${topicUrl(config.base_url, topic)} failed`, e);
+    return null; // Subscribe anyway, the connection retries
+  }
+  return { topic, username: user?.username };
+};
+
 /**
  * Automatically adds a subscription if we navigate to a page that has not been subscribed to.
  * This will only be run once after the initial page load.
+ *
+ * If the topic cannot be read, it is returned as accessDenied (topic and username) instead, for the caller to ask for
+ * a login, or to show an error if a user is logged in already. This is only done for topics on this server, so that
+ * a link cannot ask for a password to another server.
  */
 export const useAutoSubscribe = (subscriptions, selected) => {
   const [hasRun, setHasRun] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(null);
   const params = useParams();
+  const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
 
   useEffect(() => {
     const loaded = subscriptions !== null && subscriptions !== undefined;
@@ -133,9 +163,13 @@ export const useAutoSubscribe = (subscriptions, selected) => {
     setHasRun(true);
     const eligible = params.topic && !selected && !disallowedTopic(params.topic);
     if (eligible) {
-      const baseUrl = params.baseUrl ? expandSecureUrl(params.baseUrl) : config.base_url;
       console.log(`[Hooks] Auto-subscribing to ${topicUrl(baseUrl, params.topic)}`);
       (async () => {
+        const denied = baseUrl === config.base_url ? await checkAccess(params.topic) : null;
+        if (denied) {
+          setAccessDenied(denied);
+          return;
+        }
         const subscription = await subscriptionManager.upsert(baseUrl, params.topic);
         if (session.exists()) {
           try {
@@ -144,13 +178,25 @@ export const useAutoSubscribe = (subscriptions, selected) => {
             console.log(`[Hooks] Auto-subscribing failed`, e);
             if (e instanceof UnauthorizedError) {
               await session.resetAndRedirect(routes.login);
+            } else if (e instanceof TermsNotAcceptedError) {
+              // Accepting the terms reloads the page (see TermsDialog), which subscribes again. If we kept the
+              // subscription, that would be skipped, and the next account sync would remove it.
+              await subscriptionManager.remove(subscription);
+              return;
             }
           }
         }
         poller.pollInBackground(subscription); // Dangle!
       })();
     }
-  }, [params, subscriptions, selected, hasRun]);
+  }, [params, baseUrl, subscriptions, selected, hasRun]);
+
+  // The user may have moved on to another topic during the check
+  const pending = baseUrl === config.base_url && accessDenied?.topic === params.topic;
+  return {
+    accessDenied: pending ? accessDenied : null,
+    clearAccessDenied: () => setAccessDenied(null),
+  };
 };
 
 const webPushBroadcastChannel = new BroadcastChannel("web-push-broadcast");
@@ -219,12 +265,14 @@ const useWebPushListener = (topics) => {
   });
 };
 
+const noTopics = [];
+
 /**
  * Hook to return a list of Web Push enabled topics using a live query. This hook will return an empty list if
  * permissions are not granted, or if the browser does not support Web Push. Notification permissions are acted upon
- * automatically.
+ * automatically. If the user is overdue to accept the terms of service, the browser is unsubscribed until they do.
  */
-export const useWebPushTopics = () => {
+export const useWebPushTopics = (termsState) => {
   const pushPossible = useNotificationPermissionListener(() => notifier.pushPossible());
 
   const topics = useLiveQuery(
@@ -233,7 +281,7 @@ export const useWebPushTopics = () => {
     [pushPossible],
   );
 
-  useWebPushListener(topics);
+  useWebPushListener(termsState === TERMS_STATE.OVERDUE ? noTopics : topics);
 
   return topics;
 };
@@ -381,4 +429,69 @@ export const useVersionChangeListener = (onVersionChange) => {
       versionChecker.resetListener();
     };
   }, [onVersionChange]);
+};
+
+const maxTimeoutMillis = 2 ** 31 - 1; // setTimeout() fires right away for anything above, i.e. about 24 days
+
+/**
+ * Returns the user whose credentials are saved for our server although nobody is logged in, e.g. by the
+ * subscribe dialog, and their account. We publish and subscribe as that user, so the terms of service
+ * have to be accepted for that account. The account is undefined until it is known, and null if there is
+ * none: no credentials are saved, or the server does not accept them.
+ */
+const useSavedAccount = (users, updates) => {
+  const [fetched, setFetched] = useState({ user: null, account: null });
+  const user = session.exists() ? undefined : users?.find((u) => u.baseUrl === config.base_url);
+
+  useEffect(() => {
+    if (!user || !terms.enabled()) {
+      return () => {};
+    }
+    let outdated = false;
+    (async () => {
+      try {
+        const account = await accountApi.getForUser(user);
+        if (!outdated) {
+          setFetched({ user, account });
+        }
+      } catch (e) {
+        console.log(`[useSavedAccount] Error fetching account of saved user`, e);
+      }
+    })();
+    return () => {
+      outdated = true;
+    };
+  }, [user, updates]);
+
+  if (!user) {
+    return [null, users ? null : undefined]; // Not known until the users were loaded
+  }
+  return [user, fetched.user === user ? fetched.account : undefined];
+};
+
+/**
+ * Returns whether the user still has to accept the terms of service (see Terms.js), the user with saved
+ * credentials if that is who has to accept them (see useSavedAccount), and a function to check again,
+ * e.g. once they did. It updates when the deadline passes.
+ */
+export const useTermsState = (account, users) => {
+  const [updates, setUpdates] = useState(0);
+  const update = useCallback(() => setUpdates((prev) => prev + 1), []);
+  const [savedUser, savedAccount] = useSavedAccount(users, updates);
+  const state = terms.state(session.exists() ? account : savedAccount);
+
+  useEffect(() => {
+    if (state !== TERMS_STATE.DUE || !config.terms_accept_deadline) {
+      return () => {};
+    }
+    let timer;
+    const wait = () => {
+      const remaining = config.terms_accept_deadline * 1000 - Date.now();
+      timer = setTimeout(remaining > maxTimeoutMillis ? wait : update, Math.min(Math.max(remaining, 0), maxTimeoutMillis));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [state, update]);
+
+  return { state, savedUser: savedAccount ? savedUser : null, update };
 };

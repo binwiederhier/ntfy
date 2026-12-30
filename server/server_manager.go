@@ -21,6 +21,8 @@ func (s *Server) execManager() {
 		s.pruneAndNotifyWebPushSubscriptions()
 		s.pruneDevices()
 		s.countDevices()
+	} else {
+		clearDeviceGauges()
 	}
 
 	// Message count

@@ -1821,14 +1821,15 @@ of your terms. When it is set:
 When `terms-url` is unset (the default), signup works as before.
 
 Accounts created by an admin (e.g. via `ntfy user add`), and accounts that existed before `terms-url` was set, have no
-acceptance stored. To ask these users to accept your terms, and to ask everyone again when the terms change, also set:
+acceptance stored. To ask these users to accept your terms, and to ask all users again when the terms change, also set:
 
-* `terms-last-updated`: when the terms last changed. The web app asks everyone except admins who has not accepted them
-  since then. Users can put it off, but are asked again with the next page load.
+* `terms-last-updated`: when the terms last changed. The web app asks users with an account who have not accepted them
+  since then, except admins. Users can put it off, but are asked again with the next page load. Anonymous users are not
+  asked.
 * `terms-accept-deadline`: from then on, accounts that have not accepted the terms cannot publish or subscribe (HTTP 403,
   ntfy error code 40303) until they do, in the web app or via `POST /v1/account/terms`. Their open connections are closed
-  within a minute. This requires `enable-login` and the web app. Anonymous users are asked, but never blocked, and messages
-  to public topics may still reach phones via Firebase.
+  within a minute. This requires `enable-login` and the web app. Messages to public topics may still reach phones
+  via Firebase.
 
 Both are a date (midnight UTC) or an RFC 3339 timestamp (e.g. `2027-02-01T18:00:00Z`).
 

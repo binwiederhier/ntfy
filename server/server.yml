@@ -386,12 +386,11 @@
 # - terms-url: If set, users must accept the terms of service at this URL to sign up. The web app shows a
 #   required checkbox linking to it, and the time of acceptance is stored with the new account. Accounts
 #   created by an admin are not asked at signup.
-# - terms-last-updated: When the terms last changed. The web app asks everyone who has not accepted them since
-#   then, including accounts that never did, to accept them. Admins are exempt.
+# - terms-last-updated: When the terms last changed. The web app asks users with an account who have not accepted
+#   them since then, or never did, to accept them. Admins are exempt, and anonymous users are not asked.
 # - terms-accept-deadline: Until then, users can dismiss that question. Afterwards, users who have not accepted
-#   the terms cannot publish or subscribe anymore (HTTP 403) until they do. Anonymous users are only asked in
-#   the web app, and never blocked. If unset, users are asked, but never blocked. Requires enable-login, and
-#   the web app (see web-root), since that is where users accept the terms.
+#   the terms cannot publish or subscribe anymore (HTTP 403) until they do. If unset, users are asked, but never
+#   blocked. Requires enable-login, and the web app (see web-root), since that is where users accept the terms.
 # - privacy-url, legal-notice-url: If set, the web app links to the privacy policy and the legal notice
 #   (imprint) at these URLs. Some countries (e.g. Germany) require them.
 #

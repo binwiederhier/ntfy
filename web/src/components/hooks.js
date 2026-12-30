@@ -438,13 +438,13 @@ const useSavedAccount = (users, updates) => {
 /**
  * Returns whether the user still has to accept the terms of service (see Terms.js), the user with saved
  * credentials if that is who has to accept them (see useSavedAccount), and a function to check again,
- * e.g. once they did. It updates when the deadline passes, and when another tab accepts.
+ * e.g. once they did. It updates when the deadline passes.
  */
 export const useTermsState = (account, users) => {
   const [updates, setUpdates] = useState(0);
   const update = useCallback(() => setUpdates((prev) => prev + 1), []);
   const [savedUser, savedAccount] = useSavedAccount(users, updates);
-  const state = session.exists() ? terms.state(account) : terms.state(savedAccount, savedAccount !== null);
+  const state = terms.state(session.exists() ? account : savedAccount);
 
   useEffect(() => {
     if (state !== TERMS_STATE.DUE || !config.terms_accept_deadline) {
@@ -458,11 +458,6 @@ export const useTermsState = (account, users) => {
     wait();
     return () => clearTimeout(timer);
   }, [state, update]);
-
-  useEffect(() => {
-    window.addEventListener("storage", update); // Only fires for changes made by other tabs
-    return () => window.removeEventListener("storage", update);
-  }, [update]);
 
   return { state, savedUser: savedAccount ? savedUser : null, update };
 };

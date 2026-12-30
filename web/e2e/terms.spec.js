@@ -1,4 +1,4 @@
-import { test, expect, account, apiToken, subscribe } from "./fixtures.js";
+import { test, expect, account, apiToken, login, subscribe } from "./fixtures.js";
 import { baseURL, password, unique } from "./env.js";
 
 // When the terms changed and the deadline are only set in the page, or every other spec would see the
@@ -41,36 +41,33 @@ test.beforeEach(({ serverConfig }) => {
   test.skip(!serverConfig.terms_url, "terms-url not set");
 });
 
-test.describe("terms dialog, anonymous", () => {
-  test("is not shown unless the server sets when the terms changed", async ({ page }) => {
+test("anonymous users are not asked to accept the terms", async ({ page }) => {
+  await setTerms(page, { deadline: now() - 60 });
+  await page.goto("/app");
+  await subscribe(page, unique("topic"));
+  await expect(termsDialog(page)).toHaveCount(0);
+});
+
+test.describe("terms dialog, logged in", () => {
+  test("is not shown unless the server sets when the terms changed", async ({ page, users }) => {
     await setTerms(page, { lastUpdated: 0 });
-    await page.goto("/app");
-    await expect(page.getByRole("button", { name: "Subscribe to topic" })).toBeVisible();
+    await login(page, await users.create());
     await expect(termsDialog(page)).toHaveCount(0);
   });
 
-  // The deadline has passed in this spec, but only applies to accounts
-  test("can always be dismissed, and comes back until accepted", async ({ page, serverConfig }) => {
-    await setTerms(page, { deadline: now() - 60 });
-    await page.goto("/app");
+  test("can be put off without a deadline, and comes back until accepted", async ({ page, users, serverConfig }) => {
+    await setTerms(page, {});
+    await loginToDialog(page, await users.create());
     await expect(termsDialog(page).getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", serverConfig.terms_url);
     await expect(termsDialog(page)).toContainText("you will be asked again");
     await expect(termsDialog(page).locator("strong")).toHaveCount(0); // No consequences
     await expect(termsDialog(page)).not.toContainText("left to accept");
     await button(page, "Later").click();
     await expect(termsDialog(page)).toBeHidden();
-    await subscribe(page, unique("topic")); // Everything still works
-
     await page.reload();
-    await button(page, "I agree").click();
-    await expect(termsDialog(page)).toBeHidden();
-    await page.reload();
-    await expect(page.getByRole("button", { name: "Subscribe to topic" })).toBeVisible();
-    await expect(termsDialog(page)).toHaveCount(0);
+    await expect(termsDialog(page)).toBeVisible();
   });
-});
 
-test.describe("terms dialog, logged in", () => {
   test("stores the acceptance with the account", async ({ page, request, users }) => {
     await setTerms(page, { deadline: now() + hour });
     const username = await users.create();
@@ -180,7 +177,7 @@ test.describe("terms dialog, topic link after the deadline", () => {
   });
 });
 
-// Topics are used as the saved user, so that account has to accept the terms, not the browser
+// Topics are used as the saved user, so that account has to accept the terms
 test.describe("terms dialog, saved credentials without a login", () => {
   const saveUser = async (page, username, pass) => {
     await page.goto("/settings");
@@ -194,9 +191,6 @@ test.describe("terms dialog, saved credentials without a login", () => {
     await fetched;
     await expect(dialog).toBeHidden();
   };
-
-  // The browser's acceptance must not count for the account
-  test.beforeEach(({ page }) => page.addInitScript((time) => localStorage.setItem("termsAccepted", time), String(now())));
 
   test("stores the acceptance with the account", async ({ page, request, users }) => {
     await setTerms(page, { deadline: now() + hour });

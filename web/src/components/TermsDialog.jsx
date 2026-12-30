@@ -5,7 +5,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import accountApi from "../app/AccountApi";
 import session from "../app/Session";
-import terms, { TERMS_STATE } from "../app/Terms";
+import { TERMS_STATE } from "../app/Terms";
 import { formatDateTime } from "../app/utils";
 import AccountContext from "./AccountContext";
 import DialogFooter from "./DialogFooter";
@@ -16,10 +16,10 @@ const dayMillis = 24 * 60 * 60 * 1000;
 
 /**
  * Asks users who have not accepted the server's current terms of service to do so. The dialog can be
- * dismissed, and comes back with the next page load. For users with an account, it stays after the
- * deadline until the terms are accepted. Only one page remains usable: the account page for logged-in
- * users, e.g. to delete the account, and the settings for users who did not log in, but saved their
- * credentials (props.savedUser), to remove those.
+ * dismissed, and comes back with the next page load. After the deadline, it stays until the terms are
+ * accepted. Only one page remains usable: the account page for logged-in users, e.g. to delete the
+ * account, and the settings for users who did not log in, but saved their credentials
+ * (props.savedUser), to remove those.
  */
 const TermsDialog = (props) => {
   const { t } = useTranslation();
@@ -31,10 +31,9 @@ const TermsDialog = (props) => {
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState("");
   const { savedUser } = props;
-  const hasAccount = session.exists() || !!savedUser;
   const overdue = props.state === TERMS_STATE.OVERDUE;
   const overdueRoute = savedUser ? routes.settings : routes.account;
-  const deadline = hasAccount ? config.terms_accept_deadline : 0; // Anonymous users are never blocked
+  const deadline = config.terms_accept_deadline;
   const daysLeft = Math.floor((deadline * 1000 - Date.now()) / dayMillis);
 
   // An error or a dismissal from before the deadline does not carry over
@@ -49,11 +48,7 @@ const TermsDialog = (props) => {
   const handleAccept = async () => {
     setAccepting(true);
     try {
-      if (hasAccount) {
-        await accountApi.acceptTerms(savedUser);
-      } else {
-        terms.acceptAnonymously();
-      }
+      await accountApi.acceptTerms(savedUser);
     } catch (e) {
       console.log(`[TermsDialog] Accepting the terms failed`, e);
       setError(t("terms_dialog_error"));
@@ -70,7 +65,7 @@ const TermsDialog = (props) => {
     setAccepting(false);
     if (session.exists()) {
       setAccount({ ...account, terms_accepted: config.terms_last_updated });
-    } else if (savedUser) {
+    } else {
       setDismissed(true); // Until the account is fetched again
     }
     props.onUpdate();

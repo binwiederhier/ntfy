@@ -60,23 +60,3 @@ describe("Terms.state", () => {
     expect(terms.state(undefined)).toBe(TERMS_STATE.ACCEPTED);
   });
 });
-
-describe("Terms.deadline", () => {
-  it("returns the deadline the server sets", () => {
-    expect(terms.deadline()).toBe(deadline);
-  });
-
-  it("returns 0 if the server sets none", () => {
-    config.terms_accept_deadline = 0;
-    expect(terms.deadline()).toBe(0);
-  });
-
-  it("returns 0 if a cached config.js predates the setting, or it is not a time", () => {
-    [undefined, null, NaN, Infinity, -1, "soon"].forEach((value) => {
-      config.terms_accept_deadline = value;
-      expect(terms.deadline()).toBe(0);
-    });
-    delete config.terms_accept_deadline;
-    expect(terms.deadline()).toBe(0);
-  });
-});

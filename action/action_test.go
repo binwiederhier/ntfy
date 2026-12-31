@@ -235,3 +235,11 @@ func TestParseActions_UppercaseActionWithPositionalURLOrValue(t *testing.T) {
 	require.Equal(t, "copy", actions[2].Action)
 	require.Equal(t, "1234", actions[2].Value)
 }
+
+func TestParseActions_NullJSONEntry(t *testing.T) {
+	_, err := Parse(`[null]`)
+	require.EqualError(t, err, "action entry cannot be null")
+
+	_, err = Parse(`[{"action":"view","label":"Open","url":"https://example.com"},null]`)
+	require.EqualError(t, err, "action entry cannot be null")
+}

@@ -92,7 +92,7 @@ const TermsDialog = (props) => {
         <DialogContentText>
           <Trans
             i18nKey={description}
-            values={{ date: formatDateTime(deadline, dateFormat, timeFormat) }}
+            values={{ date: deadline ? formatDateTime(deadline, dateFormat, timeFormat) : "" }}
             components={{
               Link: <Link href={config.terms_url} target="_blank" rel="noopener noreferrer" />,
             }}

@@ -460,5 +460,16 @@
     "account_usage_emails_none": "Mit diesem Konto können keine E-Mail-Benachrichtigungen gesendet werden",
     "prefs_users_dialog_base_url_invalid": "Ungültiges URL-Format. Muss mit http:// oder https:// beginnen",
     "prefs_users_dialog_base_url_exists": "Für diese Service-URL existiert bereits ein Benutzer",
-    "login_form_username_label": "Benutzername oder E-Mail-Adresse"
+    "login_form_username_label": "Benutzername oder E-Mail-Adresse",
+    "account_usage_limits_reset_at": "Die täglichen Nutzungslimits werden alle 24 Stunden zurückgesetzt, das nächste Mal um {{time}}",
+    "account_usage_limits_reset_rolling": "Die täglichen Nutzungslimits werden alle 24 Stunden zurückgesetzt",
+    "account_usage_approximate": "Die Nutzungszahlen werden alle paar Sekunden aktualisiert und können leicht verzögert sein.",
+    "prefs_appearance_date_format_title": "Datumsformat",
+    "prefs_appearance_date_format_iso8601": "ISO 8601",
+    "prefs_appearance_date_format_dmy": "Tag/Monat/Jahr",
+    "prefs_appearance_date_format_dmy_dot": "Tag.Monat.Jahr",
+    "prefs_appearance_date_format_mdy": "Monat/Tag/Jahr",
+    "prefs_appearance_time_format_title": "Zeitformat",
+    "prefs_appearance_time_format_12h": "12-Stunden",
+    "prefs_appearance_time_format_24h": "24-Stunden"
 }

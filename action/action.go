@@ -56,6 +56,9 @@ func Parse(s string) (actions []*model.Action, err error) {
 
 	// Add ID field, ensure correct uppercase/lowercase
 	for i := range actions {
+		if actions[i] == nil {
+			return nil, errors.New("action entry cannot be null")
+		}
 		actions[i].ID = util.RandomString(actionIDLength)
 		actions[i].Action = strings.ToLower(actions[i].Action)
 		actions[i].Method = strings.ToUpper(actions[i].Method)

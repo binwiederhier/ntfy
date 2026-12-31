@@ -47,10 +47,36 @@ describe("Terms.state", () => {
     expect(terms.state({ role: "user" })).toBe(TERMS_STATE.DUE);
   });
 
+  it("is never overdue if a cached config.js predates the deadline setting", () => {
+    delete config.terms_accept_deadline;
+    vi.setSystemTime(afterDeadline);
+    expect(terms.state({ role: "user" })).toBe(TERMS_STATE.DUE);
+  });
+
   it("does not ask admins, anonymous users, or before the account was fetched", () => {
     vi.setSystemTime(afterDeadline);
     expect(terms.state({ role: "admin" })).toBe(TERMS_STATE.ACCEPTED);
     expect(terms.state(null)).toBe(TERMS_STATE.ACCEPTED);
     expect(terms.state(undefined)).toBe(TERMS_STATE.ACCEPTED);
+  });
+});
+
+describe("Terms.deadline", () => {
+  it("returns the deadline the server sets", () => {
+    expect(terms.deadline()).toBe(deadline);
+  });
+
+  it("returns 0 if the server sets none", () => {
+    config.terms_accept_deadline = 0;
+    expect(terms.deadline()).toBe(0);
+  });
+
+  it("returns 0 if a cached config.js predates the setting, or it is not a time", () => {
+    [undefined, null, NaN, Infinity, -1, "soon"].forEach((value) => {
+      config.terms_accept_deadline = value;
+      expect(terms.deadline()).toBe(0);
+    });
+    delete config.terms_accept_deadline;
+    expect(terms.deadline()).toBe(0);
   });
 });

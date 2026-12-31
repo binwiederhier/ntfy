@@ -26,7 +26,7 @@ import PasswordReset from "./PasswordReset";
 import PasswordResetRequest from "./PasswordResetRequest";
 import initI18n from "../app/i18n"; // Translations!
 import prefs from "../app/Prefs";
-import { TERMS_STATE } from "../app/Terms";
+import terms, { TERMS_STATE } from "../app/Terms";
 import RTLCacheProvider from "./RTLCacheProvider";
 import session from "../app/Session";
 import AccountContext from "./AccountContext";
@@ -188,7 +188,7 @@ const Layout = () => {
         {termsState !== TERMS_STATE.OVERDUE && (
           <Messaging selected={selected} dialogOpenMode={sendDialogOpenMode} onDialogOpenModeChange={setSendDialogOpenMode} />
         )}
-        <TermsDialog state={termsState} savedUser={termsSavedUser} onUpdate={updateTerms} />
+        {terms.enabled() && <TermsDialog state={termsState} savedUser={termsSavedUser} onUpdate={updateTerms} />}
       </Box>
     </PrefCacheProvider>
   );

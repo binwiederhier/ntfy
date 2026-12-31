@@ -20,13 +20,24 @@ class Terms {
   }
 
   /**
+   * Returns the time (Unix timestamp) by which users have to accept the terms, or 0 if the server sets
+   * none. A config.js that the browser or a CDN cached before the server was upgraded does not have
+   * the setting at all.
+   */
+  deadline() {
+    const deadline = config.terms_accept_deadline;
+    return Number.isFinite(deadline) && deadline > 0 ? deadline : 0;
+  }
+
+  /**
    * Returns the TERMS_STATE of the account. It is not set for anonymous users, and until it was fetched.
    */
   state(account) {
     if (!this.enabled() || !account || account.role === Role.ADMIN || (account.terms_accepted || 0) >= config.terms_last_updated) {
       return TERMS_STATE.ACCEPTED;
     }
-    return config.terms_accept_deadline && Date.now() >= config.terms_accept_deadline * 1000 ? TERMS_STATE.OVERDUE : TERMS_STATE.DUE;
+    const deadline = this.deadline();
+    return deadline && Date.now() >= deadline * 1000 ? TERMS_STATE.OVERDUE : TERMS_STATE.DUE;
   }
 }
 

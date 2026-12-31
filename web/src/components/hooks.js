@@ -481,12 +481,13 @@ export const useTermsState = (account, users) => {
   const state = terms.state(session.exists() ? account : savedAccount);
 
   useEffect(() => {
-    if (state !== TERMS_STATE.DUE || !config.terms_accept_deadline) {
+    const deadline = terms.deadline();
+    if (state !== TERMS_STATE.DUE || !deadline) {
       return () => {};
     }
     let timer;
     const wait = () => {
-      const remaining = config.terms_accept_deadline * 1000 - Date.now();
+      const remaining = deadline * 1000 - Date.now();
       timer = setTimeout(remaining > maxTimeoutMillis ? wait : update, Math.min(Math.max(remaining, 0), maxTimeoutMillis));
     };
     wait();

@@ -36,7 +36,7 @@ test.describe("legal links", () => {
 test.describe("legal links with the upgrade banner", () => {
   // Payments are switched on in the served config only, as in navigation.spec.js
   test.beforeEach(async ({ page }) => {
-    await page.route("**/config.js", async (route) => {
+    await page.route("**/config.js?*", async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(/"enable_payments": false/, '"enable_payments": true');
       await route.fulfill({ response, body });

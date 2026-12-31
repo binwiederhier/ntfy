@@ -71,7 +71,7 @@ test.describe("signup", () => {
 
   test("no terms checkbox without terms-url", async ({ page }) => {
     // Only the served config changes: the server may still require the terms, so don't submit
-    await page.route("**/config.js", async (route) => {
+    await page.route("**/config.js?*", async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(/"terms_url": "[^"]*"/, '"terms_url": ""');
       await route.fulfill({ response, body });

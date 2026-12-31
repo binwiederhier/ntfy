@@ -324,6 +324,11 @@ func TestServer_WebEnabled(t *testing.T) {
 
 		rr = request(t, s2, "GET", "/config.js", "", nil)
 		require.Equal(t, 200, rr.Code)
+		require.Equal(t, "no-cache", rr.Header().Get("Cache-Control")) // Or the web app runs with the config of an older version
+
+		rr = request(t, s2, "GET", "/config.js?v=936accdd", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), "terms_accept_deadline")
 
 		rr = request(t, s2, "GET", "/sw.js", "", nil)
 		require.Equal(t, 200, rr.Code)

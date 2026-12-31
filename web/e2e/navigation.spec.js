@@ -6,7 +6,7 @@ test.describe("upgrade banner", () => {
   // the tier list (fetched by the upgrade dialog) is stubbed with just the free tier. Specs must
   // stay on one page load: once the service worker controls the page, it serves config.js itself.
   test.beforeEach(async ({ page }) => {
-    await page.route("**/config.js", async (route) => {
+    await page.route("**/config.js?*", async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(/"enable_payments": false/, '"enable_payments": true');
       await route.fulfill({ response, body });

@@ -24,6 +24,23 @@ const setTerms = (page, { lastUpdated = now() - hour, deadline = 0 }) =>
     { terms_last_updated: lastUpdated, terms_accept_deadline: deadline },
   );
 
+// Poses as a config.js that the browser or a CDN cached before the server was upgraded: settings that
+// came with later versions are missing from it
+const setStaleConfig = (page, { missing, lastUpdated }) =>
+  page.addInitScript(
+    (stale) => {
+      let config;
+      Object.defineProperty(window, "config", {
+        get: () => config,
+        set: (value) => {
+          config = { ...value, ...stale.terms };
+          stale.missing.forEach((key) => delete config[key]);
+        },
+      });
+    },
+    { missing, terms: lastUpdated ? { terms_last_updated: lastUpdated } : {} },
+  );
+
 const termsDialog = (page) => page.getByRole("dialog", { name: "Terms of Service" });
 const button = (page, name) => termsDialog(page).getByRole("button", { name, exact: true });
 
@@ -46,6 +63,26 @@ test("anonymous users are not asked to accept the terms", async ({ page }) => {
   await page.goto("/app");
   await subscribe(page, unique("topic"));
   await expect(termsDialog(page)).toHaveCount(0);
+});
+
+test.describe("config.js cached from before an upgrade", () => {
+  const crashed = (page) => page.getByText("Oh no, ntfy crashed");
+
+  test("does not crash the app if it has none of the terms settings", async ({ page, users }) => {
+    await setStaleConfig(page, { missing: ["terms_url", "terms_last_updated", "terms_accept_deadline"] });
+    await login(page, await users.create());
+    await expect(page.getByRole("button", { name: "Subscribe to topic" })).toBeVisible();
+    await expect(crashed(page)).toHaveCount(0);
+    await expect(termsDialog(page)).toHaveCount(0);
+  });
+
+  test("asks without a deadline if it has no deadline setting", async ({ page, users }) => {
+    await setStaleConfig(page, { missing: ["terms_accept_deadline"], lastUpdated: now() - hour });
+    await loginToDialog(page, await users.create());
+    await expect(crashed(page)).toHaveCount(0);
+    await expect(termsDialog(page)).toContainText("you will be asked again");
+    await expect(termsDialog(page)).not.toContainText("left to accept");
+  });
 });
 
 test.describe("terms dialog, logged in", () => {

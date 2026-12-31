@@ -47,6 +47,12 @@ describe("Terms.state", () => {
     expect(terms.state({ role: "user" })).toBe(TERMS_STATE.DUE);
   });
 
+  it("is never overdue if a cached config.js predates the deadline setting", () => {
+    delete config.terms_accept_deadline;
+    vi.setSystemTime(afterDeadline);
+    expect(terms.state({ role: "user" })).toBe(TERMS_STATE.DUE);
+  });
+
   it("does not ask admins, anonymous users, or before the account was fetched", () => {
     vi.setSystemTime(afterDeadline);
     expect(terms.state({ role: "admin" })).toBe(TERMS_STATE.ACCEPTED);

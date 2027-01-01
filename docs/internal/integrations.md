@@ -268,7 +268,7 @@ does). The app starts on `topic`, reads `requested_delivery` from the response, 
 default is, and sends to every device that reports `delivery = device`.
 
 **Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
-the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
+the last 72 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
 by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
 are at most that old.
 

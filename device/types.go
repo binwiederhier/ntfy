@@ -38,7 +38,7 @@ type Device struct {
 	Received          Received
 }
 
-// Received counts the FCM messages the app got over the last 24 hours by FCM path, so a flip from FCM topics to device
+// Received counts the FCM messages the app got over the last 72 hours by FCM path, so a flip from FCM topics to device
 // delivery shows whether pushes still arrive
 type Received struct {
 	Topic  int // FCM topic message

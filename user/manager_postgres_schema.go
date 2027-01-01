@@ -204,7 +204,7 @@ const (
 	`
 )
 
-// 13 -> 14: What the app received by FCM over the last 24 hours, by path (see device.Received)
+// 13 -> 14: What the app received by FCM over the last 72 hours, by path (see device.Received)
 const (
 	postgresMigrate13To14UpdateQueries = `
 		ALTER TABLE device ADD COLUMN received_topic INT NOT NULL DEFAULT 0;

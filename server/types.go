@@ -520,7 +520,7 @@ type apiDeviceRequest struct {
 	Version  string             `json:"version"`
 	Delivery string             `json:"delivery,omitempty"` // What the app does: "topic" (default) or "device"
 	Topics   []*apiDeviceTopic  `json:"topics"`
-	Received *apiDeviceReceived `json:"received,omitempty"` // Sums over the last 24 hours, see device.Received
+	Received *apiDeviceReceived `json:"received,omitempty"` // Sums over the last 72 hours, see device.Received
 }
 
 type apiDeviceReceived struct {

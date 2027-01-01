@@ -556,4 +556,7 @@ attachment sizes, topic creation, auth failures and account actions still apply.
   verified number (`40034`) and is refused for anonymous users (`40035`).
 - **Signup while logged in** (non-admin) is `40101` before the account bucket is consulted.
 - **Topic creation** charges only for topics not yet in `s.topics`; the global limit is checked first.
+  The map starts empty after a restart, so every topic costs its first visitor a token again. A
+  visitor without tokens is still let into a topic with cached messages (one `EXISTS` query, only
+  in that case), so that publishers with many topics behind one IP are not cut off after a restart.
 - **`MessageExpiryDuration` comes from the limits**, so a tier changes how long messages are cached.

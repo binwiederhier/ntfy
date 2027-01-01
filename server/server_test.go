@@ -1877,6 +1877,31 @@ func TestServer_TopicKeepaliveOnPoll(t *testing.T) {
 	})
 }
 
+func TestServer_StartupDoesNotLoadTopics(t *testing.T) {
+	// Topics are created when they are first used, not for every topic with cached messages at
+	// startup: listing those reads the whole message table, which took minutes on a large one (#2407)
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		c := newTestConfig(t, databaseURL)
+		s := newTestServer(t, c)
+		rr := request(t, s, "PUT", "/mytopic", "cached message", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, s.topics, "mytopic")
+		s.Stop()
+
+		// After a restart, the topic map is empty
+		s = newTestServer(t, c)
+		require.Empty(t, s.topics)
+
+		// The cached message is still served, and reading it creates the topic
+		rr = request(t, s, "GET", "/mytopic/json?poll=1", "", nil)
+		require.Equal(t, 200, rr.Code)
+		messages := toMessages(t, rr.Body.String())
+		require.Len(t, messages, 1)
+		require.Equal(t, "cached message", messages[0].Message)
+		require.Contains(t, s.topics, "mytopic")
+	})
+}
+
 func TestServer_UnifiedPushDiscovery(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfig(t, databaseURL))
@@ -3837,6 +3862,46 @@ func TestServer_VisitorTopicCreationLimit(t *testing.T) {
 	})
 }
 
+func TestServer_VisitorTopicCreationLimit_CachedTopicNotNew(t *testing.T) {
+	// A topic that left the topic map (restart, or expunged after topicExpungeAfter) but still has
+	// cached messages is not a new topic: a visitor without topic-creation tokens can still use it.
+	// Publishers with many topics behind one IP depend on that after a restart (see #2407).
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		c := newTestConfig(t, databaseURL)
+		c.VisitorTopicCreationLimitBurst = 1
+		c.VisitorTopicCreationLimitReplenish = time.Hour // Effectively no refill during the test
+		s := newTestServer(t, c)
+
+		// The only token goes to a topic that then has a cached message
+		rr := request(t, s, "PUT", "/cached-topic", "hi", nil)
+		require.Equal(t, 200, rr.Code)
+		forgetTopic(s, "cached-topic")
+
+		// A brand-new topic is throttled (42911), and is not created
+		rr = request(t, s, "PUT", "/fresh-topic", "hi", nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42911, toHTTPError(t, rr.Body.String()).Code)
+		require.NotContains(t, s.topics, "fresh-topic")
+
+		// Publishing to the topic with a cached message is not
+		rr = request(t, s, "PUT", "/cached-topic", "again", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, s.topics, "cached-topic")
+		forgetTopic(s, "cached-topic")
+
+		// Neither is reading it, also together with a topic that is in the topic map
+		rr = request(t, s, "PUT", "/fresh-topic", "hi", nil)
+		require.Equal(t, 429, rr.Code)
+		rr = request(t, s, "GET", "/cached-topic/json?poll=1", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Len(t, toMessages(t, rr.Body.String()), 2)
+		forgetTopic(s, "cached-topic")
+		rr = request(t, s, "GET", "/cached-topic,fresh-topic/json?poll=1", "", nil)
+		require.Equal(t, 429, rr.Code)
+		require.Equal(t, 42911, toHTTPError(t, rr.Body.String()).Code)
+	})
+}
+
 func TestServer_VisitorTopicCreationLimit_Refill(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		t.Parallel()
@@ -5479,6 +5544,13 @@ func newTestConfigWithAuthFile(t *testing.T, databaseURL string) *Config {
 	conf := newTestConfig(t, databaseURL)
 	conf = configureAuth(t, conf)
 	return conf
+}
+
+// forgetTopic removes a topic from the topic map, as the manager does with a stale topic
+func forgetTopic(s *Server, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.topics, id)
 }
 
 func newTestServer(t *testing.T, config *Config) *Server {

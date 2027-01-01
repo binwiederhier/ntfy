@@ -223,7 +223,7 @@ sequenceDiagram
 | Postgres pool | Only with `database-url`: `pg.Open` primary, `pg.OpenReplica` per replica, wrapped in `db.New` |
 | Message cache | `createMessageCache`: Nop store (cache disabled), Postgres, SQLite file, or SQLite in memory |
 | Web push store | Postgres or SQLite, only if `web-push-public-key` is set |
-| Topic map, counter | `messageCache.Topics()` pre-creates topics; `messageCache.Stats()` seeds `s.messages` |
+| Topic map, counter | The topic map starts empty (topics are created on first use, see section 3); `messageCache.Stats()` seeds `s.messages` |
 | Attachment store | `createAttachmentStore`: `s3://` selects S3, a directory the file store, else nil |
 | Twilio, ban feed | `ban.NewService` only if `ban-file` is set |
 | User manager | Only if `auth-file` is set or a Postgres pool exists |
@@ -436,7 +436,9 @@ stamps the process start as `ModTime` so `304 Not Modified` works.
 `s.mu` (RWMutex) guards `topics`, `messages` / `messagesHistory` and the listeners. Visitors are
 not stored on the server. `topicsFromIDs` takes the write lock (it may insert) and enforces
 `disallowed-topics`, `global-topic-limit` (default 15000) and the visitor's topic-creation bucket
-(42911; `v == nil` bypasses it, internal only). `topicsFromPath` de-duplicates and caps at 150
+(42911; `v == nil` bypasses it, internal only). A visitor that is out of tokens may still use a
+topic with cached messages (`messageCache.HasMessages`, asked only then): such a topic is not new,
+it only left the map (restart, expunge). `topicsFromPath` de-duplicates and caps at 150
 topics (40061). `allTopics` copies the map so scans run without `s.mu`.
 
 ### topic

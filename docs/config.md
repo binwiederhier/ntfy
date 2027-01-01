@@ -2079,7 +2079,8 @@ If `visitor-email-limit-replenish` is longer than a day, there is no daily limit
 To mitigate topic-enumeration / squatting attacks (where a single source pokes thousands of guessable
 topic names to inflate the server's in-memory topic map), there is a per-visitor limit on how many *new*
 topics each visitor can cause to be created. Touching topics that already exist in memory does not consume
-a token; only first-time insertions do.
+a token; only first-time insertions do. A visitor that has run out of tokens can still use topics that have
+cached messages, since those are not new (e.g. after a server restart, when no topic is in memory yet).
 
 * `visitor-topic-creation-limit-burst` is the initial bucket of new-topic tokens. Set to 0 to disable
   the limit entirely. Defaults to 100.

@@ -3428,6 +3428,10 @@ If you use [access tokens](#access-tokens), that will change the format of the e
 ntfy-$topic+$token@ntfy.sh
 ```
 
+Some mail providers do not accept `+` in addresses (e.g. as a forwarding target). In that case, you can attach the
+token with `.`, `-` or `_` instead, e.g. `ntfy-$topic-$token@ntfy.sh`. This only works with well-formed access
+tokens (`tk_...`), so regular topic names are never mistaken for a token.
+
 To use [username/password](https://docs.ntfy.sh/publish/#username-password), you can use SMTP PLAIN auth when authenticating
 to the ntfy server.
 

@@ -1440,6 +1440,48 @@ what's up
 	writeAndReadUntilLine(t, email, c, scanner, "250 2.0.0 OK: queued")
 }
 
+func TestSmtpBackend_PlaintextWithDashToken(t *testing.T) {
+	email := `EHLO example.com
+MAIL FROM: phil@example.com
+RCPT TO: ntfy-my-topic-tk_KLORUqSqvNRLpY11DfkHVbHu9NGG2@ntfy.sh
+DATA
+Subject: Very short mail
+
+what's up
+.
+`
+	s, c, _, scanner := newTestSMTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/my-topic", r.URL.Path)
+		require.Equal(t, "Very short mail", r.Header.Get("Title"))
+		require.Equal(t, "Bearer tk_KLORUqSqvNRLpY11DfkHVbHu9NGG2", r.Header.Get("Authorization"))
+		require.Equal(t, "what's up", readAll(t, r.Body))
+	})
+	defer s.Close()
+	defer c.Close()
+	writeAndReadUntilLine(t, email, c, scanner, "250 2.0.0 OK: queued")
+}
+
+func TestSmtpBackend_SplitTopicAndToken(t *testing.T) {
+	const tok = "tk_KLORUqSqvNRLpY11DfkHVbHu9NGG2"
+	for _, tc := range []struct{ local, topic, token string }{
+		{"mytopic", "mytopic", ""},
+		{"mytopic+" + tok, "mytopic", tok},
+		{"mytopic+anything", "mytopic", "anything"}, // "+" keeps its existing behavior
+		{"mytopic." + tok, "mytopic", tok},
+		{"mytopic-" + tok, "mytopic", tok},
+		{"mytopic_" + tok, "mytopic", tok},
+		{"my-topic-" + tok, "my-topic", tok},
+		{"mytopic-tk_short", "mytopic-tk_short", ""},                                               // not a well-formed token
+		{"mytopic-" + tok + "x", "mytopic-" + tok + "x", ""},                                       // token too long
+		{"mytopictk_KLORUqSqvNRLpY11DfkHVbHu9NGG2", "mytopictk_KLORUqSqvNRLpY11DfkHVbHu9NGG2", ""}, // no separator
+		{"-" + tok, "-" + tok, ""},                                                                 // empty topic
+	} {
+		topic, token := splitTopicAndToken(tc.local)
+		require.Equal(t, tc.topic, topic, tc.local)
+		require.Equal(t, tc.token, token, tc.local)
+	}
+}
+
 func TestSmtpBackend_PlaintextWithPlainAuth(t *testing.T) {
 	email := `EHLO example.com
 AUTH PLAIN dGVzdAB0ZXN0ADEyMzQ=

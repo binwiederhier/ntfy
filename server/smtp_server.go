@@ -22,6 +22,7 @@ import (
 	"github.com/microcosm-cc/bluemonday"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"
+	"heckel.io/ntfy/v2/user"
 )
 
 var (
@@ -133,11 +134,7 @@ func (s *smtpSession) Rcpt(to string, opts *smtp.RcptOptions) error {
 			to = strings.TrimPrefix(to, conf.SMTPServerAddrPrefix)
 		}
 		// If email contains token, split topic and token
-		if strings.Contains(to, "+") {
-			parts := strings.Split(to, "+")
-			to = parts[0]
-			token = parts[1]
-		}
+		to, token = splitTopicAndToken(to)
 		if !topicRegex.MatchString(to) {
 			return errInvalidTopic
 		}
@@ -147,6 +144,21 @@ func (s *smtpSession) Rcpt(to string, opts *smtp.RcptOptions) error {
 		s.mu.Unlock()
 		return nil
 	})
+}
+
+// splitTopicAndToken splits the local part of a recipient address (without prefix) into topic and access token.
+// The canonical form is "topic+token". Since some mail providers do not accept "+" in (forwarding) addresses,
+// the token may also be attached with ".", "-" or "_" (e.g. "topic-tk_..."), but only if the suffix is a
+// well-formed access token, so regular topic names are never split.
+func splitTopicAndToken(local string) (topic string, token string) {
+	if strings.Contains(local, "+") {
+		parts := strings.Split(local, "+")
+		return parts[0], parts[1]
+	}
+	if i := strings.LastIndex(local, "tk_"); i > 1 && strings.ContainsRune(".-_", rune(local[i-1])) && user.ValidToken(local[i:]) {
+		return local[:i-1], local[i:]
+	}
+	return local, ""
 }
 
 func (s *smtpSession) Data(r io.Reader) error {

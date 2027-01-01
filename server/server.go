@@ -1260,6 +1260,7 @@ func (s *Server) handlePublishInternal(w http.ResponseWriter, r *http.Request, v
 	if unifiedpush {
 		metrics.UnifiedPushPublishedSuccess.Inc()
 	}
+	logPublish(v, m)
 	metrics.MessagePublishDurationMillis.Set(float64(time.Since(start).Milliseconds()))
 	return m, nil
 }
@@ -1814,6 +1815,7 @@ func (s *Server) handleSubscribeHTTP(w http.ResponseWriter, r *http.Request, v *
 	if err := sub(v, model.NewOpenMessage(topicsStr)); err != nil { // Send out open message
 		return err
 	}
+	logSubscribe(v, topics)
 	if err := s.sendOldMessages(w, topics, since, scheduled, v, sub); err != nil {
 		return err
 	}
@@ -1974,6 +1976,7 @@ func (s *Server) handleSubscribeWS(w http.ResponseWriter, r *http.Request, v *vi
 	if err := sub(v, model.NewOpenMessage(topicsStr)); err != nil { // Send out open message
 		return err
 	}
+	logSubscribe(v, topics)
 	if err := s.sendOldMessages(w, topics, since, scheduled, v, sub); err != nil {
 		return err
 	}

@@ -31,6 +31,7 @@ import priority4 from "../img/priority-4.svg";
 import priority5 from "../img/priority-5.svg";
 import { formatBytes, maybeWithAuth, topicShortUrl, topicUrl, validTopic, validUrl } from "../app/utils";
 import { imageRegex } from "../app/notificationUtils";
+import { importWithReload } from "../app/lazyImport";
 import AttachmentIcon from "./AttachmentIcon";
 import DialogFooter from "./DialogFooter";
 import api from "../app/Api";
@@ -43,7 +44,7 @@ import AccountContext from "./AccountContext";
 
 // Loaded lazily so the full emoji dataset (~300 KB) is only fetched when the publish
 // dialog is opened, not in the initial app bundle (see EmojiPicker.jsx).
-const EmojiPicker = lazy(() => import("./EmojiPicker"));
+const EmojiPicker = lazy(() => importWithReload(() => import("./EmojiPicker")));
 
 const PublishDialog = (props) => {
   const theme = useTheme();

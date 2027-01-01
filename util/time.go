@@ -3,6 +3,7 @@ package util
 import (
 	"errors"
 	"github.com/olebedev/when"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -78,25 +79,27 @@ func ParseDuration(s string) (time.Duration, error) {
 		return d, nil
 	}
 	matches := durationStrRegex.FindStringSubmatch(s)
-	if matches != nil {
-		number, err := strconv.Atoi(matches[1])
-		if err != nil {
-			return 0, errInvalidDuration
-		}
-		switch unit := strings.ToLower(matches[2][0:1]); unit {
-		case "d":
-			return time.Duration(number) * 24 * time.Hour, nil
-		case "h":
-			return time.Duration(number) * time.Hour, nil
-		case "m":
-			return time.Duration(number) * time.Minute, nil
-		case "s":
-			return time.Duration(number) * time.Second, nil
-		default:
-			return 0, errInvalidDuration
-		}
+	if matches == nil {
+		return 0, errInvalidDuration
 	}
-	return 0, errInvalidDuration
+	var unit time.Duration
+	switch strings.ToLower(matches[2][:1]) {
+	case "d":
+		unit = 24 * time.Hour
+	case "h":
+		unit = time.Hour
+	case "m":
+		unit = time.Minute
+	case "s":
+		unit = time.Second
+	default:
+		return 0, errInvalidDuration
+	}
+	number, err := strconv.ParseInt(matches[1], 10, 64)
+	if err != nil || number > math.MaxInt64/int64(unit) {
+		return 0, errInvalidDuration
+	}
+	return time.Duration(number) * unit, nil
 }
 
 // FormatDuration formats a time.Duration into a human-readable string, e.g. "2d", "20h", "30m", "40s".

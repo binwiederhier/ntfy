@@ -63,3 +63,7 @@ module cache; the SDK is not in `go.mod`.
 
 These files are copyright Google, under the Apache License 2.0 (headers preserved in each file; the
 patch is the list of changes). ntfy's own [LICENSE](../LICENSE) is the same license.
+
+`make fcm-version-check` (part of `make update` and `make check`) prints a note when the SDK has a
+newer release than the one in `GENERATED_FROM`, and never fails. Dependabot cannot see a copy, so this
+note is how we learn about new versions; updating stays a manual step with a review of the diff.

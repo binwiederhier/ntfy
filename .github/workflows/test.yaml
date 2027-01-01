@@ -49,7 +49,7 @@ jobs:
         run: make web
       - name: Run web tests, formatting, vetting and linting
         if: matrix.part == 'checks'
-        run: make web-test web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check
+        run: make web-test web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check fcm-version-check
       - name: Run Go tests of the server package (race detector)
         if: matrix.part == 'server'
         run: go test -race ./server

@@ -93,7 +93,7 @@ clean: FORCE
 
 build: web docs cli
 
-update: web-deps-update cli-deps-update docs-deps-update go-check
+update: web-deps-update cli-deps-update docs-deps-update go-check fcm-version-check
 	docker pull alpine
 
 docker-dev:
@@ -291,9 +291,9 @@ cli-build-results:
 
 # Test/check targets
 
-check: test web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check
+check: test web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check fcm-version-check
 
-checkv: testv web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check
+checkv: testv web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check fcm-version-check
 
 test: cli-test web-test
 
@@ -377,6 +377,17 @@ fcm-check: FORCE
 			exit 1; \
 		fi; \
 	done
+
+# fcm-version-check is advisory only (never fails): it notes when the Firebase Admin SDK has a release
+# newer than the copy in firebase/fcm, since Dependabot cannot see a copy.
+
+fcm-version-check: FORCE
+	@latest=$$(cd /tmp && go list -m -f '{{.Version}}' $(FCM_SDK_MODULE)@latest 2>/dev/null); \
+	if [ -n "$$latest" ] && [ "$$latest" != "$(FCM_SDK_VERSION)" ]; then \
+		echo ""; \
+		echo "note: latest Firebase Admin SDK is $$latest, but firebase/fcm was copied from $(FCM_SDK_VERSION)."; \
+		echo "      to update: make update-fcm FCM_SDK_VERSION=$$latest, then review the diff."; \
+	fi
 
 # go-check is advisory only (never fails): it warns when the pinned Go (.go-version) is behind the
 # latest upstream release.

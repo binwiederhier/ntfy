@@ -47,6 +47,9 @@ const (
 	sqliteDeleteOtherDevicesWithFIDQuery = `DELETE FROM device WHERE fid = ? AND id <> ? RETURNING id`
 	sqliteInsertDeviceTopicQuery         = `INSERT INTO device_topic (device_id, topic) VALUES (?, ?)`
 	sqliteDeleteDeviceTopicAllQuery      = `DELETE FROM device_topic WHERE device_id = ?`
+	// The IDs are a JSON array, so that any number of them is one statement
+	sqliteDeleteDevicesQuery       = `DELETE FROM device WHERE id IN (SELECT value FROM json_each(?))`
+	sqliteDeleteDevicesTopicsQuery = `DELETE FROM device_topic WHERE device_id IN (SELECT value FROM json_each(?))`
 )
 
 // NewSQLiteStore creates a device store on the SQLite user database (auth-file), which holds the device tables
@@ -68,6 +71,8 @@ func NewSQLiteStore(d *db.DB) *Store {
 			deleteOtherDevicesWithFID:  sqliteDeleteOtherDevicesWithFIDQuery,
 			insertDeviceTopic:          sqliteInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:       sqliteDeleteDeviceTopicAllQuery,
+			deleteDevices:              sqliteDeleteDevicesQuery,
+			deleteDevicesTopics:        sqliteDeleteDevicesTopicsQuery,
 		},
 	}
 }

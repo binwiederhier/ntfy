@@ -48,6 +48,9 @@ const (
 	postgresDeleteOtherDevicesWithFIDQuery = `DELETE FROM device WHERE fid = $1 AND id <> $2 RETURNING id`
 	postgresInsertDeviceTopicQuery         = `INSERT INTO device_topic (device_id, topic) VALUES ($1, $2)`
 	postgresDeleteDeviceTopicAllQuery      = `DELETE FROM device_topic WHERE device_id = $1`
+	// The IDs are a JSON array, so that any number of them is one statement (and one prepared statement)
+	postgresDeleteDevicesQuery       = `DELETE FROM device WHERE id IN (SELECT jsonb_array_elements_text($1::JSONB))`
+	postgresDeleteDevicesTopicsQuery = `DELETE FROM device_topic WHERE device_id IN (SELECT jsonb_array_elements_text($1::JSONB))`
 )
 
 // NewPostgresStore creates a device store on the shared PostgreSQL pool, whose user schema holds the device tables
@@ -69,6 +72,8 @@ func NewPostgresStore(d *db.DB) *Store {
 			deleteOtherDevicesWithFID:  postgresDeleteOtherDevicesWithFIDQuery,
 			insertDeviceTopic:          postgresInsertDeviceTopicQuery,
 			deleteDeviceTopicAll:       postgresDeleteDeviceTopicAllQuery,
+			deleteDevices:              postgresDeleteDevicesQuery,
+			deleteDevicesTopics:        postgresDeleteDevicesTopicsQuery,
 		},
 	}
 }

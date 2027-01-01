@@ -3,6 +3,7 @@
     "data": {
       "event": "message_clear",
       "id": "msgid0000001",
+      "priority": "0",
       "sequence_id": "seq-1",
       "time": "1700000000",
       "topic": "mytopic"
@@ -15,6 +16,7 @@
     "data": {
       "event": "message_clear",
       "id": "msgid0000001",
+      "priority": "5",
       "sequence_id": "seq-1",
       "time": "1700000000",
       "topic": "mytopic"
@@ -30,6 +32,7 @@
     "data": {
       "event": "message_delete",
       "id": "msgid0000001",
+      "priority": "0",
       "sequence_id": "seq-1",
       "time": "1700000000",
       "topic": "mytopic"
@@ -42,6 +45,7 @@
     "data": {
       "event": "message_delete",
       "id": "msgid0000001",
+      "priority": "5",
       "sequence_id": "seq-1",
       "time": "1700000000",
       "topic": "mytopic"

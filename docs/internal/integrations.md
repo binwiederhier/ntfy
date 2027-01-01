@@ -168,7 +168,7 @@ iOS also gets `aps.alert` plus `mutable-content` so the Notification Service Ext
 |---|---|---|
 | `keepalive`, `open` | id, time, event, topic | background |
 | `poll_request` | id, time, event, topic, message (`newMessageBody`), poll_id | alert |
-| `message_delete`, `message_clear` | id, time, event, topic, sequence_id | background |
+| `message_delete`, `message_clear` | id, time, event, topic, sequence_id, priority | background |
 | `message` | id, time, event, topic, sequence_id, priority, tags, click, icon, title, message, content_type, encoding; optional actions (JSON), attachment_*, poll_id | alert |
 
 Background config: `apns-push-type: background`, `apns-priority: 5`, `content-available`. Priority 4 and up sets

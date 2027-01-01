@@ -110,6 +110,7 @@ func ActionData(m *model.Message) map[string]string {
 		"event":       m.Event,
 		"topic":       m.Topic,
 		"sequence_id": m.SequenceID,
+		"priority":    fmt.Sprintf("%d", m.Priority),
 	}
 }
 

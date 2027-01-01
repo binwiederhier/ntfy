@@ -167,6 +167,24 @@ func TestParseFutureTime_TimezoneDST(t *testing.T) {
 	}
 }
 
+func TestParseFutureTime_TomorrowAcrossClockChanges(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		input string
+		now   time.Time
+		want  time.Time
+	}{
+		{"tomorrow, 10am", time.Date(2027, 3, 13, 23, 30, 0, 0, location), time.Date(2027, 3, 14, 10, 0, 0, 0, location)},
+		{"10am", time.Date(2027, 3, 13, 23, 30, 0, 0, location), time.Date(2027, 3, 14, 10, 0, 0, 0, location)},
+		{"tomorrow, 10am", time.Date(2027, 11, 7, 0, 30, 0, 0, location), time.Date(2027, 11, 8, 10, 0, 0, 0, location)},
+	} {
+		got, err := ParseFutureTime(tc.input, tc.now)
+		require.NoError(t, err)
+		require.Equal(t, tc.want.Unix(), got.Unix(), "%s from %s", tc.input, tc.now)
+	}
+}
+
 func TestParseDateOrTime(t *testing.T) {
 	d, err := ParseDateOrTime("2026-12-24")
 	require.Nil(t, err)

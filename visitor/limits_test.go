@@ -110,3 +110,18 @@ func TestLimitsFor_Tier(t *testing.T) {
 	require.Equal(t, time.Duration(0), limits.EmailLimitReplenish)
 	require.Equal(t, 5*time.Second, limits.RequestLimitReplenish)
 }
+
+// TestLimitsFor_Config_ZeroReplenish pins that a zero replenish interval is the limiter's "never
+// refills" sentinel (see limit.Rule), so the daily limits derived from it are zero as well. The
+// interval comes straight from the config (util.ParseDuration accepts "0" and "0s"), so resolving
+// the limits at startup must not divide by it.
+func TestLimitsFor_Config_ZeroReplenish(t *testing.T) {
+	conf := testConfig()
+	conf.RequestLimitReplenish = 0
+	conf.EmailLimitReplenish = 0
+	limits := LimitsFor(conf, nil)
+	require.Equal(t, time.Duration(0), limits.RequestLimitReplenish)
+	require.Equal(t, int64(0), limits.MessageLimit)
+	require.Equal(t, time.Duration(0), limits.EmailLimitReplenish)
+	require.Equal(t, int64(0), limits.EmailLimit)
+}

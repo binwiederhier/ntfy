@@ -78,8 +78,8 @@ directly (Postgres if `database-url`, else SQLite `auth-file`), with provisionin
 | Windows (`client/config_windows.go`) | | `%AppData%\ntfy\client.yml` |
 
 `loadConfig` (`cmd/subscribe.go`, also used by `publish`): `--config`, else the default file if it exists, else
-`client.NewConfig()` (host `https://ntfy.sh`). Plain YAML unmarshal into `client.Config`, no `altsrc`; flags are
-applied in code on top.
+`client.NewConfig()` (host `https://ntfy.sh`); `--default-host` then overrides the host. Plain YAML unmarshal into
+`client.Config`, no `altsrc`; flags are applied in code on top.
 
 | Key | Meaning |
 |---|---|

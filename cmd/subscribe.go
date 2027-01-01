@@ -18,9 +18,12 @@ func init() {
 	commands = append(commands, cmdSubscribe)
 }
 
+// flagsSubscribe mirrors flagsPublish: --config honors NTFY_CONFIG and --default-host
+// (NTFY_DEFAULT_HOST) overrides the config file's default-host.
 var flagsSubscribe = append(
 	append([]cli.Flag{}, flagsDefault...),
-	&cli.StringFlag{Name: "config", Aliases: []string{"c"}, Usage: "client config file"},
+	&cli.StringFlag{Name: "config", Aliases: []string{"c"}, EnvVars: []string{"NTFY_CONFIG"}, Usage: "client config file"},
+	&cli.StringFlag{Name: "default-host", Aliases: []string{"default_host"}, EnvVars: []string{"NTFY_DEFAULT_HOST"}, Usage: "base URL used to expand short topic names"},
 	&cli.StringFlag{Name: "since", Aliases: []string{"s"}, Usage: "return events since `SINCE` (Unix timestamp, or all)"},
 	&cli.StringFlag{Name: "user", Aliases: []string{"u"}, EnvVars: []string{"NTFY_USER"}, Usage: "username[:password] used to auth against the server"},
 	&cli.StringFlag{Name: "token", Aliases: []string{"k"}, EnvVars: []string{"NTFY_TOKEN"}, Usage: "access token used to auth against the server"},
@@ -307,8 +310,19 @@ func envVar(value string, vars ...string) []string {
 	return env
 }
 
+// loadConfig loads the client config and applies --default-host/NTFY_DEFAULT_HOST on top of it
 func loadConfig(c *cli.Context) (*client.Config, error) {
-	filename := c.String("config")
+	conf, err := loadConfigFile(c.String("config"))
+	if err != nil {
+		return nil, err
+	}
+	if defaultHost := c.String("default-host"); defaultHost != "" {
+		conf.DefaultHost = defaultHost
+	}
+	return conf, nil
+}
+
+func loadConfigFile(filename string) (*client.Config, error) {
 	if filename != "" {
 		return client.LoadConfig(filename)
 	}

@@ -5,12 +5,11 @@ package server
 import (
 	"context"
 	"errors"
-	fbapp "firebase.google.com/go/v4"
-	"firebase.google.com/go/v4/errorutils"
-	"firebase.google.com/go/v4/messaging"
 	"fmt"
-	"google.golang.org/api/option"
 	"heckel.io/ntfy/v2/firebase"
+	"heckel.io/ntfy/v2/firebase/fcm"
+	"heckel.io/ntfy/v2/firebase/fcm/errorutils"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"
@@ -114,11 +113,7 @@ type firebaseSenderImpl struct {
 }
 
 func newFirebaseSender(credentialsFile string) (firebaseSender, error) {
-	fb, err := fbapp.NewApp(context.Background(), nil, option.WithAuthCredentialsFile(option.ServiceAccount, credentialsFile))
-	if err != nil {
-		return nil, err
-	}
-	client, err := fb.Messaging(context.Background())
+	client, err := fcm.NewClient(credentialsFile)
 	if err != nil {
 		return nil, err
 	}

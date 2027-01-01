@@ -1,0 +1,140 @@
+--- a/internal/http_client.go
++++ b/internal/http_client.go
+@@ -26,9 +26,6 @@
+ 	"strconv"
+ 	"strings"
+ 	"time"
+-
+-	"google.golang.org/api/option"
+-	"google.golang.org/api/transport"
+ )
+ 
+ // HTTPClient is a convenient API to make HTTP calls.
+@@ -53,20 +50,6 @@
+ // CreateErrFn is a function that creates an error from a given Response.
+ type CreateErrFn func(r *Response) error
+ 
+-// NewHTTPClient creates a new HTTPClient using the provided client options and the default
+-// RetryConfig.
+-//
+-// NewHTTPClient returns the created HTTPClient along with the target endpoint URL. The endpoint
+-// is obtained from the client options passed into the function.
+-func NewHTTPClient(ctx context.Context, opts ...option.ClientOption) (*HTTPClient, string, error) {
+-	hc, endpoint, err := transport.NewHTTPClient(ctx, opts...)
+-	if err != nil {
+-		return nil, "", err
+-	}
+-
+-	return WithDefaultRetryConfig(hc), endpoint, nil
+-}
+-
+ // WithDefaultRetryConfig creates a new HTTPClient using the provided client and the default
+ // RetryConfig.
+ //
+--- a/internal/internal.go
++++ b/internal/internal.go
+@@ -19,7 +19,6 @@
+ 	"time"
+ 
+ 	"golang.org/x/oauth2"
+-	"google.golang.org/api/option"
+ )
+ 
+ // FirebaseScopes is the set of OAuth2 scopes used by the Admin SDK.
+@@ -37,7 +36,6 @@
+ 
+ // AuthConfig represents the configuration of Firebase Auth service.
+ type AuthConfig struct {
+-	Opts             []option.ClientOption
+ 	ProjectID        string
+ 	ServiceAccountID string
+ 	Version          string
+@@ -48,14 +46,12 @@
+ 
+ // InstanceIDConfig represents the configuration of Firebase Instance ID service.
+ type InstanceIDConfig struct {
+-	Opts      []option.ClientOption
+ 	ProjectID string
+ 	Version   string
+ }
+ 
+ // DatabaseConfig represents the configuration of Firebase Database service.
+ type DatabaseConfig struct {
+-	Opts         []option.ClientOption
+ 	URL          string
+ 	Version      string
+ 	AuthOverride map[string]interface{}
+@@ -63,20 +59,17 @@
+ 
+ // StorageConfig represents the configuration of Google Cloud Storage service.
+ type StorageConfig struct {
+-	Opts   []option.ClientOption
+ 	Bucket string
+ }
+ 
+ // MessagingConfig represents the configuration of Firebase Cloud Messaging service.
+ type MessagingConfig struct {
+-	Opts      []option.ClientOption
+ 	ProjectID string
+ 	Version   string
+ }
+ 
+ // RemoteConfigClientConfig represents the configuration of Firebase Remote Config
+ type RemoteConfigClientConfig struct {
+-	Opts      []option.ClientOption
+ 	ProjectID string
+ 	Version   string
+ }
+@@ -84,7 +77,6 @@
+ // AppCheckConfig represents the configuration of App Check service.
+ type AppCheckConfig struct {
+ 	ProjectID string
+-	Opts      []option.ClientOption
+ 	Version   string
+ }
+ 
+--- a/messaging/messaging.go
++++ b/messaging/messaging.go
+@@ -28,7 +28,6 @@
+ 	"time"
+ 
+ 	"heckel.io/ntfy/v2/firebase/fcm/internal"
+-	"google.golang.org/api/transport"
+ )
+ 
+ const (
+@@ -900,23 +899,15 @@
+ // Client is the interface for the Firebase Cloud Messaging (FCM) service.
+ type Client struct {
+ 	*fcmClient
+-	*iidClient
+ }
+ 
+-// NewClient creates a new instance of the Firebase Cloud Messaging Client.
+-//
+-// This function can only be invoked from within the SDK. Client applications should access the
+-// the messaging service through firebase.App.
+-func NewClient(ctx context.Context, c *internal.MessagingConfig) (*Client, error) {
++// NewClient creates a new instance of the Firebase Cloud Messaging Client that sends its requests
++// with the given HTTP client, to the given endpoint (or the default one, if empty).
++func NewClient(hc *http.Client, c *internal.MessagingConfig, messagingEndpoint string) (*Client, error) {
+ 	if c.ProjectID == "" {
+ 		return nil, errors.New("project ID is required to access Firebase Cloud Messaging client")
+ 	}
+ 
+-	hc, messagingEndpoint, err := transport.NewHTTPClient(ctx, c.Opts...)
+-	if err != nil {
+-		return nil, err
+-	}
+-
+ 	batchEndpoint := messagingEndpoint
+ 
+ 	if messagingEndpoint == "" {
+@@ -926,7 +917,6 @@
+ 
+ 	return &Client{
+ 		fcmClient: newFCMClient(hc, c, messagingEndpoint, batchEndpoint),
+-		iidClient: newIIDClient(hc, c),
+ 	}, nil
+ }
+ 

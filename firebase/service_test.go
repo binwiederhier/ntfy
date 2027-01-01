@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"firebase.google.com/go/v4/messaging"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"

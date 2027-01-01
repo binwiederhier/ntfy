@@ -93,7 +93,7 @@ clean: FORCE
 
 build: web docs cli
 
-update: web-deps-update cli-deps-update docs-deps-update go-check
+update: web-deps-update cli-deps-update docs-deps-update go-check fcm-version-check
 	docker pull alpine
 
 docker-dev:
@@ -291,9 +291,9 @@ cli-build-results:
 
 # Test/check targets
 
-check: test web-fmt-check fmt-check vet web-lint lint staticcheck go-check
+check: test web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check fcm-version-check
 
-checkv: testv web-fmt-check fmt-check vet web-lint lint staticcheck go-check
+checkv: testv web-fmt-check fmt-check vet web-lint lint staticcheck fcm-check go-check fcm-version-check
 
 test: cli-test web-test
 
@@ -335,16 +335,59 @@ vet:
 
 lint:
 	which golint || go install golang.org/x/lint/golint@latest
-	go list ./... | grep -v /vendor/ | xargs -L1 golint -set_exit_status
+	go list ./... | grep -v /vendor/ | grep -vE 'ntfy/v2/firebase/fcm/(messaging|internal|errorutils)' | xargs -L1 golint -set_exit_status
 
 staticcheck: FORCE
 	rm -rf build/staticcheck
 	which staticcheck || go install honnef.co/go/tools/cmd/staticcheck@latest
 	mkdir -p build/staticcheck
 	ln -s "go" build/staticcheck/go
-	PATH="$(PWD)/build/staticcheck:$(PATH)" staticcheck ./...
+	PATH="$(PWD)/build/staticcheck:$(PATH)" staticcheck $$(go list ./... | grep -vE 'ntfy/v2/firebase/fcm/(messaging|internal|errorutils)')
 	rm -rf build/staticcheck
 
+
+# Vendored Firebase Admin SDK targets (see firebase/fcm/README.md)
+
+FCM_SDK_MODULE := firebase.google.com/go/v4
+FCM_SDK_VERSION := $(shell cat firebase/fcm/GENERATED_FROM 2>/dev/null)
+FCM_SDK_FILES := messaging/messaging.go messaging/messaging_utils.go internal/http_client.go internal/errors.go internal/internal.go errorutils/errorutils.go
+
+# Copies the SDK files to $$dest and rewrites their import of the SDK's internal package. Runs outside
+# of the repository, since the SDK is not in go.mod.
+FCM_SDK_COPY = src="$$(cd /tmp && go mod download -json $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION) | sed -n 's/^\t"Dir": "\(.*\)",$$/\1/p')"; \
+	[ -d "$$src" ] || { echo "ERROR: cannot download $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION)"; exit 1; }; \
+	for f in $(FCM_SDK_FILES); do \
+		mkdir -p "$$dest/$$(dirname $$f)"; \
+		sed 's\#"$(FCM_SDK_MODULE)/internal"\#"heckel.io/ntfy/v2/firebase/fcm/internal"\#' "$$src/$$f" > "$$dest/$$f"; \
+	done
+
+update-fcm:
+	@[ -n "$(FCM_SDK_VERSION)" ] || { echo "ERROR: no SDK version, run 'make update-fcm FCM_SDK_VERSION=v4.x.y'"; exit 1; }
+	dest="firebase/fcm"; $(FCM_SDK_COPY)
+	for p in firebase/fcm/patches/*.patch; do echo "Applying $$p"; git apply --directory=firebase/fcm "$$p" || exit 1; done
+	echo "$(FCM_SDK_VERSION)" > firebase/fcm/GENERATED_FROM
+	@echo "Regenerated the SDK files in firebase/fcm/ from $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION); review with 'git diff'."
+
+fcm-check: FORCE
+	@dest="$$(mktemp -d)"; $(FCM_SDK_COPY); \
+	for p in firebase/fcm/patches/*.patch; do ( cd "$$dest" && git apply "$(PWD)/$$p" ) || exit 1; done; \
+	for f in $(FCM_SDK_FILES); do \
+		if ! diff -q "$$dest/$$f" "firebase/fcm/$$f" >/dev/null 2>&1; then \
+			echo "ERROR: firebase/fcm/$$f drifted from $(FCM_SDK_MODULE)@$(FCM_SDK_VERSION) + firebase/fcm/patches. Run 'make update-fcm', or put the change into a patch."; \
+			exit 1; \
+		fi; \
+	done
+
+# fcm-version-check is advisory only (never fails): it notes when the Firebase Admin SDK has a release
+# newer than the copy in firebase/fcm, since Dependabot cannot see a copy.
+
+fcm-version-check: FORCE
+	@latest=$$(cd /tmp && go list -m -f '{{.Version}}' $(FCM_SDK_MODULE)@latest 2>/dev/null); \
+	if [ -n "$$latest" ] && [ "$$latest" != "$(FCM_SDK_VERSION)" ]; then \
+		echo ""; \
+		echo "note: latest Firebase Admin SDK is $$latest, but firebase/fcm was copied from $(FCM_SDK_VERSION)."; \
+		echo "      to update: make update-fcm FCM_SDK_VERSION=$$latest, then review the diff."; \
+	fi
 
 # go-check is advisory only (never fails): it warns when the pinned Go (.go-version) is behind the
 # latest upstream release.

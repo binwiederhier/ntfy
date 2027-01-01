@@ -4,11 +4,10 @@ package main
 
 import (
 	"context"
-	firebase "firebase.google.com/go/v4"
-	"firebase.google.com/go/v4/messaging"
 	"flag"
 	"fmt"
-	"google.golang.org/api/option"
+	"heckel.io/ntfy/v2/firebase/fcm"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"os"
 	"strings"
 )
@@ -28,11 +27,7 @@ func main() {
 		}
 		data[kv[0]] = kv[1]
 	}
-	fb, err := firebase.NewApp(context.Background(), nil, option.WithAuthCredentialsFile(option.ServiceAccount, *conffile))
-	if err != nil {
-		fail(err.Error())
-	}
-	msg, err := fb.Messaging(context.Background())
+	msg, err := fcm.NewClient(*conffile)
 	if err != nil {
 		fail(err.Error())
 	}

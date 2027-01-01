@@ -7,9 +7,8 @@ import (
 	"errors"
 	"time"
 
-	fbapp "firebase.google.com/go/v4"
-	"firebase.google.com/go/v4/messaging"
-	"google.golang.org/api/option"
+	"heckel.io/ntfy/v2/firebase/fcm"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 )
 
 const (
@@ -35,11 +34,7 @@ type deviceSender struct {
 
 // NewSender creates a Sender that talks to Firebase with the given service account credentials
 func NewSender(credentialsFile string) (Sender, error) {
-	fb, err := fbapp.NewApp(context.Background(), nil, option.WithAuthCredentialsFile(option.ServiceAccount, credentialsFile))
-	if err != nil {
-		return nil, err
-	}
-	client, err := fb.Messaging(context.Background())
+	client, err := fcm.NewClient(credentialsFile)
 	if err != nil {
 		return nil, err
 	}

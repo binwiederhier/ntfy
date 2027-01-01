@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"firebase.google.com/go/v4/messaging"
 	"heckel.io/ntfy/v2/device"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"heckel.io/ntfy/v2/log"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"

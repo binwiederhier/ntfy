@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"firebase.google.com/go/v4/messaging"
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
 	"heckel.io/ntfy/v2/firebase"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"heckel.io/ntfy/v2/user"
 	"heckel.io/ntfy/v2/util"
 )

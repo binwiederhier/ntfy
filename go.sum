@@ -182,3 +182,5 @@ gopkg.in/yaml.v2 v2.4.0/go.mod h1:RDklbk79AGWmwhnvt/jBztapEOGDOx6ZbXqjP6csGnQ=
 gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
 gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+heckel.io/text/template v0.1.0 h1:vQP8A8/1I0/L8b+gg8BTqDoK6sxP0owKpB/PTXFhnPU=
+heckel.io/text/template v0.1.0/go.mod h1:szjiN0yUiNfwbGzz+rza1DGGbTvm5rywTf8+sBrnBIs=

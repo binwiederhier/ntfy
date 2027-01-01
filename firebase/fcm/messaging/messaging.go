@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"heckel.io/ntfy/v2/fcm/internal"
+	"heckel.io/ntfy/v2/firebase/fcm/internal"
 )
 
 const (

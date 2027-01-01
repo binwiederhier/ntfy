@@ -11,7 +11,7 @@ const (
 	sqliteSelectDeviceByFIDQuery     = `SELECT id, fid FROM device WHERE fid = ?`
 	sqliteSelectDeviceCountQuery     = `SELECT COUNT(*) FROM device`
 	sqliteSelectTargetsForTopicQuery = `
-		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, '')
+		SELECT d.id, d.fid, d.platform, d.user_id, COALESCE(u.user, ''), COALESCE(u.role, ''), COALESCE(u.sync_topic, ''), COALESCE(u.terms_accepted, 0)
 		FROM device_topic t
 		JOIN device d ON d.id = t.device_id
 		LEFT JOIN user u ON u.id = d.user_id AND u.deleted IS NULL

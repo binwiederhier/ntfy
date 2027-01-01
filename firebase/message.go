@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"heckel.io/ntfy/v2/device"
-	"heckel.io/ntfy/v2/fcm/messaging"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"heckel.io/ntfy/v2/model"
 )
 

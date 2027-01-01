@@ -18,7 +18,7 @@ package errorutils
 import (
 	"net/http"
 
-	"heckel.io/ntfy/v2/fcm/internal"
+	"heckel.io/ntfy/v2/firebase/fcm/internal"
 )
 
 // IsInvalidArgument checks if the given error was due to an invalid client argument.

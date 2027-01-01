@@ -1,6 +1,6 @@
 // Package template contains ntfy's additions to message templating that are not tied to a single
-// function library. The vendored text/template copy lives in template/gotext, and the function
-// library in template/sprig.
+// function library. The patched text/template copy is the heckel.io/text/template module, and the
+// function library lives in template/sprig.
 package template
 
 import (

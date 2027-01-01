@@ -138,6 +138,8 @@ classDiagram
         Authenticate(nameOrEmail, pass) *User
         AuthenticateToken(token) *User
         Authorize(user, topic, perm) error
+        TermsDeadline(user) time.Time
+        TermsOverdue(user) bool
         AllowAccess(username, pattern, perm)
         ResetAccess(username, pattern)
         RequestAccessCacheReload()
@@ -189,7 +191,9 @@ Example for user `backupbot` (or anonymous) and the rows above:
 flowchart TD
     A["Authorize user, topic, perm"] --> B{"role admin?"}
     B -- yes --> OK["allow"]
-    B -- no --> C{"topic == user.SyncTopic?<br/>constant-time compare"}
+    B -- no --> T{"TermsOverdue(user)?"}
+    T -- yes --> TX["ErrTermsNotAccepted -> 403 / 40303"]
+    T -- no --> C{"topic == user.SyncTopic?<br/>constant-time compare"}
     C -- yes --> OK
     C -- no --> D["username = user.Name or *"]
     D --> E{"access cache on?"}
@@ -207,6 +211,14 @@ flowchart TD
 
 The sync-topic shortcut keeps `auth-default-access: deny-all` from locking users out of their own
 settings-sync topic (#733).
+
+`Manager.TermsDeadline` is set for users who have not accepted the terms of service since
+`terms-last-updated`, never for admins and anonymous users. As the check is part of `Authorize`, it covers
+requests, web push and device sends alike. Open streams of these users end at a random time within a minute
+after the deadline (`subscribeContext` in `server/server.go`), so that not all clients reconnect at once.
+`forbiddenError` (`server/server_middleware.go`) maps the error to `40303`, which links to `terms-url`.
+Reservations and account subscriptions don't go through `Authorize`, so `ensureTermsAccepted` guards those
+endpoints; otherwise, users could open a reserved topic to everyone and use it anonymously.
 
 ### `auth-default-access`
 
@@ -262,7 +274,7 @@ sequenceDiagram
 
 Then topic handlers are wrapped in `authorizeTopicRead` / `authorizeTopicWrite`
 (`server/server_middleware.go`), which call `Authorize` for every topic in the path and return
-`403` / `40301` on the first denial. `40101` means the credentials were rejected; an ACL denial is
+`403` / `40301` on the first denial (`40303` if the user must accept the terms first). `40101` means the credentials were rejected; an ACL denial is
 `40301` for anonymous and authenticated users alike. Expired tokens are deleted by `pruneTokens`
 (`server/server_manager.go`).
 
@@ -319,12 +331,13 @@ writes the response (plus `Retry-After` / `RateLimit` for limit denials), counts
 | `40101` | 401 | `errHTTPUnauthorized` | credentials invalid, or a user is required |
 | `40301` | 403 | `errHTTPForbidden` | the ACL denies the topic |
 | `40302` | 403 | `errHTTPForbiddenAdminSocketOnly` | only over the local admin socket |
+| `40303` | 403 | `errHTTPForbiddenTermsNotAccepted` | the user did not accept the terms of service by `terms-accept-deadline` (`user.ErrTermsNotAccepted`) |
 | `40009` | 400 | `errHTTPBadRequestTopicInvalid` | malformed topic name |
 | `40010` | 400 | `errHTTPBadRequestTopicDisallowed` | topic name on the disallowed list |
 | `40401` | 404 | `errHTTPNotFound` | unknown path, or a disabled feature |
 
 Rate-limit codes are in [rate-limiting.md](rate-limiting.md#error-codes). `50701` (UnifiedPush
-without subscriber) and `41002` (topic abandoned) matter here because they are not attacks.
+without subscriber) and `41002` (topic abandoned) matter here because they are not attacks, and neither is `40303`.
 
 ## 3. The in-server abuse counter (ban feed)
 
@@ -365,7 +378,7 @@ sequenceDiagram
 | `ban-file` | `NTFY_BAN_FILE` | empty (disabled) |
 | `ban-window` | `NTFY_BAN_WINDOW` | `10m` (`DefaultBanWindow`) |
 | `ban-threshold` | `NTFY_BAN_THRESHOLD` | `100` (`DefaultBanThreshold`) |
-| `ban-weights` | `NTFY_BAN_WEIGHTS` | `42909:2`, `50701:0.05`, `41002:0.05` (`DefaultBanWeights`) |
+| `ban-weights` | `NTFY_BAN_WEIGHTS` | `42909:2`, `50701:0.05`, `41002:0.05`, `40303:0.05` (`DefaultBanWeights`) |
 
 `DefaultBanWeights` is built with `banWeight(errHTTP..., w)` so codes stay in sync. `server.NewConfig`
 leaves `BanWeights` nil (defaults come from the CLI flag), so a directly built `Config` weighs

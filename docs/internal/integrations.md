@@ -105,7 +105,7 @@ sendToFirebase                         server/server.go
    |  +- createAPNSAlertConfig / createAPNSBackgroundConfig
    |  +- firebase.TruncateMessage, maybeTruncateAPNSBodyMessage
    +- firebaseSenderImpl.Send
-      +- fcm.Client.Send -> FCM HTTP v1  fcm/client.go
+      +- messaging.Client.Send -> FCM HTTP v1  firebase/fcm/messaging
       +- quota exceeded -> v.FirebaseTemporarilyDeny
 ```
 
@@ -114,13 +114,13 @@ sendToFirebase                         server/server.go
 
 ### FCM client
 
-Both paths send through a `messaging.Client` made by `fcm.NewClient` (`fcm/`), each with a client of its own, so the
+Both paths send through a `messaging.Client` made by `fcm.NewClient` (`firebase/fcm/`), each with a client of its own, so the
 topic path's retries never hold up device sends. The client is the messaging part of the Firebase Admin SDK, copied
-into `fcm/messaging`, `fcm/internal` and `fcm/errorutils` with a small patch (#2298, see
-[fcm/README.md](https://github.com/binwiederhier/ntfy/blob/main/fcm/README.md)); the SDK as a dependency pulled in
+into `firebase/fcm/messaging`, `firebase/fcm/internal` and `firebase/fcm/errorutils` with a small patch (#2298, see
+[firebase/fcm/README.md](https://github.com/binwiederhier/ntfy/blob/main/firebase/fcm/README.md)); the SDK as a dependency pulled in
 gRPC, OpenTelemetry and the Google Cloud libraries.
 
-- **Auth** (`fcm/client.go`): `golang.org/x/oauth2/jwt` signs an RS256 JWT with the service account key of
+- **Auth** (`firebase/fcm/client.go`): `golang.org/x/oauth2/jwt` signs an RS256 JWT with the service account key of
   `firebase-key-file` and exchanges it at the key file's `token_uri` for an access token (valid for 1h), which is
   fetched on the first send and again when it expires, by one send at a time; a send waits for it no longer than
   its own deadline. The key is parsed on the first send, so a bad key fails the
@@ -134,7 +134,7 @@ gRPC, OpenTelemetry and the Google Cloud libraries.
   with `messaging.IsUnregistered` and the like, by the FCM error code.
 - **Timeouts**: 30s per attempt (also without a deadline, as on the topic path); the device path gives a send 10s in
   total.
-- **Tests**: `fcm/fcmtest` is a fake of FCM and of the token endpoint, which checks the JWT's signature and claims.
+- **Tests**: `firebase/fcm/fcmtest` is a fake of FCM and of the token endpoint, which checks the JWT's signature and claims.
 
 ### Normal message
 
@@ -266,14 +266,14 @@ sequenceDiagram
 
 ### Failure handling
 
-An `*fcm.Error` with the code `QUOTA_EXCEEDED` -> `errFirebaseQuotaExceeded` -> `v.FirebaseTemporarilyDeny()` (`server/visitor.go`): the
+An error for which `messaging.IsQuotaExceeded` is true -> `errFirebaseQuotaExceeded` -> `v.FirebaseTemporarilyDeny()` (`server/visitor.go`): the
 visitor's Firebase sends short-circuit for `FirebaseQuotaExceededPenaltyDuration`. The quota is per FCM topic but the
 penalty is per visitor, deliberately blunt. Metrics: `FirebasePublishedSuccess` / `FirebasePublishedFailure`. An FCM
 outage is invisible to publishers; watch the failure metric.
 
 ### Per-device delivery
 
-Design: [#2251](https://github.com/binwiederhier/ntfy/issues/2251). The server sends to `fcm.Message.FID`, the
+Design: [#2251](https://github.com/binwiederhier/ntfy/issues/2251). The server sends to `messaging.Message.FID`, the
 device's Firebase installation ID, instead of an FCM topic. Because the server checks each device user's read access,
 a device gets the full content of protected topics, and no poll request is needed.
 
@@ -293,7 +293,7 @@ does). The app starts on `topic`, reads `requested_delivery` from the response, 
 default is, and sends to every device that reports `delivery = device`.
 
 **Received counts.** Each registration may carry `received` (`topic`, `device`): how many FCM messages the app got over
-the last 24 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
+the last 72 hours, by FCM path. The row keeps the latest values (`received_topic`, `received_device`), so summing them
 by `delivery` shows whether a flip to device delivery works. Android registers at least every 12 hours, so the counts
 are at most that old.
 
@@ -328,7 +328,7 @@ sequenceDiagram
     P->>S: publish
     S-)F: go Send(m, publisher), unless the publisher is paused
     F->>D: TargetsForTopic(topic), replica
-    D-->>F: targets: id, fid, platform, user name, role, sync topic
+    D-->>F: targets: id, fid, platform, user name, role, sync topic, terms accepted
     loop each target
         F->>U: Authorize(read), ACL cache
     end
@@ -954,8 +954,8 @@ Templates turn a JSON webhook body (Grafana, GitHub, Alertmanager) into a messag
 - **File** (any other value): `tpl=grafana` loads `grafana.yml` from `template-dir`, else the embedded
   `server/templates/` (`alertmanager.yml`, `github.yml`, `grafana.yml`). Names match `^[-_A-Za-z0-9]+$`.
 
-Rendering uses `template/gotext`, a patched copy of `text/template` (`ExecuteContext`, `PrintCheck`; see
-`template/gotext/README.md`), with the vendored Sprig function map (`template/sprig`).
+Rendering uses `heckel.io/text/template`, a patched copy of `text/template` (`ExecuteContext`, `PrintCheck`; see
+[ntfysh/template](https://github.com/ntfysh/template)), with the vendored Sprig function map (`template/sprig`).
 
 | Group | Functions |
 |---|---|
@@ -1000,7 +1000,7 @@ Actions travel in FCM `data.actions` as JSON and count against the 4000-byte cap
 
 ## iOS and APNs
 
-The server never talks to APNs. FCM relays to APNs, so the whole server-side APNs surface is the `fcm.APNSConfig`
+The server never talks to APNs. FCM relays to APNs, so the whole server-side APNs surface is the `messaging.APNSConfig`
 from `createAPNSAlertConfig` and `createAPNSBackgroundConfig`.
 
 ```mermaid
@@ -1016,7 +1016,7 @@ flowchart LR
         APP["ntfy iOS app"]
     end
     SH -->|"poll request, topic hash"| NS
-    NS -->|"fcm.Message + APNSConfig"| FCM
+    NS -->|"messaging.Message + APNSConfig"| FCM
     FCM --> APNS
     APNS -->|"alert, mutable-content"| NSE
     APNS -->|"background, content-available"| APP

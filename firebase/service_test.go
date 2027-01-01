@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/db"
 	"heckel.io/ntfy/v2/device"
-	"heckel.io/ntfy/v2/fcm/messaging"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 	"heckel.io/ntfy/v2/metrics"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/user"

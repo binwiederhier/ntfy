@@ -118,6 +118,7 @@ archives:
       - README.md
       - server/server.yml
       - server/ntfy.service
+      - server/ntfy.openrc
       - client/client.yml
       - client/ntfy-client.service
       - client/user/ntfy-client.service

@@ -17,9 +17,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"heckel.io/ntfy/v2/device"
-	"heckel.io/ntfy/v2/fcm"
-	"heckel.io/ntfy/v2/fcm/fcmtest"
-	"heckel.io/ntfy/v2/fcm/messaging"
+	"heckel.io/ntfy/v2/firebase/fcm"
+	"heckel.io/ntfy/v2/firebase/fcm/fcmtest"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 )
 
 const (

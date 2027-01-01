@@ -11,15 +11,15 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"text/template/parse"
 	"time"
 
 	"gopkg.in/yaml.v2"
 	"heckel.io/ntfy/v2/model"
 	"heckel.io/ntfy/v2/template"
-	"heckel.io/ntfy/v2/template/gotext"
 	"heckel.io/ntfy/v2/template/sprig"
 	"heckel.io/ntfy/v2/util"
+	gotext "heckel.io/text/template"
+	"heckel.io/text/template/parse"
 )
 
 var (

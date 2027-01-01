@@ -281,8 +281,9 @@ Middleware are `func(next handleFunc) handleFunc` (`server/server_middleware.go`
 |---|---|
 | `limitRequests` | Request bucket of the visitor, else 42901 (skipped for `visitor-request-limit-exempt-hosts`) |
 | `limitRequestsWithTopic` | Resolves the topic, picks the rate visitor (UnifiedPush subscriber, if any), stores both in the context (`contextTopic`, `contextRateVisitor`), charges the rate visitor |
-| `authorizeTopicRead` / `authorizeTopicWrite` | `userManager.Authorize` per topic in the path, else 40301; no-op without a user manager |
+| `authorizeTopicRead` / `authorizeTopicWrite` | `userManager.Authorize` per topic in the path, else 40301, or 40303 if the terms of service were not accepted in time; no-op without a user manager |
 | `ensureUserManager`, `ensureUser`, `ensureAdmin` | 404 without a user manager, 401 without a user / admin |
+| `ensureTermsAccepted` | 40303 if the user did not accept the terms of service in time; for account endpoints that change topics |
 | `ensureWebEnabled`, `ensureWebPushEnabled`, `ensureEmailsEnabled`, `ensureCallsEnabled`, `ensurePaymentsEnabled`, `ensureStripeCustomer` | Feature gates, mostly 404 |
 | `withAccountSync` | On success, `publishSyncEventAsync` to the user's sync topic |
 | `transformBodyJSON`, `transformMatrixJSON` | Rewrite a JSON or Matrix body into a normal publish request |
@@ -362,9 +363,10 @@ The if/else chain in `handleInternal` (`server/server.go`); first match wins, fa
 | POST | `/v1/account/login` | `ensureUser`, `withAccountSync` | `handleAccountLogin` |
 | POST/PATCH/DELETE | `/v1/account/token` | `ensureUser`, `withAccountSync` | `handleAccountToken{Create,Update,Delete}` |
 | PATCH | `/v1/account/settings` | `ensureUser`, `withAccountSync` | `handleAccountSettingsChange` |
-| POST/PATCH/DELETE | `/v1/account/subscription` | `ensureUser`, `withAccountSync` | `handleAccountSubscription{Add,Change,Delete}` |
-| POST | `/v1/account/reservation` | `ensureUser`, `withAccountSync` | `handleAccountReservationAdd` |
-| DELETE | `/v1/account/reservation/<topic>` | `ensureUser`, `withAccountSync` | `handleAccountReservationDelete` |
+| POST | `/v1/account/terms` | `ensureUser`, `withAccountSync` | `handleAccountTermsAccept`; stores the acceptance time, unless the current terms were already accepted |
+| POST/PATCH/DELETE | `/v1/account/subscription` | `ensureUser`, `ensureTermsAccepted`, `withAccountSync` | `handleAccountSubscription{Add,Change,Delete}` |
+| POST | `/v1/account/reservation` | `ensureUser`, `ensureTermsAccepted`, `withAccountSync` | `handleAccountReservationAdd` |
+| DELETE | `/v1/account/reservation/<topic>` | `ensureUser`, `ensureTermsAccepted`, `withAccountSync` | `handleAccountReservationDelete` |
 | PUT/DELETE | `/v1/account/phone`, PUT `/v1/account/phone/verify` | `ensureUser`, `ensureCallsEnabled`, `withAccountSync` | `handleAccountPhoneNumber{Add,Delete,Verify}` |
 | PUT/DELETE | `/v1/account/email` | `ensureUser`, `ensureEmailsEnabled`, `withAccountSync` | `handleAccountEmail{Add,Delete}` |
 | POST | `/v1/account/email/primary` | `ensureUser`, `withAccountSync` | `handleAccountEmailSetPrimary` |
@@ -878,7 +880,9 @@ users soft-deleted over 7 days ago go in `pruneTokens`. Provisioned tokens are i
 flowchart TD
     A["Authorize user, topic, perm"] --> AD{"admin?"}
     AD -->|yes| Y["allow"]
-    AD -->|no| ST{"own sync topic? #733"}
+    AD -->|no| TD{"terms not accepted by the deadline?"}
+    TD -->|yes| T["40303"]
+    TD -->|no| ST{"own sync topic? #733"}
     ST -->|yes| Y
     ST -->|no| L["authorizeTopicAccess: accessCache.Lookup or SQL, user or Everyone"]
     L --> M{"rule matched?"}

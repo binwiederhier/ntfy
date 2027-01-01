@@ -6,6 +6,7 @@ import (
 	"heckel.io/ntfy/v2/user"
 	"net/netip"
 	"testing"
+	"time"
 )
 
 func TestConfig_New(t *testing.T) {
@@ -49,6 +50,8 @@ func TestConfig_HashChangesWithWebAppConfig(t *testing.T) {
 		"emails":              func(c *server.Config) { c.SMTPSenderFrom = "ntfy@example.com" },
 		"billing contact":     func(c *server.Config) { c.BillingContact = "billing@example.com" },
 		"terms url":           func(c *server.Config) { c.TermsURL = "https://ntfy.sh/docs/terms/" },
+		"terms updated":       func(c *server.Config) { c.TermsLastUpdated = time.Unix(1700000000, 0) },
+		"terms deadline":      func(c *server.Config) { c.TermsAcceptDeadline = time.Unix(1700000000, 0) },
 		"privacy url":         func(c *server.Config) { c.PrivacyURL = "https://ntfy.sh/docs/privacy/" },
 		"legal notice url":    func(c *server.Config) { c.LegalNoticeURL = "https://ntfy.sh/docs/imprint/" },
 		"web push public key": func(c *server.Config) { c.WebPushPublicKey = "public-key" },

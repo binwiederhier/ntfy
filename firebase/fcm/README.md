@@ -1,4 +1,4 @@
-# `fcm/` -- vendored messaging client of the Firebase Admin SDK
+# `firebase/fcm/` -- vendored messaging client of the Firebase Admin SDK
 
 The directories `messaging/`, `internal/` and `errorutils/` are a **verbatim copy of the files of the
 [Firebase Admin SDK for Go](https://github.com/firebase/firebase-admin-go) that send FCM messages**, plus
@@ -43,7 +43,7 @@ it for an access token, and gets a new one when that expires.
 - `internal.NewHTTPClient` is removed, as are the `Opts []option.ClientOption` fields of the config types
 
 One *mechanical* transform is applied with `sed`, not the patch: the import of the SDK's `internal`
-package becomes `heckel.io/ntfy/v2/fcm/internal`.
+package becomes `heckel.io/ntfy/v2/firebase/fcm/internal`.
 
 ## Updating
 

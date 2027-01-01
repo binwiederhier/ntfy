@@ -16,8 +16,8 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/jwt"
-	"heckel.io/ntfy/v2/fcm/internal"
-	"heckel.io/ntfy/v2/fcm/messaging"
+	"heckel.io/ntfy/v2/firebase/fcm/internal"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 )
 
 const (

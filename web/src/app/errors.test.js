@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   UnauthorizedError,
+  TermsNotAcceptedError,
   UserExistsError,
   TopicReservedError,
   AccountActionLimitReachedError,
@@ -31,6 +32,7 @@ afterEach(() => {
 
 describe("error classes", () => {
   it("carry the server error codes from errors.go", () => {
+    expect(TermsNotAcceptedError.CODE).toBe(40303);
     expect(UserExistsError.CODE).toBe(40901);
     expect(TopicReservedError.CODE).toBe(40902);
     expect(AccountActionLimitReachedError.CODE).toBe(42906);
@@ -50,6 +52,13 @@ describe("throwAppError", () => {
   it("maps 401 and 403 to UnauthorizedError", async () => {
     await expect(throwAppError(fakeResponse(401))).rejects.toBeInstanceOf(UnauthorizedError);
     await expect(throwAppError(fakeResponse(403))).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+
+  it("does not map a 403 for terms that were not accepted to UnauthorizedError, which logs the user out", async () => {
+    const error = await throwAppError(fakeResponse(403, { code: TermsNotAcceptedError.CODE })).catch((e) => e);
+    expect(error).toBeInstanceOf(TermsNotAcceptedError);
+    expect(error).not.toBeInstanceOf(UnauthorizedError);
+    await expect(throwAppError(fakeResponse(403, { code: 40301 }))).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
   it("maps known ntfy error codes to their specific error classes", async () => {

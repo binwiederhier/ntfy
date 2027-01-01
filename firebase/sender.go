@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"heckel.io/ntfy/v2/fcm"
-	"heckel.io/ntfy/v2/fcm/messaging"
+	"heckel.io/ntfy/v2/firebase/fcm"
+	"heckel.io/ntfy/v2/firebase/fcm/messaging"
 )
 
 const (

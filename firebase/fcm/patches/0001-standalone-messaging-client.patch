@@ -98,7 +98,7 @@
 @@ -28,7 +28,6 @@
  	"time"
  
- 	"heckel.io/ntfy/v2/fcm/internal"
+ 	"heckel.io/ntfy/v2/firebase/fcm/internal"
 -	"google.golang.org/api/transport"
  )
  

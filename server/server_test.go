@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
@@ -323,6 +324,11 @@ func TestServer_WebEnabled(t *testing.T) {
 
 		rr = request(t, s2, "GET", "/config.js", "", nil)
 		require.Equal(t, 200, rr.Code)
+		require.Equal(t, "no-cache", rr.Header().Get("Cache-Control")) // Or the web app runs with the config of an older version
+
+		rr = request(t, s2, "GET", "/config.js?v=936accdd", "", nil)
+		require.Equal(t, 200, rr.Code)
+		require.Contains(t, rr.Body.String(), "terms_accept_deadline")
 
 		rr = request(t, s2, "GET", "/sw.js", "", nil)
 		require.Equal(t, 200, rr.Code)
@@ -337,14 +343,16 @@ func TestServer_WebConfig_TermsURL(t *testing.T) {
 		s := newTestServer(t, newTestConfig(t, databaseURL))
 		rr := request(t, s, "GET", "/v1/config", "", nil)
 		require.Equal(t, 200, rr.Code)
-		require.Contains(t, rr.Body.String(), `"terms_url":""`)
+		require.Contains(t, rr.Body.String(), `"terms_url":"","terms_last_updated":0,"terms_accept_deadline":0`)
 
 		conf := newTestConfig(t, databaseURL)
 		conf.TermsURL = "https://ntfy.sh/docs/terms/"
+		conf.TermsLastUpdated = time.Unix(1700000000, 0)
+		conf.TermsAcceptDeadline = time.Unix(1700086400, 0)
 		s2 := newTestServer(t, conf)
 		rr = request(t, s2, "GET", "/v1/config", "", nil)
 		require.Equal(t, 200, rr.Code)
-		require.Contains(t, rr.Body.String(), `"terms_url":"https://ntfy.sh/docs/terms/"`)
+		require.Contains(t, rr.Body.String(), `"terms_url":"https://ntfy.sh/docs/terms/","terms_last_updated":1700000000,"terms_accept_deadline":1700086400`)
 	})
 }
 
@@ -6484,4 +6492,124 @@ func TestServer_SingleNodeDoesNotTrackBucketDeltas(t *testing.T) {
 		require.Equal(t, 200, request(t, s, "GET", "/mytopic/json?poll=1", "", nil).Code)
 	}
 	require.Empty(t, s.limiter.BucketDeltas())
+}
+
+func TestServer_Subscribe_TermsDeadlineEndsStreams(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, databaseURL string) {
+		s := newTestServerWithTerms(t, databaseURL, 2*time.Second)
+		require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+		require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, true))
+		httpServer := httptest.NewServer(http.HandlerFunc(s.handle))
+		t.Cleanup(httpServer.Close) // Waits for open streams, so it must run after the cleanups below
+
+		// Each function subscribes, and returns a channel that is closed when the server ends the stream
+		subscribeWS := func(username string) chan struct{} {
+			wsURL := "ws" + strings.TrimPrefix(httpServer.URL, "http") + "/mytopic/ws"
+			conn, _, err := websocket.DefaultDialer.Dial(wsURL, http.Header{"Authorization": {util.BasicAuth(username, username)}})
+			require.Nil(t, err)
+			t.Cleanup(func() { conn.Close() })
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for {
+					if _, _, err := conn.ReadMessage(); err != nil {
+						return
+					}
+				}
+			}()
+			return done
+		}
+		subscribeJSON := func(username string) chan struct{} {
+			req, err := http.NewRequest("GET", httpServer.URL+"/mytopic/json", nil)
+			require.Nil(t, err)
+			req.Header.Set("Authorization", util.BasicAuth(username, username))
+			resp, err := http.DefaultClient.Do(req)
+			require.Nil(t, err)
+			require.Equal(t, 200, resp.StatusCode)
+			t.Cleanup(func() { resp.Body.Close() })
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				buf := make([]byte, 1024)
+				for {
+					if _, err := resp.Body.Read(buf); err != nil {
+						return
+					}
+				}
+			}()
+			return done
+		}
+		overdue := []chan struct{}{subscribeWS("phil"), subscribeJSON("phil")}
+		accepted := []chan struct{}{subscribeWS("ben"), subscribeJSON("ben")}
+		for _, done := range append(overdue, accepted...) {
+			select {
+			case <-done:
+				t.Fatal("stream ended before the deadline")
+			default:
+			}
+		}
+		for _, done := range overdue {
+			select {
+			case <-done:
+				require.False(t, time.Now().Before(s.config.TermsAcceptDeadline))
+			case <-time.After(10 * time.Second):
+				t.Fatal("stream did not end at the deadline")
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+		for _, done := range accepted {
+			select {
+			case <-done:
+				t.Fatal("stream of a user who accepted the terms ended")
+			default:
+			}
+		}
+	})
+}
+
+const testTermsURL = "https://ntfy.sh/docs/terms/"
+
+func TestServer_SubscribeContext_SpreadsTermsDeadline(t *testing.T) {
+	conf := newTestConfigWithAuthFile(t, "")
+	configureTestTerms(conf, time.Hour)
+	conf.TermsDeadlineSpread = time.Minute
+	s := newTestServer(t, conf)
+	require.Nil(t, s.userManager.AddUser("phil", "phil", user.RoleUser, false, false))
+	require.Nil(t, s.userManager.AddUser("ben", "ben", user.RoleUser, false, true))
+	streamEnd := func(username string) (time.Time, bool) {
+		u, err := s.userManager.User(username)
+		require.Nil(t, err)
+		ctx, cancel := s.subscribeContext(s.visitor(netip.MustParseAddr("9.9.9.9"), u))
+		defer cancel()
+		return ctx.Deadline()
+	}
+
+	// Never before the deadline, and not all at once, or all clients reconnect at the same time
+	ends := make(map[time.Time]bool)
+	for i := 0; i < 50; i++ {
+		end, ok := streamEnd("phil")
+		require.True(t, ok)
+		require.False(t, end.Before(conf.TermsAcceptDeadline))
+		require.False(t, end.After(conf.TermsAcceptDeadline.Add(time.Minute)))
+		ends[end] = true
+	}
+	require.Greater(t, len(ends), 1)
+
+	_, ok := streamEnd("ben")
+	require.False(t, ok) // Accepted the terms
+}
+
+func newTestServerWithTerms(t *testing.T, databaseURL string, deadline time.Duration) *Server {
+	conf := newTestConfigWithAuthFile(t, databaseURL)
+	configureTestTerms(conf, deadline)
+	return newTestServer(t, conf)
+}
+
+// configureTestTerms sets terms that changed a day ago, and must be accepted by the deadline from now. Streams
+// end right at the deadline, so that tests don't have to wait.
+func configureTestTerms(conf *Config, deadline time.Duration) {
+	conf.TermsURL = testTermsURL
+	conf.TermsLastUpdated = time.Now().Add(-24 * time.Hour)
+	conf.TermsAcceptDeadline = time.Now().Add(deadline)
+	conf.TermsDeadlineSpread = 0
 }

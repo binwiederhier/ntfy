@@ -381,6 +381,16 @@ func (a *Manager) ChangeSettings(userID string, prefs *Prefs) error {
 	return nil
 }
 
+// AcceptTerms stores that the user accepted the current terms of service now. If they already did, the time
+// of that acceptance is kept. The query uses <=, since acceptances are stored in full seconds: one from the
+// second in which the terms changed may be too early (see TermsDeadline), and must not block a new one.
+func (a *Manager) AcceptTerms(userID string) error {
+	if _, err := a.db.Exec(a.queries.updateUserTermsAccepted, time.Now().Unix(), userID, a.config.TermsLastUpdated.Unix()); err != nil {
+		return err
+	}
+	return nil
+}
+
 // ChangeTier changes a user's tier using the tier code. This function does not delete reservations, messages,
 // or attachments, even if the new tier has lower limits in this regard. That has to be done elsewhere.
 func (a *Manager) ChangeTier(username, tier string) error {
@@ -664,10 +674,14 @@ func (a *Manager) maybeHashPassword(password string, hashed bool) (string, error
 }
 
 // Authorize returns nil if the given user has access to the given topic using the desired
-// permission. The user param may be nil to signal an anonymous user.
+// permission. The user param may be nil to signal an anonymous user. It returns
+// ErrTermsNotAccepted if the user has no access to any topic until they accept the terms of service.
 func (a *Manager) Authorize(user *User, topic string, perm Permission) error {
 	if user != nil && user.Role == RoleAdmin {
 		return nil // Admin can do everything
+	}
+	if a.TermsOverdue(user) {
+		return ErrTermsNotAccepted // Not even to their own sync topic
 	}
 	// A user always has full access to their own sync topic, which the apps use
 	// to sync subscriptions/settings across devices. Without this, an
@@ -688,6 +702,23 @@ func (a *Manager) Authorize(user *User, topic string, perm Permission) error {
 		return a.resolvePerms(a.config.DefaultAccess, perm)
 	}
 	return a.resolvePerms(NewPermission(read, write), perm)
+}
+
+// TermsDeadline returns when the user loses access to all topics unless they accept the current terms
+// of service, which may be in the past. It is zero if they already did, or if there is no deadline.
+// Admins run the server, so they are exempt; anonymous users (nil) have no account to accept with.
+func (a *Manager) TermsDeadline(user *User) time.Time {
+	if user == nil || user.Role == RoleAdmin || !user.TermsAccepted.Before(a.config.TermsLastUpdated) {
+		return time.Time{}
+	}
+	return a.config.TermsAcceptDeadline
+}
+
+// TermsOverdue returns true if the user has lost access to all topics, because they did not accept the
+// current terms of service by the deadline (see TermsDeadline)
+func (a *Manager) TermsOverdue(user *User) bool {
+	deadline := a.TermsDeadline(user)
+	return !deadline.IsZero() && !time.Now().Before(deadline)
 }
 
 func (a *Manager) resolvePerms(base, perm Permission) error {

@@ -4,16 +4,16 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ## Current stable releases
 
-| Component        | Version | Release date                   |
-|------------------|---------|--------------------------------|
-| ntfy server      | v2.41.0 | Dec 30, 2026                   |
-| ntfy Android app | v1.27.0 | Dec 30, 2026 (rollout started) |
-| ntfy iOS app     | v1.9.0  | Dec 14, 2026                   |
+| Component        | Version | Release date                                         |
+|------------------|---------|------------------------------------------------------|
+| ntfy server      | v2.41.0 | Dec 30, 2026                                         |
+| ntfy Android app | v1.27.0 | Dec 30, 2026 (Rollout: F-Droid 100%, Google Play 5%) |
+| ntfy iOS app     | v1.9.0  | Dec 14, 2026                                         |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
 
 ## ntfy Android v1.27.0
-Released December 30, 2026 (rollout started)
+Released December 30, 2026 (Rollout: F-Droid 100%, Google Play 5%)
 
 **Features:**
 

@@ -67,12 +67,11 @@ class AccountApi {
     return { token: json.token, username: json.username || user.username };
   }
 
-  async logout() {
+  async logout(token = session.token()) {
     const url = accountTokenUrl(config.base_url);
-    console.log(`[AccountApi] Logging out from ${url} using token ${session.token()}`);
     await fetchOrThrow(url, {
       method: "DELETE",
-      headers: withBearerAuth({}, session.token()),
+      headers: withBearerAuth({}, token),
     });
   }
 

@@ -74,7 +74,7 @@ func logem(smtpConn *smtp.Conn) *log.Event {
 
 func httpContext(r *http.Request) log.Context {
 	requestURI := r.RequestURI
-	if requestURI == "" {
+	if requestURI == "" || isOIDCPath(r.URL.Path) {
 		requestURI = r.URL.Path
 	}
 	return log.Context{

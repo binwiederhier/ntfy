@@ -55,6 +55,7 @@ import (
 
 // Server is the main server, providing the UI and API for ntfy
 type Server struct {
+	oidc              *oidcLogin
 	config            *Config
 	db                *db.DB          // Shared PostgreSQL connection pool (with optional replicas), nil when using SQLite
 	cluster           cluster.Cluster // Fans messages out to peer cluster nodes (nop when not clustered)
@@ -209,6 +210,10 @@ const (
 // New instantiates a new Server. It creates the cache and adds a Firebase
 // subscriber (if configured).
 func New(conf *Config) (*Server, error) {
+	login, err := newOIDCLogin(conf, http.DefaultTransport)
+	if err != nil {
+		return nil, err
+	}
 	var sender mail.Sender
 	if conf.SMTPSenderAddr != "" {
 		sender = mail.NewSender(&mail.Config{
@@ -367,6 +372,7 @@ func New(conf *Config) (*Server, error) {
 		}
 		firebaseClient = newFirebaseClient(sender, auther, newFirebaseLimiterFromConfig(conf))
 	}
+	s.oidc = login
 	s.userManager = userManager
 	s.limiter = limit.New(&limit.Config{
 		Store:       createUsageStore(pool, userDB),
@@ -713,7 +719,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ev := logvr(v, r)
-	if ev.IsTrace() {
+	if ev.IsTrace() && !isOIDCPath(r.URL.Path) {
 		ev.Field("http_request", renderHTTPRequest(r)).Trace("HTTP request started")
 	} else if logvr(v, r).IsDebug() {
 		ev.Debug("HTTP request started")
@@ -830,6 +836,8 @@ func (s *Server) handleInternal(w http.ResponseWriter, r *http.Request, v *visit
 		return s.ensureAdmin(s.handleAdminTiersUpdate)(w, r, v)
 	} else if r.Method == http.MethodDelete && r.URL.Path == apiTiersPath {
 		return s.ensureAdmin(s.handleAdminTiersDelete)(w, r, v)
+	} else if isOIDCPath(r.URL.Path) {
+		return s.handleOIDC(w, r, v)
 	} else if r.Method == http.MethodPost && r.URL.Path == apiAccountPath {
 		return s.ensureUserManager(s.handleAccountCreate)(w, r, v)
 	} else if r.Method == http.MethodGet && r.URL.Path == apiAccountPath {

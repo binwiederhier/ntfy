@@ -730,6 +730,47 @@ note that you're putting your password in an untrusted website).
     the config. Adding a user manually, then adding it to the config, and then removing it from the config will hence
     lead to the **deletion of that user**.
 
+### OpenID Connect
+
+To let users sign in to the web app with OpenID Connect, register a confidential client with your provider. Use the
+authorization code flow with PKCE (S256), the `openid` scope and the redirect URI
+`https://ntfy.example.com/v1/account/oidc/callback`. The provider must advertise S256 in its discovery document.
+ntfy supports `client_secret_basic` and `client_secret_post` and verifies ID tokens signed with RS256, PS256, ES256 or EdDSA.
+
+Use a single ntfy server with an HTTPS `base-url`, the web app and `enable-login`. Set `NTFY_OIDC_CLIENT_SECRET`
+in the server environment or set `oidc-client-secret` in the protected configuration file.
+
+```yaml
+base-url: "https://ntfy.example.com"
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+enable-login: true
+auth-users:
+  - "alice:<bcrypt hash>:user"
+auth-access:
+  - "alice:alerts:rw"
+oidc-issuer: "https://id.example.com/realms/example"
+oidc-client-id: "ntfy"
+oidc-users:
+  - "alice:subject-from-the-provider"
+```
+
+Use the exact issuer URL and the subject (`sub`) issued for this client. Each `oidc-users` entry links a subject to
+a provisioned user with the `user` role. Check the identity before adding the link. If you change issuers or clients,
+review every link before restarting. ntfy ignores email and group claims. The user's existing topic permissions apply.
+
+OpenID Connect sign-in requires a browser with the Web Locks API. Linked users can still sign in with their ntfy password.
+The Android and iOS apps keep using the ntfy username and password. The CLI accepts a password or an [access token](publish.md#access-tokens).
+To create a token, sign in to the web app, open **Account**, and under **Access tokens** choose **Create access token**.
+Enter a label, choose an expiration date, and select **Create token**. Copy the token for use with the CLI.
+Android also accepts a token in a custom `Authorization: Bearer <token>` header.
+
+Keep the callback query, cookies and authorization headers out of proxy logs. A restart cancels pending sign-ins.
+Signing out revokes the current ntfy session. The provider may still have a session of its own.
+
+To disable OpenID Connect, remove the four OIDC settings and restart ntfy. Revoke any previously issued sessions
+that should lose access. Device tokens can be managed separately under [Access tokens](#access-tokens).
+
 ### Access control list (ACL)
 The access control list (ACL) **manages access to topics for non-admin users, and for anonymous access (`everyone`/`*`)**.
 Each entry represents the access permissions for a user to a specific topic or topic pattern. Entries can be created in
@@ -2724,6 +2765,10 @@ variable before running the `ntfy` command (e.g. `export NTFY_LISTEN_HTTP=:80`).
 | `ban-weights`                              | `NTFY_BAN_WEIGHTS`                              | *list of KEY:WEIGHT*                                | `42909:2`, `50701:0.05`, `41002:0.05`, `40303:0.05`| Abuse ban-feed: per-code strike weights (exact code, family `429*`, or `*`; longest match wins; `0` exempts). See [Banning bad actors](#banning-bad-actors-fail2ban)                                                                     |
 | `web-root`                                 | `NTFY_WEB_ROOT`                                 | *path*, e.g. `/` or `/app`, or `disable`            | `/`               | Sets root of the web app (e.g. /, or /app), or disables it entirely (disable)                                                                                                                                                           |
 | `enable-signup`                            | `NTFY_ENABLE_SIGNUP`                            | *boolean* (`true` or `false`)                       | `false`           | Allows users to sign up via the web app, or API                                                                                                                                                                                         |
+| `oidc-issuer` | `NTFY_OIDC_ISSUER` | *URL* | - | OpenID Connect issuer URL |
+| `oidc-client-id` | `NTFY_OIDC_CLIENT_ID` | *string* | - | OpenID Connect client ID |
+| `oidc-client-secret` | `NTFY_OIDC_CLIENT_SECRET` | *string* | - | OpenID Connect client secret |
+| `oidc-users` | `NTFY_OIDC_USERS` | *list of username:subject* | - | OpenID Connect mappings to provisioned users |
 | `enable-login`                             | `NTFY_ENABLE_LOGIN`                             | *boolean* (`true` or `false`)                       | `false`           | Allows users to log in via the web app, or API                                                                                                                                                                                          |
 | `enable-reservations`                      | `NTFY_ENABLE_RESERVATIONS`                      | *boolean* (`true` or `false`)                       | `false`           | Allows users to reserve topics (if their tier allows it)                                                                                                                                                                                |
 | `require-login`                            | `NTFY_REQUIRE_LOGIN`                            | *boolean* (`true` or `false`)                       | `false`           | All actions via the web app require a login                                                                                                                                                                                             |
@@ -2811,6 +2856,10 @@ OPTIONS:
    --disallowed-topics value, --disallowed_topics value [ --disallowed-topics value, --disallowed_topics value ]          topics that are not allowed to be used [$NTFY_DISALLOWED_TOPICS]
    --web-root value, --web_root value                                                                                     sets root of the web app (e.g. /, or /app), or disables it (disable) (default: "/") [$NTFY_WEB_ROOT]
    --enable-signup, --enable_signup                                                                                       allows users to sign up via the web app, or API (default: false) [$NTFY_ENABLE_SIGNUP]
+   --oidc-issuer value, --oidc_issuer value                                                                                                                  OpenID Connect issuer URL [$NTFY_OIDC_ISSUER]
+   --oidc-client-id value, --oidc_client_id value                                                                                                            OpenID Connect client ID [$NTFY_OIDC_CLIENT_ID]
+   --oidc-client-secret value, --oidc_client_secret value                                                                                                    OpenID Connect client secret [$NTFY_OIDC_CLIENT_SECRET]
+   --oidc-users value, --oidc_users value [ --oidc-users value, --oidc_users value ]                                                                         OpenID Connect username:subject mappings [$NTFY_OIDC_USERS]
    --enable-login, --enable_login                                                                                         allows users to log in via the web app, or API (default: false) [$NTFY_ENABLE_LOGIN]
    --enable-reservations, --enable_reservations                                                                           allows users to reserve topics (if their tier allows it) (default: false) [$NTFY_ENABLE_RESERVATIONS]
    --upstream-base-url value, --upstream_base_url value                                                                   forward poll request to an upstream server, this is needed for iOS push notifications for self-hosted servers [$NTFY_UPSTREAM_BASE_URL]

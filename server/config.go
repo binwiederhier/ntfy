@@ -239,6 +239,10 @@ type Config struct {
 	PrivacyURL                           string        // If set, the web app links to the privacy policy at this URL
 	LegalNoticeURL                       string        // If set, the web app links to the legal notice (imprint) at this URL
 	EnableSignup                         bool          // Enable creation of accounts via API and UI
+	OIDCIssuer                           string        // HTTPS issuer URL for OpenID Connect discovery
+	OIDCClientID                         string        // Client ID registered with the issuer
+	OIDCClientSecret                     string        // Secret for the confidential OpenID Connect client
+	OIDCUsers                            []string      // Username:subject mappings for provisioned users
 	EnableLogin                          bool
 	RequireLogin                         bool
 	EnableReservations                   bool // Allow users with role "user" to own/reserve topics

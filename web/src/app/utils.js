@@ -33,6 +33,8 @@ export const topicShortUrl = (baseUrl, topic) => shortUrl(topicUrl(baseUrl, topi
 export const webPushUrl = (baseUrl) => `${baseUrl}/v1/webpush`;
 export const accountUrl = (baseUrl) => `${baseUrl}/v1/account`;
 export const accountLoginUrl = (baseUrl) => `${baseUrl}/v1/account/login`;
+export const accountOIDCStartUrl = (baseUrl) => `${baseUrl}/v1/account/oidc/start`;
+export const accountOIDCFinishUrl = (baseUrl) => `${baseUrl}/v1/account/oidc/finish`;
 export const accountPasswordUrl = (baseUrl) => `${baseUrl}/v1/account/password`;
 export const accountTokenUrl = (baseUrl) => `${baseUrl}/v1/account/token`;
 export const accountSettingsUrl = (baseUrl) => `${baseUrl}/v1/account/settings`;

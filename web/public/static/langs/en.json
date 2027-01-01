@@ -44,6 +44,8 @@
   "signup_disabled": "Signup is disabled",
   "signup_error_username_taken": "Username {{username}} is already taken",
   "signup_error_creation_limit_reached": "Account creation limit reached",
+  "login_oidc_button": "Sign in with OpenID Connect",
+  "login_oidc_failed": "OpenID Connect sign-in failed. Please try again.",
   "login_title": "Sign in to your ntfy account",
   "login_form_username_label": "Username or email",
   "login_form_button_submit": "Sign in",

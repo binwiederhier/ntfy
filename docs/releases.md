@@ -2623,6 +2623,8 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 
 ### ntfy server v2.42.0 (UNRELEASED)
 
+* Web app: add optional [OpenID Connect sign-in](config.md#openid-connect) for provisioned users on a single server ([#1596](https://github.com/binwiederhier/ntfy/issues/1596), [#2405](https://github.com/binwiederhier/ntfy/pull/2405))
+
 **Bug fixes + maintenance:**
 
 * Move the patched copy of Go's `text/template` (execution deadline, print check) out of `template/gotext` into its own module, [heckel.io/text/template](https://github.com/ntfysh/template), so that other projects can use it ([#2332](https://github.com/binwiederhier/ntfy/issues/2332), thanks to [@gecube](https://github.com/gecube) for reporting)

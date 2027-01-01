@@ -260,14 +260,10 @@ func New(conf *Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	topicIDs, err := messageCache.Topics()
-	if err != nil {
-		return nil, err
-	}
-	topics := make(map[string]*topic, len(topicIDs))
-	for _, id := range topicIDs {
-		topics[id] = newTopic(id)
-	}
+	// The topics with cached messages are loaded in the background by Run (see loadTopics): the
+	// query reads the whole message table and can take minutes on a large cache (see #2407), and
+	// startup must not wait for it.
+	topics := make(map[string]*topic)
 	messages, err := messageCache.Stats()
 	if err != nil {
 		return nil, err
@@ -615,6 +611,7 @@ func (s *Server) Run() error {
 		}()
 	}
 	s.mu.Unlock()
+	go s.loadTopics()
 	go s.runManager()
 	go s.runDelayedSender()
 	go s.runFirebaseKeepaliver()
@@ -2268,6 +2265,38 @@ func (s *Server) allTopics() []*topic {
 		topics = append(topics, t)
 	}
 	return topics
+}
+
+// loadTopics loads the topics with cached messages into the in-memory topic map. Run starts it in
+// the background: the query reads the whole message table and can take minutes on a large cache
+// (see #2407), so startup must not wait for it. Topics that exist already (created by a request
+// while the load runs) are kept as they are, so their subscribers are not lost. A failed load is
+// logged, but does not stop the server: topics are still created lazily on the first publish or
+// subscribe.
+func (s *Server) loadTopics() {
+	log.Tag(tagStartup).Info("Loading topics from message cache")
+	start := time.Now()
+	topicIDs, err := s.messageCache.Topics()
+	if err != nil {
+		if !s.stopped.Load() {
+			log.Tag(tagStartup).Err(err).Warn("Loading topics from message cache failed")
+		}
+		return
+	}
+	s.mu.Lock()
+	loaded := 0
+	for _, id := range topicIDs {
+		if _, exists := s.topics[id]; !exists {
+			s.topics[id] = newTopic(id)
+			loaded++
+		}
+	}
+	s.mu.Unlock()
+	log.Tag(tagStartup).Fields(log.Context{
+		"topics_cached": len(topicIDs),
+		"topics_loaded": loaded,
+		"time_taken_ms": time.Since(start).Milliseconds(),
+	}).Info("Loaded %d topic(s) from message cache", loaded)
 }
 
 func (s *Server) runSMTPServer() error {

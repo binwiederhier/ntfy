@@ -1877,6 +1877,76 @@ func TestServer_TopicKeepaliveOnPoll(t *testing.T) {
 	})
 }
 
+func TestServer_LoadTopicsFromCache(t *testing.T) {
+	// Startup does not wait for the topic list (see #2407): cached topics are loaded in the
+	// background, and loadTopics fills them into the topic map.
+	conf := newTestConfig(t, "")
+	cache, err := message.NewSQLiteStore(conf.CacheFile, conf.CacheStartupQueries, time.Hour, 0, 0, false)
+	require.Nil(t, err)
+	require.Nil(t, cache.AddMessage(model.NewDefaultMessage("topic1", "message 1")))
+	require.Nil(t, cache.AddMessage(model.NewDefaultMessage("topic2", "message 2")))
+	require.Nil(t, cache.Close())
+
+	s := newTestServer(t, conf)
+	s.mu.RLock()
+	require.Empty(t, s.topics)
+	s.mu.RUnlock()
+
+	s.loadTopics()
+
+	s.mu.RLock()
+	require.Contains(t, s.topics, "topic1")
+	require.Contains(t, s.topics, "topic2")
+	require.Len(t, s.topics, 2)
+	s.mu.RUnlock()
+}
+
+func TestServer_LoadTopicsKeepsExistingTopics(t *testing.T) {
+	// A topic created by a request while the topic list is loading keeps its topic object, so
+	// its subscribers are not lost.
+	conf := newTestConfig(t, "")
+	cache, err := message.NewSQLiteStore(conf.CacheFile, conf.CacheStartupQueries, time.Hour, 0, 0, false)
+	require.Nil(t, err)
+	require.Nil(t, cache.AddMessage(model.NewDefaultMessage("topic1", "message 1")))
+	require.Nil(t, cache.Close())
+
+	s := newTestServer(t, conf)
+	tp, err := s.topicFromID(nil, "topic1")
+	require.Nil(t, err)
+
+	s.loadTopics()
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	require.Same(t, tp, s.topics["topic1"])
+}
+
+func TestServer_RunLoadsTopicsInBackground(t *testing.T) {
+	conf := newTestConfig(t, "")
+	cache, err := message.NewSQLiteStore(conf.CacheFile, conf.CacheStartupQueries, time.Hour, 0, 0, false)
+	require.Nil(t, err)
+	require.Nil(t, cache.AddMessage(model.NewDefaultMessage("topic1", "message 1")))
+	require.Nil(t, cache.Close())
+	conf.ListenHTTP = []string{freeTestAddr(t)}
+	s := newTestServer(t, conf)
+
+	done := make(chan error, 1)
+	go func() { done <- s.Run() }()
+	waitFor(t, func() bool {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		_, ok := s.topics["topic1"]
+		return ok
+	})
+
+	s.Stop()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
 func TestServer_UnifiedPushDiscovery(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, databaseURL string) {
 		s := newTestServer(t, newTestConfig(t, databaseURL))

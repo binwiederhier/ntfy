@@ -6,6 +6,17 @@ check out the page that describes how to [publish messages](../publish.md).
 You can consume the subscription API as either a **[simple HTTP stream (JSON, SSE or raw)](#http-stream)**, or 
 **[via WebSockets](#websockets)**. Both are incredibly simple to use.
 
+## Subscribe via QR code
+To make it easy to subscribe on a phone, the server can generate a QR code for a topic. Scan it with the phone camera
+and it opens the topic on the web app, or in the ntfy app with the `link=app` variant:
+
+``` shell
+curl "https://ntfy.sh/v1/qr?topic=mytopic" -o mytopic.png       # QR code for https://ntfy.sh/mytopic
+curl "https://ntfy.sh/v1/qr?topic=mytopic&link=app" -o app.png  # QR code for ntfy://ntfy.sh/mytopic
+```
+
+The endpoint returns a PNG image (`image/png`). The ntfy web app shows this QR code in the subscription menu.
+
 ## HTTP stream
 The HTTP stream-based API relies on a simple GET request with a streaming HTTP response, i.e **you open a GET request and
 the connection stays open forever**, sending messages back as they come in. There are three different API endpoints, which 

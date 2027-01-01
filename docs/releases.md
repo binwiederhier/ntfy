@@ -2638,6 +2638,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Fix saved attachments losing their file extension when a file with the same name exists, e.g. `doc.pdf (1)` instead of `doc (1).pdf` ([#1854](https://github.com/binwiederhier/ntfy/issues/1854), [ntfy-android#227](https://github.com/binwiederhier/ntfy-android/pull/227), thanks to [@karljuhlthefool](https://github.com/karljuhlthefool) for reporting, and [@happyx94](https://github.com/happyx94) for the contribution)
 * Fix broken URLs and mismatched users, headers and certificates when a server URL is entered with a trailing slash ([ntfy-android#106](https://github.com/binwiederhier/ntfy-android/issues/106), [ntfy-android#199](https://github.com/binwiederhier/ntfy-android/pull/199), thanks to [@mbethke](https://github.com/mbethke) for reporting, and [@dastratman](https://github.com/dastratman) for the contribution)
 * Remove uploading logs to nopaste.net, which was shut down; copying logs to the clipboard still works ([ntfy-android#233](https://github.com/binwiederhier/ntfy-android/pull/233))
+* Fix crash in topics with many messages when messages are deleted while the list is loading ([#2424](https://github.com/binwiederhier/ntfy/issues/2424), [ntfy-android#236](https://github.com/binwiederhier/ntfy-android/pull/236))
 
 ### ntfy iOS app v1.10.1 (UNRELEASED)
 

@@ -268,9 +268,9 @@ func createAPNSAlertConfig(m *model.Message, data map[string]string, collapseID 
 // The message would not be changed (unless truncated for being too long). Note: if the payload is too large (>4KB),
 // APNS will simply reject / discard the notification, meaning it will never arrive on the iOS device.
 func maybeTruncateAPNSBodyMessage(s string) string {
-	if len(s) >= fcmApnsBodyMessageLimit {
-		over := len(s) - fcmApnsBodyMessageLimit + 3 // len("...")
-		return s[:len(s)-over] + "..."
+	runes := []rune(s)
+	if len(runes) > fcmApnsBodyMessageLimit {
+		return string(runes[:fcmApnsBodyMessageLimit-3]) + "..."
 	}
 	return s
 }

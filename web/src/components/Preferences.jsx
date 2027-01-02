@@ -693,6 +693,7 @@ const Language = () => {
           <MenuItem value="sk">Slovenčina</MenuItem>
           <MenuItem value="fi">Suomi</MenuItem>
           <MenuItem value="sv">Svenska</MenuItem>
+          <MenuItem value="kab">Taqbaylit</MenuItem>
           <MenuItem value="tr">Türkçe</MenuItem>
           <MenuItem value="ta">தமிழ்</MenuItem>
         </Select>

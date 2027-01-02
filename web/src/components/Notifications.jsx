@@ -15,6 +15,7 @@ import {
   IconButton,
   Box,
   Button,
+  Chip,
 } from "@mui/material";
 import * as React from "react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
@@ -23,7 +24,17 @@ import CloseIcon from "@mui/icons-material/Close";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { Trans, useTranslation } from "react-i18next";
 import { useNavigate, useOutletContext } from "react-router-dom";
-import { copyToClipboard, formatBytes, formatDateTime, maybeActionErrors, openUrl, shortUrl, topicUrl, unmatchedTags } from "../app/utils";
+import {
+  copyToClipboard,
+  formatBytes,
+  formatDateTime,
+  maybeActionErrors,
+  openUrl,
+  shortUrl,
+  topicDisplayName,
+  topicUrl,
+  unmatchedTags,
+} from "../app/utils";
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
 import { LightboxBackdrop, Paragraph, VerticallyCenteredContainer } from "./styles";
@@ -90,7 +101,7 @@ const AllSubscriptionsList = (props) => {
   if (notifications.length === 0) {
     return <NoNotificationsWithoutSubscription subscriptions={subscriptions} />;
   }
-  return <NotificationList key="all" notifications={notifications} messageBar={false} />;
+  return <NotificationList key="all" notifications={notifications} subscriptions={subscriptions} messageBar={false} />;
 };
 
 const SingleSubscriptionList = (props) => {
@@ -118,13 +129,17 @@ const NotificationList = (props) => {
   const filteredNotifications = useMemo(
     () =>
       search
-        ? notifications.filter((notification) =>
-            [notification.title ?? "", notification.message ?? "", ...(notification.tags ?? [])].some((text) =>
-              text.toLowerCase().includes(search),
-            ),
-          )
+        ? notifications.filter((notification) => {
+            const subscription = props.subscriptions?.find((sub) => sub.id === notification.subscriptionId);
+            return [
+              notification.title ?? "",
+              notification.message ?? "",
+              ...(notification.tags ?? []),
+              subscription ? topicDisplayName(subscription) : "",
+            ].some((text) => text.toLowerCase().includes(search));
+          })
         : notifications,
-    [notifications, search],
+    [notifications, search, props.subscriptions],
   );
   const count = Math.min(filteredNotifications.length, maxCount);
 
@@ -165,7 +180,12 @@ const NotificationList = (props) => {
       >
         <Stack spacing={3}>
           {filteredNotifications.slice(0, count).map((notification) => (
-            <NotificationItem key={notification.id} notification={notification} onShowSnack={() => setSnackOpen(true)} />
+            <NotificationItem
+            key={notification.id}
+            notification={notification}
+            subscription={props.subscriptions?.find((sub) => sub.id === notification.subscriptionId)}
+            onShowSnack={() => setSnackOpen(true)}
+          />
           ))}
           <Snackbar
             open={snackOpen}
@@ -217,6 +237,7 @@ const NotificationBody = ({ notification }) => {
 
 const NotificationItem = (props) => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { dateFormat, timeFormat } = usePrefCache();
   const { notification } = props;
   const { attachment } = notification;
@@ -262,6 +283,17 @@ const NotificationItem = (props) => {
         )}
         <Typography sx={{ fontSize: 14 }} color="text.secondary">
           {date}
+          {props.subscription && (
+            <Chip
+              size="small"
+              variant="outlined"
+              label={topicDisplayName(props.subscription)}
+              onClick={() => navigate(routes.forSubscription(props.subscription))}
+              clickable
+              sx={{ marginLeft: 1, verticalAlign: "middle" }}
+              aria-label={t("notifications_topic_x", { topic: topicDisplayName(props.subscription) })}
+            />
+          )}
           {[1, 2, 4, 5].includes(notification.priority) && (
             <img
               src={priorityFiles[notification.priority]}

@@ -110,3 +110,23 @@ export const messageWithSequenceId = (message) => {
   }
   return { ...message, sequenceId: message.sequence_id || message.id };
 };
+
+/**
+ * Whether the service worker can handle a push message without showing a notification. Browsers only
+ * tolerate this to some degree, and some of them stop delivering _all_ messages if it happens too often:
+ *
+ * - Chromium: never drops the subscription. If no ntfy tab is visible and the site has used up its budget,
+ *   it shows a generic "updated in the background" notification instead.
+ * - Firefox: drops the subscription after at most 16 silent pushes, until the user opens the site again.
+ *   On desktop, pushes received while the site is open in a tab reset that quota.
+ * - Safari (and all iOS browsers): drops the subscription after 3 silent pushes, no exceptions.
+ *
+ * Unknown browsers are treated like Safari. userAgentData only exists in Chromium-based browsers.
+ */
+export const canSkipNotification = (nav, hasOpenTab) => {
+  if (nav.userAgentData) {
+    return true;
+  }
+  const desktopFirefox = nav.userAgent.includes("Firefox/") && !nav.userAgent.includes("Android");
+  return desktopFirefox && hasOpenTab;
+};

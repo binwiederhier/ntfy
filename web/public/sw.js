@@ -6,7 +6,14 @@ import { clientsClaim } from "workbox-core";
 import { dbAsync } from "../src/app/db";
 import session from "../src/app/Session";
 import { ACTION_HTTP, ACTION_VIEW } from "../src/app/actions";
-import { badge, icon, messageWithSequenceId, notificationTag, toNotificationParams } from "../src/app/notificationUtils";
+import {
+  badge,
+  canSkipNotification,
+  icon,
+  messageWithSequenceId,
+  notificationTag,
+  toNotificationParams,
+} from "../src/app/notificationUtils";
 import initI18n from "../src/app/i18n";
 import {
   EVENT_MESSAGE,
@@ -29,6 +36,8 @@ import {
 
 const broadcastChannel = new BroadcastChannel("web-push-broadcast");
 
+const hasOpenTab = async () => (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).length > 0;
+
 /**
  * Handle a received web push message and show notification.
  *
@@ -42,27 +51,34 @@ const handlePushMessage = async (data) => {
 
   console.log("[ServiceWorker] Message received", data);
 
-  // Look up subscription for baseUrl and topic
-  const subscription = await db.subscriptions.get(subscriptionId);
+  // Look up subscription for baseUrl and topic, and the minimum priority (Prefs.js needs localStorage, so
+  // we can't use it here)
+  const [subscription, minPriorityPref] = await Promise.all([db.subscriptions.get(subscriptionId), db.prefs.get("minPriority")]);
   if (!subscription) {
     console.log("[ServiceWorker] Subscription not found", subscriptionId);
     handlePushUnknown(data);
     return;
   }
 
+  const belowMinPriority = (message.priority ?? 3) < Number(minPriorityPref?.value ?? 1);
+
   // NOTE: As soon as possible, to avoid this Safari error:
   // > Push event handling completed without showing any notification via
   // > ServiceWorkerRegistration.showNotification(). This may trigger removal of
   // > the push subscription.
-  await self.registration.showNotification(
-    ...toNotificationParams({
+  //
+  // For the same reason, a message below the minimum priority is still shown (without sound) if the
+  // browser may remove the push subscription otherwise.
+  if (!belowMinPriority || !canSkipNotification(self.navigator, await hasOpenTab())) {
+    const [title, options] = toNotificationParams({
       message,
       defaultTitle: message.topic,
       topicRoute: new URL(message.topic, self.location.origin).toString(),
       baseUrl: subscription.baseUrl,
       topic: subscription.topic,
-    }),
-  );
+    });
+    await self.registration.showNotification(title, { ...options, silent: belowMinPriority });
+  }
 
   // Don't store a message again that the user deleted (e.g. delivered via WebSocket first)
   if ((await db.notifications.get(message.id))?.deleted) {
@@ -92,7 +108,9 @@ const handlePushMessage = async (data) => {
   self.navigator.setAppBadge?.(badgeCount);
 
   // Broadcast the message to potentially play a sound
-  broadcastChannel.postMessage(message);
+  if (!belowMinPriority) {
+    broadcastChannel.postMessage(message);
+  }
 
   await maybeExtendToken();
 };

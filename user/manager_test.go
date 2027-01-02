@@ -1947,6 +1947,44 @@ func checkSchemaVersion(t *testing.T, d *db.DB) {
 	require.Nil(t, rows.Close())
 }
 
+func TestManager_Authenticate_DatabaseError(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+		require.Nil(t, a.AddUser("phil", "phil", RoleUser, false, false))
+		phil, err := a.User("phil")
+		require.Nil(t, err)
+		token, err := a.CreateToken(phil.ID, "", time.Unix(0, 0), netip.IPv4Unspecified(), false)
+		require.Nil(t, err)
+		_, err = a.AuthenticateToken(token.Value)
+		require.Nil(t, err)
+
+		// Without a database, valid credentials cannot be checked, which does not make them wrong
+		require.Nil(t, testDB(a).Close())
+		_, err = a.Authenticate("phil", "phil")
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrUnauthenticated)
+		_, err = a.AuthenticateToken(token.Value)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrUnauthenticated)
+	})
+}
+
+func TestManager_Authenticate_InvalidText(t *testing.T) {
+	forEachBackend(t, func(t *testing.T, newManager newManagerFunc) {
+		a := newTestManager(t, newManager, PermissionDenyAll)
+
+		// Postgres does not accept these as text, but they are wrong credentials, not a database error
+		for _, name := range []string{"ph\xefl", "phil\x00"} {
+			_, err := a.Authenticate(name, "phil")
+			require.ErrorIs(t, err, ErrUnauthenticated)
+		}
+		for _, char := range []string{"\xef", "\x00"} {
+			_, err := a.AuthenticateToken(tokenPrefix + strings.Repeat(char, tokenLength-len(tokenPrefix)))
+			require.ErrorIs(t, err, ErrUnauthenticated)
+		}
+	})
+}
+
 func newTestManager(t *testing.T, newManager newManagerFunc, defaultAccess Permission) *Manager {
 	a := newManager(&Config{
 		DefaultAccess:       defaultAccess,

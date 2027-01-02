@@ -363,7 +363,7 @@ func execUserResetPass(c *cli.Context) error {
 			SMTPPass: c.String("smtp-sender-pass"),
 			From:     c.String("smtp-sender-from"),
 		})
-		if err := sender.SendPasswordReset(primaryEmail, link); err != nil {
+		if err := sender.SendPasswordReset(primaryEmail, u.Name, link); err != nil {
 			return fmt.Errorf("failed to send reset email to %s: %w", primaryEmail, err)
 		}
 		fmt.Fprintf(c.App.ErrWriter, "reset link emailed to %s\n", primaryEmail)

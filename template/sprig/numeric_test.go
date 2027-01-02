@@ -288,6 +288,19 @@ func TestRound(t *testing.T) {
 	assert.Equal(t, 123.0, round(123.49999999, 0))
 	assert.Equal(t, 123.23, round(123.2329999, 2, .3))
 	assert.Equal(t, 123.24, round(123.233, 2, .3))
+
+	// Negative numbers round like their positive counterparts, not towards negative infinity
+	assert.Equal(t, -3.1, round(-3.14, 1))
+	assert.Equal(t, -123.0, round(-123.49999999, 0))
+	assert.Equal(t, -124.0, round(-123.500001, 0))
+	assert.Equal(t, -123.23, round(-123.2329999, 2, .3))
+	assert.Equal(t, -123.24, round(-123.233, 2, .3))
+	assert.Equal(t, -5.0, round(-5, 0))
+
+	// A negative number that rounds to zero is "0", not "-0"
+	out, err := runRaw(`{{ round -0.4 0 }} {{ round .temp 1 }}`, map[string]any{"temp": -7.24})
+	assert.NoError(t, err)
+	assert.Equal(t, "0 -7.2", out)
 }
 
 func TestRandomInt(t *testing.T) {

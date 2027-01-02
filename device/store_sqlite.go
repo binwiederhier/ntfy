@@ -45,7 +45,9 @@ const (
 	sqliteDeleteDeviceQuery              = `DELETE FROM device WHERE id = ?`
 	sqliteDeleteDeviceWithFIDQuery       = `DELETE FROM device WHERE id = ? AND fid = ? RETURNING id`
 	sqliteDeleteOtherDevicesWithFIDQuery = `DELETE FROM device WHERE fid = ? AND id <> ? RETURNING id`
+	sqliteSelectDeviceTopicsQuery        = `SELECT topic FROM device_topic WHERE device_id = ?`
 	sqliteInsertDeviceTopicQuery         = `INSERT INTO device_topic (device_id, topic) VALUES (?, ?)`
+	sqliteDeleteDeviceTopicQuery         = `DELETE FROM device_topic WHERE device_id = ? AND topic = ?`
 	sqliteDeleteDeviceTopicAllQuery      = `DELETE FROM device_topic WHERE device_id = ?`
 	// The IDs are a JSON array, so that any number of them is one statement
 	sqliteDeleteDevicesQuery       = `DELETE FROM device WHERE id IN (SELECT value FROM json_each(?))`
@@ -69,7 +71,9 @@ func NewSQLiteStore(d *db.DB) *Store {
 			deleteDevice:               sqliteDeleteDeviceQuery,
 			deleteDeviceWithFID:        sqliteDeleteDeviceWithFIDQuery,
 			deleteOtherDevicesWithFID:  sqliteDeleteOtherDevicesWithFIDQuery,
+			selectDeviceTopics:         sqliteSelectDeviceTopicsQuery,
 			insertDeviceTopic:          sqliteInsertDeviceTopicQuery,
+			deleteDeviceTopic:          sqliteDeleteDeviceTopicQuery,
 			deleteDeviceTopicAll:       sqliteDeleteDeviceTopicAllQuery,
 			deleteDevices:              sqliteDeleteDevicesQuery,
 			deleteDevicesTopics:        sqliteDeleteDevicesTopicsQuery,

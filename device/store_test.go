@@ -228,6 +228,26 @@ func TestStoreUpdateReplacesTopicsAndFID(t *testing.T) {
 	})
 }
 
+func TestStoreUpdateKeepsUnchangedTopicRows(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		id := register(t, store, newTestDevice("fid1", "alerts", "news"))
+		xmin := func(topic string) string {
+			var x string
+			require.Nil(t, d.QueryRow(`SELECT xmin::text FROM device_topic WHERE device_id = $1 AND topic = $2`, id, topic).Scan(&x))
+			return x
+		}
+		before := xmin("news")
+
+		// A registration mostly sends the same topics again: the rows it keeps are not rewritten
+		dev := newTestDevice("fid1", "news", "backups")
+		dev.ID = id
+		register(t, store, dev)
+		require.Equal(t, before, xmin("news"))
+		require.Empty(t, targetFIDs(t, store, "alerts"))
+		require.Equal(t, []string{"fid1"}, targetFIDs(t, store, "backups"))
+	})
+}
+
 func TestStoreRegisterWithoutIDReusesFIDRow(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, store *device.Store) {
 		id := register(t, store, newTestDevice("fid1", "alerts"))

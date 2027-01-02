@@ -42,7 +42,9 @@ type queries struct {
 	deleteDevice               string
 	deleteDeviceWithFID        string
 	deleteOtherDevicesWithFID  string
+	selectDeviceTopics         string
 	insertDeviceTopic          string
+	deleteDeviceTopic          string
 	deleteDeviceTopicAll       string
 	deleteDevices              string
 	deleteDevicesTopics        string
@@ -84,11 +86,7 @@ func (s *Store) Update(d *Device) (requestedDelivery string, err error) {
 		} else if err != nil {
 			return err
 		}
-		// Replace all topics
-		if _, err := tx.Exec(s.queries.deleteDeviceTopicAll, d.ID); err != nil {
-			return err
-		}
-		return s.insertDeviceTopicsTx(tx, d.ID, d.Topics)
+		return s.updateDeviceTopicsTx(tx, d.ID, d.Topics)
 	})
 	if err != nil && (db.IsUniqueConstraintError(err) || db.IsDeadlockError(err)) {
 		return "", ErrExists // Taken between the delete and the update, or two devices swapping FIDs
@@ -175,7 +173,7 @@ func (s *Store) TargetsForTopic(ctx context.Context, topic string) ([]*Target, e
 func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, error) {
 	removed := 0
 	err := db.ExecTx(s.db, func(tx *sql.Tx) error {
-		ids, err := queryIDsTx(tx, s.queries.selectExpiredTopicDelivery, before.Unix(), limit)
+		ids, err := queryStringsTx(tx, s.queries.selectExpiredTopicDelivery, before.Unix(), limit)
 		if err != nil {
 			return err
 		}
@@ -247,6 +245,34 @@ func (s *Store) insertDeviceTopicsTx(tx *sql.Tx, id string, topics []string) err
 	return nil
 }
 
+// updateDeviceTopicsTx replaces the device's topics with the given ones, writing only the changes: a
+// registration mostly sends the same topics again, and rewriting them all would churn the table
+func (s *Store) updateDeviceTopicsTx(tx *sql.Tx, id string, topics []string) error {
+	existing, err := queryStringsTx(tx, s.queries.selectDeviceTopics, id)
+	if err != nil {
+		return err
+	}
+	keep := make(map[string]bool, len(topics))
+	for _, topic := range topics {
+		keep[topic] = true
+	}
+	for _, topic := range existing {
+		if keep[topic] {
+			delete(keep, topic) // Already stored
+		} else if _, err := tx.Exec(s.queries.deleteDeviceTopic, id, topic); err != nil {
+			return err
+		}
+	}
+	for _, topic := range topics {
+		if keep[topic] {
+			if _, err := tx.Exec(s.queries.insertDeviceTopic, id, topic); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // deleteOtherDevicesWithFIDTx deletes the rows other than id that hold the FID, and their topics,
 // in the same order as Remove (see there)
 func (s *Store) deleteOtherDevicesWithFIDTx(tx *sql.Tx, fid, id string) error {
@@ -276,20 +302,20 @@ func (s *Store) deleteOtherDevicesWithFIDTx(tx *sql.Tx, fid, id string) error {
 	return nil
 }
 
-// queryIDsTx returns the IDs the query selects
-func queryIDsTx(tx *sql.Tx, query string, args ...any) ([]string, error) {
+// queryStringsTx returns the values of the one column the query selects
+func queryStringsTx(tx *sql.Tx, query string, args ...any) ([]string, error) {
 	rows, err := tx.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	ids := make([]string, 0)
+	values := make([]string, 0)
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var value string
+		if err := rows.Scan(&value); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		values = append(values, value)
 	}
-	return ids, rows.Err()
+	return values, rows.Err()
 }

@@ -9,6 +9,7 @@ import {
   messageWithSequenceId,
   icon,
   validMessageIcon,
+  canSkipNotification,
 } from "./notificationUtils";
 
 // Pick a real alias/emoji pair so we don't hardcode a specific glyph that could change upstream.
@@ -175,5 +176,33 @@ describe("messageWithSequenceId", () => {
   it("returns the message unchanged when sequenceId already set", () => {
     const m = { id: "a", sequenceId: 1 };
     expect(messageWithSequenceId(m)).toBe(m);
+  });
+});
+
+describe("canSkipNotification", () => {
+  const firefox = { userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:151.0) Gecko/20100101 Firefox/151.0" };
+  const firefoxAndroid = { userAgent: "Mozilla/5.0 (Android 16; Mobile; rv:151.0) Gecko/151.0 Firefox/151.0" };
+  const safari = {
+    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+  };
+  const chromeIos = {
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1",
+  };
+
+  it("always allows it in Chromium-based browsers", () => {
+    expect(canSkipNotification({ userAgentData: {}, userAgent: "" }, false)).toBe(true);
+    expect(canSkipNotification({ userAgentData: {}, userAgent: "" }, true)).toBe(true);
+  });
+
+  it("allows it in desktop Firefox only while a tab is open", () => {
+    expect(canSkipNotification(firefox, true)).toBe(true);
+    expect(canSkipNotification(firefox, false)).toBe(false);
+    expect(canSkipNotification(firefoxAndroid, true)).toBe(false);
+  });
+
+  it("never allows it in Safari and iOS browsers", () => {
+    expect(canSkipNotification(safari, true)).toBe(false);
+    expect(canSkipNotification(chromeIos, true)).toBe(false);
   });
 });

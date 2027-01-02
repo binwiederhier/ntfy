@@ -115,6 +115,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [NtfyBar](https://github.com/roypadina/NtfyBar) - Native macOS menu-bar client: per-topic popups that stay, notifications, clipboard or shell-command actions, rules, history and sandboxed JavaScript plugins (Swift)
 - [mtfy](https://github.com/acidvegas/mtfy) - Native macOS menu bar client with notifications, searchable history, multiple servers, scheduled messages and an `mtfy` CLI (Swift)
 - [ntfy-admin](https://github.com/ksabev/ntfy-admin) - Web admin panel for self-hosted ntfy: users, access rules, tokens, onboarding QR codes, multiple servers (Go)
+- [ntfy-mac](https://github.com/jkrumm/ntfy-mac) - Native macOS menu bar client with searchable history, quiet hours and a JSON CLI for scripts and coding agents (Swift)
 
 ## Projects + scripts 
 

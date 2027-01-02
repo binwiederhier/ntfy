@@ -233,6 +233,7 @@ I've added a ⭐ to projects or posts that have a significant following, or had 
 - [Vestigo](https://github.com/cmgfender/playtracker) - Self-hosted video game playtime tracker; sends milestones, 100% completions and a weekly summary to an ntfy topic (JS)
 - [Strait](https://github.com/daniad6/strait) - Lets a friend use your home internet connection directly, device to device, with no server or relay; uses ntfy topics (ntfy.sh or your own server) to exchange sealed, encrypted meeting info before connecting (Rust)
 - [cpanel-ntfy](https://github.com/arabyhost/cpanel-ntfy) - Alerts from inside a cPanel hosting account: disk space, sites down, certificates, PHP errors and failed cron jobs, without root (PHP)
+- [upaternostro-ntfy](https://github.com/upaternostro/upaternostro-ntfy) (on [Puppet Forge](https://forge.puppet.com/modules/upaternostro/ntfy)) - Puppet module to install and manage an ntfy server
 
 ## Blog + forum posts
 

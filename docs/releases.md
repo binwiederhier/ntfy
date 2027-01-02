@@ -8,9 +8,31 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 |------------------|---------|------------------------------------------------------|
 | ntfy server      | v2.41.0 | Dec 30, 2026                                         |
 | ntfy Android app | v1.27.0 | Dec 30, 2026 (Rollout: F-Droid 100%, Google Play 5%) |
-| ntfy iOS app     | v1.9.0  | Dec 14, 2026                                         |
+| ntfy iOS app     | v1.10.1 | Jan 1, 2027 (Rollout: App Store, over 7 days)        |
 
 Please check out the release notes for [upcoming releases](#not-released-yet) below.
+
+## ntfy iOS app v1.10.1
+Released January 1, 2027 (Rollout: App Store, rolling out over 7 days)
+
+This release prepares the app for **per-device Firebase delivery**: when the server asks for it, ntfy.sh sends
+notifications directly to this device instead of through Firebase topics, which makes delivery more reliable. A new
+"Firebase delivery" setting lets you choose. The release also adds a Support ID in the settings, a warning when
+critical alerts are not allowed by iOS, and a fix for messages that were skipped after a dropped push.
+
+**Features:**
+
+* Receive notifications from ntfy.sh through Firebase directly on this device instead of through Firebase topics, when the server asks for it, with a "Firebase delivery" setting to choose ([#2251](https://github.com/binwiederhier/ntfy/issues/2251), [ntfy-ios#73](https://github.com/binwiederhier/ntfy-ios/pull/73), [ntfy-ios#92](https://github.com/binwiederhier/ntfy-ios/pull/92), [ntfy-ios#93](https://github.com/binwiederhier/ntfy-ios/pull/93), [ntfy-ios#94](https://github.com/binwiederhier/ntfy-ios/pull/94), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Show a short Support ID in the settings, to help with support requests ([ntfy-ios#93](https://github.com/binwiederhier/ntfy-ios/pull/93), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Warn when critical alerts are turned on in ntfy, but not allowed by iOS ([#1235](https://github.com/binwiederhier/ntfy/issues/1235), [ntfy-ios#78](https://github.com/binwiederhier/ntfy-ios/pull/78), thanks to [@tobehn](https://github.com/tobehn) for reporting, and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+
+**Bug fixes + maintenance:**
+
+* Fix messages being skipped by the next poll when an earlier push was dropped, by moving the poll position only on polls, not on pushes ([ntfy-ios#73](https://github.com/binwiederhier/ntfy-ios/pull/73))
+* Fix "Send test notification" doing nothing when the message could not be sent, by showing an error with the server's reason ([ntfy-ios#85](https://github.com/binwiederhier/ntfy-ios/pull/85), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Prefill the rename field with the subscription's current name, and add a clear button ([#1314](https://github.com/binwiederhier/ntfy/issues/1314), [ntfy-ios#77](https://github.com/binwiederhier/ntfy-ios/pull/77), thanks to [@phil353556](https://github.com/phil353556) for reporting, and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
+* Update dependencies: Firebase iOS SDK 12.19
+* Add more unit tests and speed up CI ([ntfy-ios#79](https://github.com/binwiederhier/ntfy-ios/pull/79), [ntfy-ios#83](https://github.com/binwiederhier/ntfy-ios/pull/83), [ntfy-ios#84](https://github.com/binwiederhier/ntfy-ios/pull/84), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
 
 ## ntfy Android v1.27.0
 Released December 30, 2026 (Rollout: F-Droid 100%, Google Play 5%)
@@ -2642,19 +2664,3 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Remove uploading logs to nopaste.net, which was shut down; copying logs to the clipboard still works ([ntfy-android#233](https://github.com/binwiederhier/ntfy-android/pull/233))
 * Fix crash in topics with many messages when messages are deleted while the list is loading ([#1570](https://github.com/binwiederhier/ntfy/issues/1570), [#2424](https://github.com/binwiederhier/ntfy/issues/2424), [ntfy-android#236](https://github.com/binwiederhier/ntfy-android/pull/236))
 * Fix rare crashes when closing the publish dialog quickly, leaving the user settings, loading emojis, and backing up many notifications ([#1528](https://github.com/binwiederhier/ntfy/issues/1528), [#2423](https://github.com/binwiederhier/ntfy/issues/2423), [ntfy-android#237](https://github.com/binwiederhier/ntfy-android/pull/237))
-
-### ntfy iOS app v1.10.1 (UNRELEASED)
-
-**Features:**
-
-* Receive notifications from ntfy.sh through Firebase directly on this device instead of through Firebase topics, when the server asks for it, with a "Firebase delivery" setting to choose ([#2251](https://github.com/binwiederhier/ntfy/issues/2251), [ntfy-ios#73](https://github.com/binwiederhier/ntfy-ios/pull/73), [ntfy-ios#92](https://github.com/binwiederhier/ntfy-ios/pull/92), [ntfy-ios#93](https://github.com/binwiederhier/ntfy-ios/pull/93), [ntfy-ios#94](https://github.com/binwiederhier/ntfy-ios/pull/94), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Show a short Support ID in the settings, to help with support requests ([ntfy-ios#93](https://github.com/binwiederhier/ntfy-ios/pull/93), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Warn when critical alerts are turned on in ntfy, but not allowed by iOS ([#1235](https://github.com/binwiederhier/ntfy/issues/1235), [ntfy-ios#78](https://github.com/binwiederhier/ntfy-ios/pull/78), thanks to [@tobehn](https://github.com/tobehn) for reporting, and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-
-**Bug fixes + maintenance:**
-
-* Fix messages being skipped by the next poll when an earlier push was dropped, by moving the poll position only on polls, not on pushes ([ntfy-ios#73](https://github.com/binwiederhier/ntfy-ios/pull/73))
-* Fix "Send test notification" doing nothing when the message could not be sent, by showing an error with the server's reason ([ntfy-ios#85](https://github.com/binwiederhier/ntfy-ios/pull/85), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Prefill the rename field with the subscription's current name, and add a clear button ([#1314](https://github.com/binwiederhier/ntfy/issues/1314), [ntfy-ios#77](https://github.com/binwiederhier/ntfy-ios/pull/77), thanks to [@phil353556](https://github.com/phil353556) for reporting, and [@mbyrn1](https://github.com/mbyrn1) for the contribution)
-* Update dependencies: Firebase iOS SDK 12.19
-* Add more unit tests and speed up CI ([ntfy-ios#79](https://github.com/binwiederhier/ntfy-ios/pull/79), [ntfy-ios#83](https://github.com/binwiederhier/ntfy-ios/pull/83), [ntfy-ios#84](https://github.com/binwiederhier/ntfy-ios/pull/84), thanks to [@mbyrn1](https://github.com/mbyrn1) for the contribution)

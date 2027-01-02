@@ -445,7 +445,7 @@ topics (40061). `allTopics` copies the map so scans run without `s.mu`.
 
 `topic` and `topicSubscriber` are in `server/topic.go` (fields in the class diagram above).
 Subscriber IDs are `rand.Int()` with a 5-attempt collision retry. `Stale()` = no subscribers and
-`lastAccess` older than `topicExpungeAfter` (6h); the manager then drops it. State that must
+`lastAccess` older than `topicExpungeAfter` (4h); the manager then drops it. State that must
 outlive it (UnifiedPush rate visitor, activity) lives in the `topic` package.
 
 ### Fan-out

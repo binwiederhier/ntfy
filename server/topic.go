@@ -16,7 +16,7 @@ const (
 	// has to outlive it (a UnifiedPush topic's subscriber activity and rate visitor) is kept by
 	// the topic service, not here. A re-created topic costs its publisher a topic-creation token; a
 	// publisher without tokens may still re-create one that has cached messages (see topicFromID).
-	topicExpungeAfter = 6 * time.Hour
+	topicExpungeAfter = 4 * time.Hour
 
 	// topicDeliveredRetain is how long a topic at least remembers that a message went out to its
 	// subscribers, so the tail (see PublishMissed) does not send it again. It must cover the write

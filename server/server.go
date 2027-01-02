@@ -2230,45 +2230,46 @@ func (s *Server) topicsFromIDs(v *visitor, ids ...string) ([]*topic, error) {
 // once it was expunged): a visitor that is out of topic-creation tokens may still use it. Only then
 // is the cache asked, so a visitor within its limit costs no query.
 func (s *Server) topicFromID(v *visitor, id string) (*topic, error) {
-	t, err := s.maybeCreateTopic(v, id)
-	if err == nil {
+	t, d, err := s.maybeCreateTopic(v, id)
+	if err != nil {
+		return nil, err
+	} else if d.OK {
 		return t, nil
 	}
-	var httpErr *errHTTP
-	if !errors.As(err, &httpErr) || httpErr.Code != errHTTPTooManyRequestsLimitTopicCreation.Code {
-		return nil, err
-	}
-	cached, cacheErr := s.messageCache.HasMessages(id)
-	if cacheErr != nil {
-		logv(v).Field("topic", id).Err(cacheErr).Warn("Cannot check if topic has cached messages")
-		return nil, err
+	// Out of topic-creation tokens: only a topic with cached messages is let through
+	cached, err := s.messageCache.HasMessages(id)
+	if err != nil {
+		logv(v).Field("topic", id).Err(err).Warn("Cannot check if topic has cached messages")
+		return nil, errHTTPTooManyRequestsLimitTopicCreation.WithLimitDecision(d)
 	} else if !cached {
-		return nil, err
+		return nil, errHTTPTooManyRequestsLimitTopicCreation.WithLimitDecision(d)
 	}
-	return s.maybeCreateTopic(nil, id)
+	t, _, err = s.maybeCreateTopic(nil, id)
+	return t, err
 }
 
 // maybeCreateTopic returns the topic with the given ID from the in-memory topic map, inserting it
 // if it is not there. A new topic counts against the total topic limit, and costs the visitor a
-// topic-creation token, unless v is nil.
-func (s *Server) maybeCreateTopic(v *visitor, id string) (*topic, error) {
+// topic-creation token, unless v is nil. If the visitor has no token left, the topic is not
+// created, and the denying decision is returned instead (not OK, no topic, no error).
+func (s *Server) maybeCreateTopic(v *visitor, id string) (*topic, limit.Decision, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if util.Contains(s.config.DisallowedTopics, id) {
-		return nil, errHTTPBadRequestTopicDisallowed
+		return nil, limit.Decision{}, errHTTPBadRequestTopicDisallowed
 	}
 	if _, ok := s.topics[id]; !ok {
 		if len(s.topics) >= s.config.TotalTopicLimit {
-			return nil, errHTTPTooManyRequestsLimitTotalTopics
+			return nil, limit.Decision{}, errHTTPTooManyRequestsLimitTotalTopics
 		}
 		if v != nil {
 			if d := v.TopicCreationAllowed(); !d.OK {
-				return nil, errHTTPTooManyRequestsLimitTopicCreation.WithLimitDecision(d)
+				return nil, d, nil
 			}
 		}
 		s.topics[id] = newTopic(id)
 	}
-	return s.topics[id], nil
+	return s.topics[id], limit.Decision{OK: true}, nil
 }
 
 // topicsFromPattern returns a list of topics matching the given pattern, but it does not create them.

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -362,7 +363,8 @@ func readHTMLMailBody(reader io.Reader, transferEncoding string) (string, error)
 		StrictPolicy().
 		AddSpaceWhenStrippingTag(true).
 		Sanitize(body)
-	return removeExtraEmptyLines(stripped), nil
+	// The result is HTML-escaped (e.g. &#39; or &amp;), but messages are plain text
+	return removeExtraEmptyLines(html.UnescapeString(stripped)), nil
 }
 
 func removeExtraEmptyLines(s string) string {

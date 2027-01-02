@@ -709,15 +709,15 @@ This mail has ben sent by your <a style=3D"color: =23FFFFFF;" href=3D"https:=
 		require.Equal(t, "A HTML email", r.Header.Get("Title"))
 		expected := `headertext of table
 
-&#34; Very important information about a change in your
+" Very important information about a change in your
 home automation setup
 
 Now the light is on
 
-If you don&#39;t want to receive this message anymore, stop the push
+If you don't want to receive this message anymore, stop the push
  services in your  FRITZ!Box .
 
-Here you can see the active push services: &#34;System &gt; Push Service&#34;.
+Here you can see the active push services: "System > Push Service".
 
 This mail has ben sent by your  FRITZ!Box  automatically.`
 		require.Equal(t, expected, readAll(t, r.Body))
@@ -1314,7 +1314,7 @@ func TestSmtpBackend_Spam_HTML(t *testing.T) {
 		require.Equal(t, "/mytopic", r.URL.Path)
 		require.Equal(t, "Buying a home? You deserve the confidence of Pre-Approval", r.Header.Get("Title"))
 		actual := readAll(t, r.Body)
-		expected := `When you&#39;re buying a home, Pre-Approval gives you confidence you&#39;re in the right price range and shows sellers you mean business.                                  
+		expected := `When you're buying a home, Pre-Approval gives you confidence you're in the right price range and shows sellers you mean business.                                  
                                       ` + "\u200a" + `            
 
   SELLING or BUYING?  
@@ -1324,7 +1324,7 @@ func TestSmtpBackend_Spam_HTML(t *testing.T) {
   PRE-APPROVAL IN 24-HOURS  *  
                                      Get Pre-Approved                        
 
-  When you&#39;re buying a home, Pre-Approval gives you confidence you&#39;re in the right price range and shows sellers you mean business.   
+  When you're buying a home, Pre-Approval gives you confidence you're in the right price range and shows sellers you mean business.   
   ` + "\ufeff" + `Get Pre-Approved today!  
 
   Click or Call to Get Pre-Approved   
@@ -1413,6 +1413,25 @@ Task Scheduler has completed a scheduled task.<BR><BR>Task: daily-backup<BR>Star
 			"OK\n\n" +
 			"From MyNAS"
 		require.Equal(t, expected, readAll(t, r.Body))
+	})
+	defer s.Close()
+	defer c.Close()
+	writeAndReadUntilLine(t, email, c, scanner, "250 2.0.0 OK: queued")
+}
+
+func TestSmtpBackend_HTMLEmail_EntitiesDecodedOnce(t *testing.T) {
+	email := `EHLO example.com
+MAIL FROM: nas@example.com
+RCPT TO: ntfy-alerts@ntfy.sh
+DATA
+Content-Type: text/html; charset=utf-8
+Subject: Backup
+
+<p>Tom &amp; Jerry's disk is &gt; 90% full, write &amp;lt; for a literal &lt;</p>
+.
+`
+	s, c, _, scanner := newTestSMTPServer(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "Tom & Jerry's disk is > 90% full, write &lt; for a literal <", readAll(t, r.Body))
 	})
 	defer s.Close()
 	defer c.Close()

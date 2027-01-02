@@ -100,7 +100,7 @@ const (
 		FROM pg_class
 		WHERE oid = 'message'::regclass
 	`
-	postgresSelectTopicsQuery = `SELECT topic FROM message GROUP BY topic`
+	postgresSelectTopicHasMessagesQuery = `SELECT EXISTS (SELECT 1 FROM message WHERE topic = $1)`
 
 	postgresDeleteExpiredMessagesQuery         = `DELETE FROM message WHERE mid IN (SELECT mid FROM message WHERE expires <= $1 AND published = TRUE LIMIT $2)`
 	postgresMarkExpiredAttachmentsDeletedQuery = `UPDATE message SET attachment_deleted = TRUE WHERE mid IN (SELECT mid FROM message WHERE attachment_expires > 0 AND attachment_expires <= $1 AND attachment_deleted = FALSE LIMIT $2)`
@@ -147,7 +147,7 @@ var postgresQueries = queries{
 	deleteExpiredMessages:            postgresDeleteExpiredMessagesQuery,
 	updateMessagePublished:           postgresUpdateMessagePublishedQuery,
 	selectMessagesCount:              postgresSelectMessagesCountQuery,
-	selectTopics:                     postgresSelectTopicsQuery,
+	selectTopicHasMessages:           postgresSelectTopicHasMessagesQuery,
 	markExpiredAttachmentsDeleted:    postgresMarkExpiredAttachmentsDeletedQuery,
 	selectAttachmentsSizeBySender:    postgresSelectAttachmentsSizeBySenderQuery,
 	selectAttachmentsSizeByUserID:    postgresSelectAttachmentsSizeByUserIDQuery,

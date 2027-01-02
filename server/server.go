@@ -209,6 +209,9 @@ const (
 // New instantiates a new Server. It creates the cache and adds a Firebase
 // subscriber (if configured).
 func New(conf *Config) (*Server, error) {
+	// Logged before and after, so that a slow start (e.g. a slow database) does not look like a hang
+	start := time.Now()
+	log.Tag(tagStartup).Info("Initializing server")
 	var sender mail.Sender
 	if conf.SMTPSenderAddr != "" {
 		sender = mail.NewSender(&mail.Config{
@@ -260,14 +263,9 @@ func New(conf *Config) (*Server, error) {
 			return nil, err
 		}
 	}
-	topicIDs, err := messageCache.Topics()
-	if err != nil {
-		return nil, err
-	}
-	topics := make(map[string]*topic, len(topicIDs))
-	for _, id := range topicIDs {
-		topics[id] = newTopic(id)
-	}
+	// Topics are created when they are first used (see topicFromID), not for every topic with cached
+	// messages: listing those reads the whole message table, which took minutes on a large one (#2407)
+	topics := make(map[string]*topic)
 	messages, err := messageCache.Stats()
 	if err != nil {
 		return nil, err
@@ -412,6 +410,10 @@ func New(conf *Config) (*Server, error) {
 	if err := s.topicService.Start(context.Background()); err != nil {
 		return nil, err
 	}
+	log.
+		Tag(tagStartup).
+		Field("time_taken_ms", time.Since(start).Milliseconds()).
+		Info("Initialized server in %s", time.Since(start).Round(time.Millisecond))
 	return s, nil
 }
 
@@ -2210,37 +2212,64 @@ func (s *Server) sequenceIDFromPath(path string) (string, *errHTTP) {
 // If v is non-nil, its per-visitor topic-creation rate limiter is consulted before each new
 // insertion into the in-memory topic map. Pass nil to bypass the limit (internal use only).
 func (s *Server) topicsFromIDs(v *visitor, ids ...string) ([]*topic, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	topics := make([]*topic, 0)
+	topics := make([]*topic, 0, len(ids))
 	for _, id := range ids {
-		if util.Contains(s.config.DisallowedTopics, id) {
-			return nil, errHTTPBadRequestTopicDisallowed
+		t, err := s.topicFromID(v, id)
+		if err != nil {
+			return nil, err
 		}
-		if _, ok := s.topics[id]; !ok {
-			if len(s.topics) >= s.config.TotalTopicLimit {
-				return nil, errHTTPTooManyRequestsLimitTotalTopics
-			}
-			if v != nil {
-				if d := v.TopicCreationAllowed(); !d.OK {
-					return nil, errHTTPTooManyRequestsLimitTopicCreation.WithLimitDecision(d)
-				}
-			}
-			s.topics[id] = newTopic(id)
-		}
-		topics = append(topics, s.topics[id])
+		topics = append(topics, t)
 	}
 	return topics, nil
 }
 
 // topicFromID returns the topic with the given ID, creating it if it doesn't exist.
 // The visitor is consulted for the per-visitor topic-creation rate limit; pass nil to bypass (internal use).
+//
+// A topic with cached messages is not new, even if it is not in the topic map (after a restart, or
+// once it was expunged): a visitor that is out of topic-creation tokens may still use it. Only then
+// is the cache asked, so a visitor within its limit costs no query.
 func (s *Server) topicFromID(v *visitor, id string) (*topic, error) {
-	topics, err := s.topicsFromIDs(v, id)
+	t, d, err := s.maybeCreateTopic(v, id)
 	if err != nil {
 		return nil, err
+	} else if d.OK {
+		return t, nil
 	}
-	return topics[0], nil
+	// Out of topic-creation tokens: only a topic with cached messages is let through
+	cached, err := s.messageCache.HasMessages(id)
+	if err != nil {
+		logv(v).Field("topic", id).Err(err).Warn("Cannot check if topic has cached messages")
+		return nil, errHTTPTooManyRequestsLimitTopicCreation.WithLimitDecision(d)
+	} else if !cached {
+		return nil, errHTTPTooManyRequestsLimitTopicCreation.WithLimitDecision(d)
+	}
+	t, _, err = s.maybeCreateTopic(nil, id)
+	return t, err
+}
+
+// maybeCreateTopic returns the topic with the given ID from the in-memory topic map, inserting it
+// if it is not there. A new topic counts against the total topic limit, and costs the visitor a
+// topic-creation token, unless v is nil. If the visitor has no token left, the topic is not
+// created, and the denying decision is returned instead (not OK, no topic, no error).
+func (s *Server) maybeCreateTopic(v *visitor, id string) (*topic, limit.Decision, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if util.Contains(s.config.DisallowedTopics, id) {
+		return nil, limit.Decision{}, errHTTPBadRequestTopicDisallowed
+	}
+	if _, ok := s.topics[id]; !ok {
+		if len(s.topics) >= s.config.TotalTopicLimit {
+			return nil, limit.Decision{}, errHTTPTooManyRequestsLimitTotalTopics
+		}
+		if v != nil {
+			if d := v.TopicCreationAllowed(); !d.OK {
+				return nil, d, nil
+			}
+		}
+		s.topics[id] = newTopic(id)
+	}
+	return s.topics[id], limit.Decision{OK: true}, nil
 }
 
 // topicsFromPattern returns a list of topics matching the given pattern, but it does not create them.

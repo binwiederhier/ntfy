@@ -236,9 +236,9 @@ func TestNopStore(t *testing.T) {
 	require.Nil(t, err)
 	require.Empty(t, messages)
 
-	topics, err := s.Topics()
+	has, err := s.HasMessages("mytopic")
 	require.Nil(t, err)
-	require.Empty(t, topics)
+	require.False(t, has)
 }
 
 func newSqliteTestStoreFile(t *testing.T) string {

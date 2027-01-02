@@ -156,20 +156,30 @@ func TestStore_MessagesScheduled(t *testing.T) {
 	})
 }
 
-func TestStore_Topics(t *testing.T) {
+func TestStore_HasMessages(t *testing.T) {
 	forEachBackend(t, func(t *testing.T, s *message.Cache) {
-		require.Nil(t, s.AddMessage(model.NewDefaultMessage("topic1", "my example message")))
-		require.Nil(t, s.AddMessage(model.NewDefaultMessage("topic2", "message 1")))
-		require.Nil(t, s.AddMessage(model.NewDefaultMessage("topic2", "message 2")))
-		require.Nil(t, s.AddMessage(model.NewDefaultMessage("topic2", "message 3")))
+		has, err := s.HasMessages("topic1")
+		require.Nil(t, err)
+		require.False(t, has)
 
-		topics, err := s.Topics()
-		if err != nil {
-			t.Fatal(err)
-		}
-		require.Equal(t, 2, len(topics))
-		require.Contains(t, topics, "topic1")
-		require.Contains(t, topics, "topic2")
+		// A published message
+		require.Nil(t, s.AddMessage(model.NewDefaultMessage("topic1", "my example message")))
+		has, err = s.HasMessages("topic1")
+		require.Nil(t, err)
+		require.True(t, has)
+
+		// A scheduled message counts too
+		scheduled := model.NewDefaultMessage("topic2", "later")
+		scheduled.Time = time.Now().Add(time.Hour).Unix()
+		require.Nil(t, s.AddMessage(scheduled))
+		has, err = s.HasMessages("topic2")
+		require.Nil(t, err)
+		require.True(t, has)
+
+		// Other topics are unaffected
+		has, err = s.HasMessages("topic3")
+		require.Nil(t, err)
+		require.False(t, has)
 	})
 }
 

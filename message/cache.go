@@ -70,7 +70,7 @@ type queries struct {
 	deleteExpiredMessages            string
 	updateMessagePublished           string
 	selectMessagesCount              string
-	selectTopics                     string
+	selectTopicHasMessages           string
 	markExpiredAttachmentsDeleted    string
 	selectAttachmentsSizeBySender    string
 	selectAttachmentsSizeByUserID    string
@@ -475,14 +475,13 @@ func (c *Cache) MessagesCount() (int, error) {
 	return count, nil
 }
 
-// Topics returns a list of all topics with messages in the cache
-func (c *Cache) Topics() ([]string, error) {
-	rows, err := c.db.ReadOnly().Query(c.queries.selectTopics)
-	if err != nil {
-		return nil, err
+// HasMessages returns true if the cache holds a message for the topic, published or scheduled
+func (c *Cache) HasMessages(topic string) (bool, error) {
+	var exists bool
+	if err := c.db.ReadOnly().QueryRow(c.queries.selectTopicHasMessages, topic).Scan(&exists); err != nil {
+		return false, err
 	}
-	defer rows.Close()
-	return readStrings(rows)
+	return exists, nil
 }
 
 // DeleteScheduledBySequenceID deletes unpublished (scheduled) messages with the given topic and sequence ID.

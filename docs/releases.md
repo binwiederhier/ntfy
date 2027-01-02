@@ -2652,6 +2652,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Replace the Firebase Admin SDK dependency with a copy of its messaging client, which removes about 450 third-party packages (gRPC, OpenTelemetry, Google Cloud and more) from the server and roughly halves the size of the binary; `firebase-key-file` works as before ([#2298](https://github.com/binwiederhier/ntfy/issues/2298))
 * Write only the topics that changed when a device registers for Firebase delivery again, instead of rewriting all of them ([#2454](https://github.com/binwiederhier/ntfy/pull/2454))
 * Delete expired Firebase devices in one statement per table instead of two statements per device ([#2455](https://github.com/binwiederhier/ntfy/pull/2455))
+* Fix slow server startup with a large message cache (minutes on ntfy.sh) by no longer loading all topics with cached messages at startup; topics are created when they are first used, and the time the startup took is logged ([#2407](https://github.com/binwiederhier/ntfy/issues/2407), [#2421](https://github.com/binwiederhier/ntfy/pull/2421), [#2450](https://github.com/binwiederhier/ntfy/pull/2450), thanks to [@samsesh](https://github.com/samsesh) and [@DerekGang](https://github.com/DerekGang) for working on it)
 
 ### ntfy Android v1.28.0 (UNRELEASED)
 

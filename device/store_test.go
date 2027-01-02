@@ -612,6 +612,52 @@ func TestStoreRemoveExpiredTopicDelivery(t *testing.T) {
 	})
 }
 
+func TestStoreRemoveExpiredTopicDeliveryBatch(t *testing.T) {
+	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		for i := 0; i < 300; i++ {
+			createWithAge(t, store, d, fmt.Sprintf("old%d", i), device.DeliveryTopic, 40*24*time.Hour, "alerts", fmt.Sprintf("t%d", i))
+		}
+		kept := createWithAge(t, store, d, "new", device.DeliveryTopic, time.Hour, "alerts")
+
+		// The whole batch in one call, with the topics of the removed devices
+		removed, err := store.RemoveExpiredTopicDelivery(time.Now().Add(-30*24*time.Hour), 10_000)
+		require.Nil(t, err)
+		require.Equal(t, 300, removed)
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 1, count)
+		var topics, keptTopics int
+		require.Nil(t, d.QueryRow("SELECT COUNT(*) FROM device_topic").Scan(&topics))
+		require.Nil(t, d.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM device_topic WHERE device_id = '%s'", kept)).Scan(&keptTopics))
+		require.Equal(t, 1, topics)
+		require.Equal(t, 1, keptTopics)
+	})
+}
+
+func TestStoreRemoveExpiredTopicDeliverySkipsRegistering(t *testing.T) {
+	forPostgres(t, func(t *testing.T, store *device.Store, d *db.DB) {
+		registering := createWithAge(t, store, d, "fid1", device.DeliveryTopic, 40*24*time.Hour, "alerts")
+		createWithAge(t, store, d, "fid2", device.DeliveryTopic, 40*24*time.Hour, "alerts")
+
+		// A registration holds the first device's row: the prune skips it and removes the other
+		tx, err := d.Primary().Begin()
+		require.Nil(t, err)
+		defer tx.Rollback()
+		_, err = tx.Exec(`UPDATE device SET updated_at = updated_at WHERE id = $1`, registering)
+		require.Nil(t, err)
+		removed, err := store.RemoveExpiredTopicDelivery(time.Now().Add(-30*24*time.Hour), 100)
+		require.Nil(t, err)
+		require.Equal(t, 1, removed)
+		require.Nil(t, tx.Commit())
+		count, err := store.Count()
+		require.Nil(t, err)
+		require.Equal(t, 1, count)
+		var left string
+		require.Nil(t, d.QueryRow(`SELECT id FROM device`).Scan(&left))
+		require.Equal(t, registering, left)
+	})
+}
+
 func TestStoreStaleDeviceDeliveryAndTouch(t *testing.T) {
 	forEachBackendWithDB(t, func(t *testing.T, store *device.Store, d *db.DB) {
 		now := time.Now()

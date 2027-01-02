@@ -2651,6 +2651,7 @@ and the [ntfy Android app](https://github.com/binwiederhier/ntfy-android/release
 * Fix web app crash "RangeError: Invalid time value" after an upgrade, when the browser or a CDN still had the `config.js` of the previous version cached; `config.js` is now loaded from a different URL after every upgrade, so a cached copy is never used with a newer web app ([#2442](https://github.com/binwiederhier/ntfy/issues/2442), [#2444](https://github.com/binwiederhier/ntfy/pull/2444), thanks to [@Wizlonex](https://github.com/Wizlonex) for reporting, and [@minilan677-netizen](https://github.com/minilan677-netizen) for the contribution)
 * Replace the Firebase Admin SDK dependency with a copy of its messaging client, which removes about 450 third-party packages (gRPC, OpenTelemetry, Google Cloud and more) from the server and roughly halves the size of the binary; `firebase-key-file` works as before ([#2298](https://github.com/binwiederhier/ntfy/issues/2298))
 * Write only the topics that changed when a device registers for Firebase delivery again, instead of rewriting all of them ([#2454](https://github.com/binwiederhier/ntfy/pull/2454))
+* Delete expired Firebase devices in one statement per table instead of two statements per device ([#2455](https://github.com/binwiederhier/ntfy/pull/2455))
 
 ### ntfy Android v1.28.0 (UNRELEASED)
 

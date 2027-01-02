@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
@@ -45,6 +46,8 @@ type queries struct {
 	insertDeviceTopic          string
 	deleteDeviceTopic          string
 	deleteDeviceTopicAll       string
+	deleteDevices              string
+	deleteDevicesTopics        string
 }
 
 // Create adds a new device with its topics, ignoring d.ID, and returns its new ID and the delivery the
@@ -174,10 +177,19 @@ func (s *Store) RemoveExpiredTopicDelivery(before time.Time, limit int) (int, er
 		if err != nil {
 			return err
 		}
-		for _, id := range ids {
-			if err := s.deleteDeviceTx(tx, id); err != nil {
-				return err
-			}
+		if len(ids) == 0 {
+			return nil
+		}
+		// One statement each, not one per device (a batch can be thousands), devices first as in Remove
+		idsJSON, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(s.queries.deleteDevices, string(idsJSON)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(s.queries.deleteDevicesTopics, string(idsJSON)); err != nil {
+			return err
 		}
 		removed = len(ids)
 		return nil
@@ -222,15 +234,6 @@ func (s *Store) Count() (int, error) {
 		return 0, err
 	}
 	return count, nil
-}
-
-// deleteDeviceTx deletes the device and its topics, in the same order as Remove (see there)
-func (s *Store) deleteDeviceTx(tx *sql.Tx, id string) error {
-	if _, err := tx.Exec(s.queries.deleteDevice, id); err != nil {
-		return err
-	}
-	_, err := tx.Exec(s.queries.deleteDeviceTopicAll, id)
-	return err
 }
 
 func (s *Store) insertDeviceTopicsTx(tx *sql.Tx, id string, topics []string) error {
